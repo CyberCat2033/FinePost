@@ -1,0 +1,36 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Output
+/out/
+/bin/ 
+/test/
+
+# Go build
+*.out
+
+# Env
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# configs
+config.yaml
+config.json
+
+# runtime data
+*.db
+*.sqlite

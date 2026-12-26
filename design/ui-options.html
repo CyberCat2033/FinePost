@@ -1,0 +1,3272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FinePost — UI Design Proposals (Material 3 + Photo Canvas)</title>
+<style>
+  /* ===== Reset & Design Tokens (Material 3 + Neutral/Dynamic Photo Canvas) ===== */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --font-sans: 'Inter', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+    --ease-m3: cubic-bezier(0.2, 0, 0, 1);
+    --ease-emp: cubic-bezier(0.3, 0, 0, 1);
+    --r-xs: 8px;
+    --r-sm: 12px;
+    --r-md: 16px;
+    --r-lg: 20px;
+    --r-xl: 28px;
+    --r-pill: 999px;
+
+    /* Default: Neutral Canvas + Dark (True color-accurate neutral gray surfaces) */
+    --photo-matte: #101012;
+    --photo-paper: #ffffff;
+    --bg: #101012;
+    --surface: #141416;
+    --surface-1: #1a1a1d;
+    --surface-2: #202024;
+    --surface-3: #28282d;
+    --surface-high: #313137;
+    --on-surface: #ececef;
+    --on-surface-var: #a2a2ab;
+    --outline: #3f3f48;
+    --outline-var: #2b2b32;
+
+    --primary: #8ab4f8;
+    --on-primary: #0b254a;
+    --primary-cont: #1d3557;
+    --on-primary-cont: #d3e3fd;
+    --secondary-cont: #282c34;
+    --on-secondary-cont: #d8dee9;
+
+    --ok: #81c995;
+    --ok-cont: rgba(129, 201, 149, 0.16);
+    --warn: #fdd663;
+    --warn-cont: rgba(253, 214, 99, 0.15);
+    --err: #f28b82;
+    --err-cont: rgba(242, 139, 130, 0.16);
+
+    --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.28);
+    --shadow-2: 0 10px 30px rgba(0, 0, 0, 0.42);
+    --focus-ring: 0 0 0 2px var(--primary);
+  }
+
+  [data-brightness="light"] { --photo-matte: #ebebf0; }
+
+  /* Light + Neutral */
+  [data-brightness="light"][data-canvas="neutral"] {
+    --bg: #ebebf0;
+    --surface: #f7f7f9;
+    --surface-1: #ffffff;
+    --surface-2: #f0f0f3;
+    --surface-3: #e6e6eb;
+    --surface-high: #dcdce2;
+    --on-surface: #18181b;
+    --on-surface-var: #5a5a66;
+    --outline: #bdbdc7;
+    --outline-var: #dfdfe6;
+
+    --primary: #1a5fc4;
+    --on-primary: #ffffff;
+    --primary-cont: #d6e4ff;
+    --on-primary-cont: #0b2c63;
+    --secondary-cont: #e4e6ed;
+    --on-secondary-cont: #262933;
+
+    --ok: #1b7f42;
+    --ok-cont: rgba(27, 127, 66, 0.12);
+    --warn: #9e6500;
+    --warn-cont: rgba(186, 120, 0, 0.14);
+    --err: #c42b1c;
+    --err-cont: rgba(196, 43, 28, 0.12);
+
+    --shadow-1: 0 2px 8px rgba(15, 20, 30, 0.08);
+    --shadow-2: 0 12px 32px rgba(15, 20, 30, 0.14);
+  }
+
+  /* Dynamic Material You — Palettes keyed by active group seed */
+  /* Autumn Amber (Dark) */
+  [data-brightness="dark"][data-canvas="dynamic"][data-seed="autumn"] {
+    --bg: #14100d;
+    --surface: #191410;
+    --surface-1: #211a15;
+    --surface-2: #2a211b;
+    --surface-3: #342921;
+    --surface-high: #3f3228;
+    --on-surface: #f3e8df;
+    --on-surface-var: #c4b0a2;
+    --outline: #5c493b;
+    --outline-var: #382c24;
+    --primary: #ffb77c;
+    --on-primary: #4b2700;
+    --primary-cont: #693b0f;
+    --on-primary-cont: #ffdcc2;
+    --secondary-cont: #412f23;
+    --on-secondary-cont: #f5dcc8;
+  }
+  /* Autumn Amber (Light) */
+  [data-brightness="light"][data-canvas="dynamic"][data-seed="autumn"] {
+    --bg: #f3eae2;
+    --surface: #fff8f3;
+    --surface-1: #ffffff;
+    --surface-2: #f7ece3;
+    --surface-3: #efe0d4;
+    --surface-high: #e6d4c5;
+    --on-surface: #231912;
+    --on-surface-var: #665244;
+    --outline: #bfa898;
+    --outline-var: #e6d7cb;
+    --primary: #8c4d10;
+    --on-primary: #ffffff;
+    --primary-cont: #ffdcc2;
+    --on-primary-cont: #301500;
+    --secondary-cont: #f3dfcf;
+    --on-secondary-cont: #38261a;
+  }
+
+  /* Neon Rain (Dark) */
+  [data-brightness="dark"][data-canvas="dynamic"][data-seed="neon"] {
+    --bg: #0f1018;
+    --surface: #131420;
+    --surface-1: #1a1c2b;
+    --surface-2: #212437;
+    --surface-3: #2a2d45;
+    --surface-high: #343854;
+    --on-surface: #e8e9f8;
+    --on-surface-var: #a9acc9;
+    --outline: #4c5070;
+    --outline-var: #2e314a;
+    --primary: #7cd8ff;
+    --on-primary: #003549;
+    --primary-cont: #0d4d68;
+    --on-primary-cont: #c7ecff;
+    --secondary-cont: #302a4b;
+    --on-secondary-cont: #e2dbff;
+  }
+  /* Neon Rain (Light) */
+  [data-brightness="light"][data-canvas="dynamic"][data-seed="neon"] {
+    --bg: #e7ecf7;
+    --surface: #f6f8ff;
+    --surface-1: #ffffff;
+    --surface-2: #eaeff9;
+    --surface-3: #dfe6f4;
+    --surface-high: #d3dcef;
+    --on-surface: #151828;
+    --on-surface-var: #4d536e;
+    --outline: #a6aec9;
+    --outline-var: #d8dff0;
+    --primary: #006488;
+    --on-primary: #ffffff;
+    --primary-cont: #c7ecff;
+    --on-primary-cont: #001e2b;
+    --secondary-cont: #e2dbff;
+    --on-secondary-cont: #241b47;
+  }
+
+  /* Alpine Mist (Dark) */
+  [data-brightness="dark"][data-canvas="dynamic"][data-seed="alpine"] {
+    --bg: #0e1312;
+    --surface: #121918;
+    --surface-1: #18211f;
+    --surface-2: #1f2a28;
+    --surface-3: #273532;
+    --surface-high: #31413d;
+    --on-surface: #e4eeeb;
+    --on-surface-var: #a3b6b1;
+    --outline: #475b56;
+    --outline-var: #2a3834;
+    --primary: #84d6be;
+    --on-primary: #00382b;
+    --primary-cont: #0f5140;
+    --on-primary-cont: #b4f1de;
+    --secondary-cont: #263934;
+    --on-secondary-cont: #cfe7df;
+  }
+  /* Alpine Mist (Light) */
+  [data-brightness="light"][data-canvas="dynamic"][data-seed="alpine"] {
+    --bg: #e5efec;
+    --surface: #f4faf8;
+    --surface-1: #ffffff;
+    --surface-2: #e7f1ee;
+    --surface-3: #dbe8e4;
+    --surface-high: #cedfd9;
+    --on-surface: #121f1c;
+    --on-surface-var: #475c56;
+    --outline: #9db3ac;
+    --outline-var: #d1e0db;
+    --primary: #146c56;
+    --on-primary: #ffffff;
+    --primary-cont: #b4f1de;
+    --on-primary-cont: #002117;
+    --secondary-cont: #d5e9e2;
+    --on-secondary-cont: #19312a;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--on-surface);
+    min-height: 100vh;
+    transition: background-color 280ms var(--ease-m3), color 220ms var(--ease-m3);
+    line-height: 1.45;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+  }
+
+  /* ===== Top Russian Reviewer Header (outside app mockup) ===== */
+  .proposal-shell {
+    max-width: 1560px;
+    margin: 0 auto;
+    padding: 18px 20px 32px;
+  }
+
+  .reviewer-bar {
+    background: var(--surface-1);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-lg);
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow-1);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    transition: background-color 280ms var(--ease-m3), border-color 280ms var(--ease-m3);
+  }
+
+  .reviewer-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .reviewer-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: var(--primary-cont);
+    color: var(--on-primary-cont);
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 16px;
+    letter-spacing: -0.04em;
+    transition: all 280ms var(--ease-m3);
+  }
+
+  .reviewer-title h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+  .reviewer-title p { font-size: 12.5px; color: var(--on-surface-var); }
+
+  .global-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .segmented {
+    display: inline-flex;
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-pill);
+    padding: 3px;
+    gap: 2px;
+  }
+
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--on-surface-var);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 13px;
+    border-radius: var(--r-pill);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 180ms var(--ease-m3);
+  }
+  .seg-btn:hover { color: var(--on-surface); background: rgba(128,128,128,0.1); }
+  .seg-btn.active {
+    background: var(--primary-cont);
+    color: var(--on-primary-cont);
+  }
+
+  .variant-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .v-card {
+    text-align: left;
+    border: 1px solid var(--outline-var);
+    background: var(--surface-2);
+    color: var(--on-surface);
+    border-radius: var(--r-md);
+    padding: 11px 14px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 180ms var(--ease-m3);
+    position: relative;
+  }
+  .v-card:hover { border-color: var(--outline); background: var(--surface-3); }
+  .v-card.active {
+    border-color: var(--primary);
+    background: var(--surface-1);
+    box-shadow: inset 0 0 0 1px var(--primary);
+  }
+  .v-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .v-card-name { font-size: 13.5px; font-weight: 700; }
+  .rec-pill {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: var(--r-pill);
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+  .v-card p { font-size: 12px; color: var(--on-surface-var); line-height: 1.4; }
+  .v-card .tradeoff {
+    margin-top: 5px;
+    font-size: 11.5px;
+    color: var(--on-surface);
+    opacity: 0.85;
+  }
+
+  .demo-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--on-surface-var);
+    padding-top: 2px;
+  }
+  .demo-note strong { color: var(--on-surface); }
+  .kbd {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--surface-3);
+    border: 1px solid var(--outline-var);
+    color: var(--on-surface);
+  }
+
+  /* ===== Simulated Desktop Window Frame ===== */
+  .app-window {
+    background: var(--surface);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-xl);
+    overflow: hidden;
+    box-shadow: var(--shadow-2);
+    display: flex;
+    flex-direction: column;
+    height: 790px;
+    min-height: 680px;
+    transition: background-color 280ms var(--ease-m3), border-color 280ms var(--ease-m3);
+    position: relative;
+  }
+
+  /* Window Top App Bar */
+  .app-topbar {
+    height: 56px;
+    background: var(--surface-1);
+    border-bottom: 1px solid var(--outline-var);
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-shrink: 0;
+    transition: background-color 280ms var(--ease-m3);
+  }
+
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .app-logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+  .app-logo-dot {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: var(--primary);
+    color: var(--on-primary);
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 800;
+    transition: all 280ms var(--ease-m3);
+  }
+
+  .search-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-pill);
+    padding: 0 12px;
+    height: 34px;
+    width: 240px;
+    transition: border-color 150ms;
+  }
+  .search-pill:focus-within { border-color: var(--primary); }
+  .search-pill input {
+    border: none;
+    background: transparent;
+    color: var(--on-surface);
+    font-size: 12.5px;
+    width: 100%;
+    outline: none;
+    font-family: inherit;
+  }
+
+  .topbar-center {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* M3 Buttons & Chips */
+  .btn {
+    border: none;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--r-pill);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: all 170ms var(--ease-m3);
+    white-space: nowrap;
+  }
+  .btn:focus-visible, .icon-btn:focus-visible, .chip:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .btn-filled { background: var(--primary); color: var(--on-primary); }
+  .btn-filled:hover { filter: brightness(1.06); }
+  .btn-tonal { background: var(--primary-cont); color: var(--on-primary-cont); }
+  .btn-tonal:hover { filter: brightness(1.07); }
+  .btn-outlined { background: transparent; color: var(--on-surface); border: 1px solid var(--outline); }
+  .btn-outlined:hover { background: var(--surface-2); }
+  .btn-text { background: transparent; color: var(--primary); padding: 0 10px; }
+  .btn-text:hover { background: var(--surface-2); }
+  .btn-danger { background: var(--err-cont); color: var(--err); border: 1px solid rgba(242,139,130,0.35); }
+  .btn-sm { height: 30px; padding: 0 11px; font-size: 12px; }
+
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--r-pill);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--on-surface-var);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    font-weight: 700;
+    transition: all 150ms var(--ease-m3);
+  }
+  .icon-btn:hover { background: var(--surface-2); color: var(--on-surface); }
+  .icon-btn.active { background: var(--primary-cont); color: var(--on-primary-cont); }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--outline-var);
+    background: var(--surface-2);
+    color: var(--on-surface-var);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 160ms var(--ease-m3);
+  }
+  .chip:hover { border-color: var(--outline); color: var(--on-surface); }
+  .chip.selected {
+    background: var(--primary-cont);
+    color: var(--on-primary-cont);
+    border-color: transparent;
+  }
+  .chip.ok { background: var(--ok-cont); color: var(--ok); border-color: transparent; }
+  .chip.warn { background: var(--warn-cont); color: var(--warn); border-color: transparent; }
+  .chip.err { background: var(--err-cont); color: var(--err); border-color: transparent; }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    color: var(--on-surface-var);
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.err { background: var(--err); }
+
+  /* ===== Main Workspace Layout ===== */
+  .app-body {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* M3 Navigation Rail */
+  .nav-rail {
+    width: 68px;
+    background: var(--surface-1);
+    border-right: 1px solid var(--outline-var);
+    padding: 12px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    transition: background-color 280ms var(--ease-m3);
+  }
+  .rail-group { display: flex; flex-direction: column; gap: 8px; align-items: center; width: 100%; }
+  .rail-item {
+    width: 56px;
+    border: none;
+    background: transparent;
+    color: var(--on-surface-var);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 4px 0;
+    border-radius: var(--r-sm);
+    transition: color 160ms;
+  }
+  .rail-item .rail-pill {
+    width: 48px;
+    height: 30px;
+    border-radius: var(--r-pill);
+    display: grid;
+    place-items: center;
+    font-size: 16px;
+    transition: all 180ms var(--ease-m3);
+  }
+  .rail-item:hover .rail-pill { background: var(--surface-2); color: var(--on-surface); }
+  .rail-item.active { color: var(--on-surface); }
+  .rail-item.active .rail-pill { background: var(--primary-cont); color: var(--on-primary-cont); }
+
+  /* Main content container for layouts A–F */
+  .workspace-stage {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    position: relative;
+  }
+
+  /* ===== Variant A: 3-Pane Editorial Studio ===== */
+  .layout-a {
+    display: grid;
+    grid-template-columns: 275px minmax(0, 1fr) 415px;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ===== Variant B: 2-Step Lighttable First ===== */
+  .layout-b {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+  }
+  .b-curate-grid {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 22px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 16px;
+    align-content: start;
+  }
+  .b-compose-split {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(390px, 0.95fr);
+  }
+
+  /* ===== Variant C: Top Deck + Wide Dual Preview ===== */
+  .layout-c {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+  }
+  .c-top-deck {
+    height: 146px;
+    background: var(--surface-1);
+    border-bottom: 1px solid var(--outline-var);
+    padding: 10px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .c-deck-strip {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .c-lower {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 380px minmax(0, 1fr);
+  }
+
+  /* ===== Panes Shared ===== */
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .pane-left {
+    background: var(--surface-1);
+    border-right: 1px solid var(--outline-var);
+    transition: background-color 280ms var(--ease-m3);
+  }
+  .pane-center {
+    background: var(--surface);
+    transition: background-color 280ms var(--ease-m3);
+  }
+  .pane-right {
+    background: var(--surface-1);
+    border-left: 1px solid var(--outline-var);
+    transition: background-color 280ms var(--ease-m3);
+  }
+
+  .pane-header {
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid var(--outline-var);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .pane-title { font-size: 13px; font-weight: 700; letter-spacing: 0.01em; }
+  .pane-sub { font-size: 11px; color: var(--on-surface-var); }
+
+  /* Sensitivity Control */
+  .cluster-bar {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--outline-var);
+    background: var(--surface-2);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .cluster-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--on-surface-var);
+  }
+  .cluster-row strong { color: var(--on-surface); font-family: var(--font-mono); font-size: 11px; }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--primary);
+    cursor: pointer;
+    height: 4px;
+  }
+
+  /* Group List & Cards (Drag and Drop targets) */
+  .group-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .group-card {
+    background: var(--surface-2);
+    border: 1.5px solid transparent;
+    border-radius: var(--r-md);
+    padding: 10px;
+    cursor: pointer;
+    transition: all 170ms var(--ease-m3);
+    position: relative;
+    overflow: hidden;
+  }
+  .group-card:hover { background: var(--surface-3); }
+  .group-card.selected {
+    background: var(--surface-3);
+    border-color: var(--primary);
+    box-shadow: var(--shadow-1);
+  }
+  .group-card.drag-over {
+    border-color: var(--primary);
+    border-style: dashed;
+    background: var(--primary-cont);
+    transform: scale(1.015);
+  }
+
+  .group-card-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .group-thumb-stack {
+    width: 54px;
+    height: 54px;
+    border-radius: 10px;
+    overflow: hidden;
+    flex-shrink: 0;
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--outline-var);
+  }
+  .group-thumb-stack svg { width: 100%; height: 100%; display: block; object-fit: cover; }
+  .count-badge {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    background: rgba(12, 12, 16, 0.8);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 5px;
+    backdrop-filter: blur(4px);
+  }
+
+  .group-meta { flex: 1; min-width: 0; }
+  .group-name {
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 2px;
+  }
+  .group-sub { font-size: 11px; color: var(--on-surface-var); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .group-mini-strip {
+    display: flex;
+    gap: 5px;
+    margin-top: 8px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .mini-photo {
+    width: 36px;
+    height: 36px;
+    border-radius: 7px;
+    overflow: hidden;
+    border: 1.5px solid transparent;
+    cursor: grab;
+    flex-shrink: 0;
+    position: relative;
+    transition: transform 140ms var(--ease-m3);
+  }
+  .mini-photo:active { cursor: grabbing; transform: scale(0.92); }
+  .mini-photo.active-photo { border-color: var(--primary); }
+  .mini-photo svg { width: 100%; height: 100%; display: block; }
+
+  .c-group-card {
+    min-width: 245px;
+    max-width: 245px;
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* ===== Center Photo Canvas ===== */
+  .canvas-toolbar {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--outline-var);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .canvas-viewport {
+    flex: 1;
+    min-height: 0;
+    padding: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .photo-stage-frame {
+    position: relative;
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: var(--r-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-2);
+    border: 1px solid var(--outline-var);
+    transition: all 240ms var(--ease-m3);
+    display: grid;
+    place-items: center;
+    background: #0d0d0f;
+  }
+
+  .photo-stage-frame.crop-45 { aspect-ratio: 4 / 5; height: 92%; width: auto; }
+  .photo-stage-frame.crop-11 { aspect-ratio: 1 / 1; height: 88%; width: auto; }
+  .photo-stage-frame.crop-orig { aspect-ratio: 4 / 3; width: 92%; max-width: 600px; height: auto; }
+  .photo-stage-frame.fit-border { aspect-ratio: 4 / 5; height: 92%; background: #ffffff; padding: 18px; }
+  .photo-stage-frame.fit-blur { aspect-ratio: 4 / 5; height: 92%; padding: 14px; }
+
+  .photo-stage-frame svg.main-art {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    border-radius: 6px;
+    position: relative;
+    z-index: 2;
+  }
+  .photo-stage-frame.fit-border svg.main-art,
+  .photo-stage-frame.fit-blur svg.main-art {
+    height: auto;
+    aspect-ratio: 4 / 3;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+  }
+  .blur-backdrop {
+    position: absolute;
+    inset: -16px;
+    filter: blur(22px) brightness(0.65) saturate(1.3);
+    z-index: 1;
+    display: none;
+  }
+  .photo-stage-frame.fit-blur .blur-backdrop { display: block; }
+
+  .crop-overlay-grid {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    border: 1.5px solid rgba(255,255,255,0.45);
+    background-image:
+      linear-gradient(to right, transparent 33.2%, rgba(255,255,255,0.22) 33.3%, transparent 33.8%, transparent 66.5%, rgba(255,255,255,0.22) 66.6%, transparent 67.1%),
+      linear-gradient(to bottom, transparent 33.2%, rgba(255,255,255,0.22) 33.3%, transparent 33.8%, transparent 66.5%, rgba(255,255,255,0.22) 66.6%, transparent 67.1%);
+    opacity: 0;
+    transition: opacity 180ms;
+  }
+  .photo-stage-frame.show-grid .crop-overlay-grid { opacity: 1; }
+
+  .photo-exif-overlay {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    z-index: 4;
+    background: rgba(16, 16, 20, 0.78);
+    color: #f0f0f5;
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: var(--r-pill);
+    padding: 5px 12px;
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .gps-badge { color: #81c995; font-weight: 700; }
+
+  /* Filmstrip + Post toggles */
+  .filmstrip-area {
+    border-top: 1px solid var(--outline-var);
+    background: var(--surface-1);
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex-shrink: 0;
+    transition: background-color 280ms var(--ease-m3);
+  }
+  .filmstrip-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 2px 0;
+  }
+  .film-item {
+    width: 74px;
+    height: 58px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 2px solid transparent;
+    cursor: grab;
+    position: relative;
+    flex-shrink: 0;
+    transition: transform 160ms var(--ease-m3), border-color 160ms;
+  }
+  .film-item:hover { transform: translateY(-2px); }
+  .film-item.selected { border-color: var(--primary); }
+  .film-item svg { width: 100%; height: 100%; display: block; }
+  .cover-star {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    background: rgba(12,12,16,0.78);
+    color: #fdd663;
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    font-weight: 700;
+  }
+  .dup-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    background: #d97706;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+
+  .post-switches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    justify-content: space-between;
+  }
+  .switch-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    color: var(--on-surface-var);
+    cursor: pointer;
+    user-select: none;
+  }
+  .switch-item input { accent-color: var(--primary); width: 15px; height: 15px; cursor: pointer; }
+  .switch-item span.strong { color: var(--on-surface); font-weight: 600; }
+
+  /* ===== Right Pane: Compose & Live Preview ===== */
+  .inspector-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .card {
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-md);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    transition: background-color 280ms var(--ease-m3);
+  }
+  .card-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--on-surface-var); }
+
+  .platform-toggles {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .field-input, .field-textarea, .field-select {
+    width: 100%;
+    background: var(--surface-1);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-sm);
+    padding: 8px 10px;
+    color: var(--on-surface);
+    font-family: inherit;
+    font-size: 12.5px;
+    outline: none;
+    transition: border-color 150ms;
+  }
+  .field-input:focus, .field-textarea:focus, .field-select:focus { border-color: var(--primary); }
+  .field-textarea { resize: vertical; min-height: 76px; line-height: 1.45; }
+
+  .tag-list { display: flex; flex-wrap: wrap; gap: 5px; }
+  .hashtag {
+    font-size: 11.5px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--secondary-cont);
+    color: var(--on-secondary-cont);
+  }
+
+  .ai-shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+  .ai-shimmer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
+    transform: translateX(-100%);
+    animation: shimmer 900ms infinite;
+  }
+  @keyframes shimmer { to { transform: translateX(100%); } }
+
+  /* Live Platform Previews */
+  .preview-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .preview-grid-c {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px;
+    overflow-y: auto;
+    align-content: start;
+  }
+
+  .mockup-card {
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-md);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .mockup-card-head {
+    padding: 9px 12px;
+    background: var(--surface-3);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .mockup-card-body { padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; }
+
+  /* Telegram Preview */
+  .tg-bubble {
+    background: var(--surface-1);
+    border: 1px solid var(--outline-var);
+    border-radius: 14px 14px 14px 4px;
+    overflow: hidden;
+  }
+  .tg-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 2px; height: 128px; }
+  .tg-grid.single { grid-template-columns: 1fr; }
+  .tg-grid svg { width: 100%; height: 100%; display: block; }
+  .tg-text { padding: 8px 10px; font-size: 12px; line-height: 1.4; }
+  .tg-comment-reply {
+    margin-left: 14px;
+    padding: 8px 10px;
+    border-left: 2.5px solid var(--primary);
+    background: var(--surface-1);
+    border-radius: 0 10px 10px 0;
+    font-size: 11.5px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .tg-file-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface-2);
+    padding: 5px 8px;
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+  }
+
+  /* Instagram Preview */
+  .ig-media {
+    border-radius: 10px;
+    overflow: hidden;
+    aspect-ratio: 4 / 5;
+    max-height: 210px;
+    margin: 0 auto;
+    width: 100%;
+    position: relative;
+    background: #0d0d0f;
+  }
+  .ig-media svg { width: 100%; height: 100%; display: block; }
+  .ig-dots {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .ig-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--outline); }
+  .ig-dot.on { background: var(--primary); }
+
+  /* Pinterest Preview */
+  .pin-wrap {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .pin-img {
+    width: 92px;
+    aspect-ratio: 2 / 3;
+    border-radius: 12px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .pin-img svg { width: 100%; height: 100%; display: block; }
+  .pin-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .pin-title { font-size: 13px; font-weight: 700; line-height: 1.3; }
+  .pin-desc { font-size: 11.5px; color: var(--on-surface-var); line-height: 1.38; }
+
+  /* Publish Footer Bar inside Right Pane */
+  .publish-dock {
+    padding: 12px 14px;
+    border-top: 1px solid var(--outline-var);
+    background: var(--surface-1);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .pub-status-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .pub-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    padding: 5px 9px;
+    border-radius: 8px;
+    background: var(--surface-2);
+  }
+
+  /* ===== Settings Overlay View ===== */
+  .settings-view {
+    flex: 1;
+    overflow-y: auto;
+    padding: 22px 28px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-content: start;
+  }
+
+  /* ===== Keyboard Shortcuts Modal (? overlay) ===== */
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(8, 8, 12, 0.58);
+    backdrop-filter: blur(5px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 40;
+    padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    width: 100%;
+    max-width: 520px;
+    background: var(--surface-1);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-xl);
+    padding: 20px 22px;
+    box-shadow: var(--shadow-2);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .shortcut-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 18px;
+  }
+  .sc-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--outline-var);
+  }
+
+  /* Toast */
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 18px;
+    transform: translate(-50%, 16px);
+    background: var(--on-surface);
+    color: var(--surface);
+    padding: 9px 16px;
+    border-radius: var(--r-pill);
+    font-size: 12.5px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 200ms var(--ease-m3);
+    z-index: 50;
+    box-shadow: var(--shadow-2);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* Responsive tweak */
+  @media (max-width: 1200px) {
+    .layout-a { grid-template-columns: 230px minmax(0, 1fr) 355px; }
+    .preview-grid-c { grid-template-columns: 1fr 1fr; }
+  }
+
+  .astra {
+    background: var(--secondary-cont); color: var(--on-secondary-cont);
+    padding: 2px 9px; font-size: 11px; font-weight: 600; border-radius: var(--r-pill);
+  }
+  .v-card { align-content: start; }
+  .reviewer-bar.compact { flex-direction: row; align-items: center; flex-wrap: wrap; padding: 8px 14px; }
+  .compact :is(.reviewer-title,.demo-note,.v-card-head,.v-card p,.tradeoff) { display: none; }
+  .compact .variant-cards { order: -1; flex: 1 0 300px; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 5px; }
+  .compact .v-card { text-align: center; font-weight: 700; border-radius: var(--r-pill); padding: 9px; }
+  .compact .v-card::before { content: attr(data-letter); }
+  .compact .v-card.active { color: var(--on-primary-cont); background: var(--primary-cont); }
+  .proposal-shell:has(.compact) { padding-block: 8px; }
+  .compact + .studio-window { height: clamp(590px, calc(100dvh - 94px), 980px); }
+  @media (max-width: 960px) { .variant-cards { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+  @media (max-width: 640px) { .variant-cards { grid-template-columns: 1fr; } }
+
+  /* D–F · Common studio surfaces and controls */
+  .app-window.studio-window { height: clamp(590px, calc(100dvh - 26px), 980px); min-height: 0; }
+  .studio-window .app-body { overflow-x: auto; }
+  .studio-window .workspace-stage { min-width: 760px; }
+  .studio-window .search-pill { min-width: 0; }
+  .studio-window .topbar-right { flex-shrink: 0; }
+  .studio-window .toast { bottom: 86px; }
+  .studio {
+    --edge: clamp(14px, 1.65vw, 28px);
+    --wash: color-mix(in srgb, var(--primary-cont) 22%, var(--surface-1));
+    font-size: 13px; width: 100%; min-width: 0; height: 100%;
+    display: flex; flex-direction: column; isolation: isolate;
+  }
+  [data-brightness="light"][data-canvas="dynamic"] .studio {
+    --ok: #1b7f42; --warn: #9e6500; --err: #c42b1c;
+    --shadow-1: 0 2px 8px color-mix(in srgb, var(--on-surface) 9%, transparent);
+    --shadow-2: 0 12px 32px color-mix(in srgb, var(--on-surface) 15%, transparent);
+  }
+  .studio :where(div, section, article, aside, header, span) { min-width: 0; }
+  .studio button:disabled { opacity: .58; cursor: default; }
+  .studio button:focus-visible, .studio select:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .studio :where(h2,h3) { line-height: 1.23; letter-spacing: -.025em; }
+  .studio h2 { font-size: clamp(18px, 1.55vw, 24px); }
+  .studio h3 { font-size: 17px; }
+  .studio small { font-size: 11.5px; font-weight: 500; color: var(--on-surface-var); display: block; }
+  .st-title h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lab-edit .st-title { flex: 1; }
+  .lab-edit .st-title h2 { white-space: normal; font-size: clamp(17px, 1.4vw, 22px); }
+  .st-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .between { justify-content: space-between; }
+  .st-badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+    background: var(--secondary-cont); color: var(--on-secondary-cont);
+    font-size: 11.5px; font-weight: 600; border-radius: var(--r-pill);
+  }
+  .st-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .st-badge.warn { background: var(--warn-cont); color: var(--warn); }
+  .st-badge.ok { background: var(--ok-cont); color: var(--ok); }
+  .st-badge.err { background: var(--err-cont); color: var(--err); }
+  .delivery, .delivery span { display: flex; align-items: center; gap: 3px; }
+  .delivery { gap: 8px; color: var(--on-surface-var); }
+  .delivery .published { color: var(--ok); }
+  .delivery .failed { color: var(--err); }
+  .studio .drag-over { outline: 2px dashed var(--primary); outline-offset: -3px; background: var(--primary-cont); }
+  .sensitivity {
+    display: flex; gap: 8px; align-items: center; white-space: nowrap;
+    font-size: 12px; font-weight: 600; color: var(--on-surface-var);
+  }
+  .sensitivity output { color: var(--primary); font: 12px var(--font-mono); }
+  .sensitivity input { flex: 1; min-width: 80px; width: 130px; height: 20px; }
+  .studio .move-select { width: 100px; padding: 6px; border-radius: var(--r-pill); font-size: 12px; }
+  .studio :is(.field-input,.field-textarea,.field-select) { border-color: var(--outline); }
+  .studio :is(.field-input,.field-textarea,.field-select):focus { border-color: var(--primary); }
+  .studio .chip { border-radius: var(--r-pill); min-height: 30px; }
+  .studio .frames { gap: 4px; }
+  .frames .chip { padding: 0 9px; }
+  .frames small { padding: 0 4px; font-weight: 700; }
+  .st-block, .st-editor { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; align-content: start; }
+  .st-editor { gap: 16px; }
+  .st-editor .switch-item { color: var(--on-surface); font-size: 12px; gap: 6px; }
+  .ai-block { background: var(--wash); padding: 12px; border-radius: var(--r-md); }
+  .ai-block select { flex: 1; min-width: 96px; }
+  .channels { max-width: 100%; }
+  .channels .seg-btn { justify-content: center; flex: 1; padding: 7px 10px; font-size: 12px; }
+  .st-editor .channels .seg-btn { padding-inline: 5px; }
+  .st-editor .channels svg { display: none; }
+  .st-groups { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 3px; }
+  .st-group, .st-shot, .story-copy, .story-title, .album button, .dots button {
+    background: transparent; border: 0; cursor: pointer; color: inherit; font: inherit; text-align: left;
+  }
+  .st-group {
+    display: flex; gap: 12px; align-items: center; padding: 8px; position: relative; flex: none;
+    border-radius: var(--r-md); font-weight: 650; transition: background 180ms var(--ease-m3);
+  }
+  .st-group:hover { background: var(--surface-3); }
+  .st-group[aria-pressed=true] { background: var(--primary-cont); color: var(--on-primary-cont); }
+  .st-group[aria-pressed=true] small { color: inherit; }
+  .st-group i, .st-shot b, .st-cover b, .position {
+    background: var(--surface-2); color: var(--on-surface); padding: 2px 6px; font-size: 10px;
+    position: absolute; border-radius: var(--r-pill); right: 4px; bottom: 4px; font-style: normal;
+  }
+  .st-group i { right: 2px; top: 2px; bottom: auto; color: var(--warn); }
+  .st-cover, .st-shot { flex: none; position: relative; overflow: hidden; border-radius: var(--r-sm); }
+  .st-cover { display: grid; place-items: center; width: 62px; height: 62px; background: var(--surface); font-size: 24px; }
+  .st-film { display: flex; gap: 6px; align-items: center; overflow-x: auto; padding: 4px; scrollbar-width: thin; }
+  .st-shot { cursor: grab; width: 78px; height: 58px; transition: transform 160ms var(--ease-m3); }
+  .st-shot:hover { transform: translateY(-2px); }
+  .st-shot[aria-pressed=true] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary); }
+  .st-shot b { color: var(--primary); left: 4px; top: 4px; right: auto; bottom: auto; }
+  .st-shot b.duplicate { top: auto; bottom: 4px; left: auto; right: 4px; color: var(--warn); }
+  :is(.st-shot,.st-cover,.st-frame,.st-blur,.album button,.pin-art) > svg {
+    display: block; width: 100%; height: 100%; pointer-events: none;
+  }
+
+  /* Actual aspect boxes for both the canvas and the simulator */
+  .st-frame {
+    --ratio: .8;
+    position: relative; display: grid; place-items: center; overflow: hidden;
+    width: 100%; aspect-ratio: var(--ratio); background: var(--surface);
+    grid-template: minmax(0,1fr) / minmax(0,1fr);
+  }
+  .st-frame.crop-orig { --ratio: calc(4 / 3); }
+  .st-frame.crop-11 { --ratio: 1; }
+  .st-frame.fit-border { background: var(--photo-paper); }
+  .st-blur { position: absolute; inset: -10%; filter: blur(18px) brightness(.75); }
+  .st-frame:is(.fit-blur,.fit-border) > svg { position: relative; width: 92%; height: auto; aspect-ratio: 4/3; }
+  .st-frame .crop-overlay-grid { opacity: 1; }
+
+  /* D · Unobstructed matte with a floating tool shelf */
+  .layout-d {
+    background: var(--photo-matte); padding: 16px var(--edge);
+    gap: 14px; align-items: center;
+  }
+  .layout-d header { width: 100%; }
+  .layout-d .frames { background: var(--surface-1); padding: 5px; border-radius: var(--r-lg); }
+  .layout-d .frames .chip:not(.selected) { background: transparent; border-color: transparent; }
+  .layout-d .frames .chip:hover { background: var(--surface-3); color: var(--on-surface); }
+  .sanctuary { display: flex; gap: 16px; flex: 1; min-height: 0; width: 100%; }
+  .canvas-space { display: flex; flex-direction: column; flex: 1; gap: 10px; }
+  .matte { container-type: size; flex: 1; min-height: 0; display: grid; grid-template: 100% / 100%; place-items: center; }
+  .matte .st-frame {
+    width: min(100cqw, calc(100cqh * var(--ratio)));
+    border-radius: var(--r-xs); box-shadow: var(--shadow-2);
+  }
+  .text-proof { margin: auto; padding: 24px; max-width: 560px; overflow: auto; }
+  .text-proof p { font-size: 22px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 15px 0; }
+  .metadata { justify-content: center; gap: 6px 16px; }
+  .metadata strong { font: 12px var(--font-mono); }
+  .float-bar, .floating-sheet {
+    display: flex; align-items: center; gap: 10px; border: 1px solid var(--outline-var);
+    background: var(--surface-1); border-radius: var(--r-xl); box-shadow: var(--shadow-2);
+  }
+  .float-bar { padding: 10px 14px; max-width: 100%; }
+  .float-bar .btn { flex: none; height: 44px; }
+  .float-bar .st-film { padding-inline: 10px; border-inline: 1px solid var(--outline-var); max-width: 40vw; }
+  .float-bar .st-shot { width: 66px; height: 48px; }
+  .floating-sheet { width: min(400px, 48%); padding: 14px; align-items: stretch; flex-direction: column; }
+  .floating-sheet.groups { order: -1; width: 305px; }
+  .sheet-content { overflow-y: auto; padding: 2px; scrollbar-width: thin; }
+  .sheet-content .channels { width: 100%; }
+  .sheet-content > .channels svg { display: none; }
+  .sheet-content > .proof { margin-top: 10px; }
+  @keyframes reveal { from { opacity: .4; transform: translateY(8px); } }
+  .arrive { animation: reveal 240ms var(--ease-m3); }
+
+  /* E · Vertical sequence and expandable stories */
+  .layout-e { background: var(--bg); }
+  .layout-e header { padding: 18px var(--edge); gap: 12px; }
+  .layout-e header h2 { margin-bottom: 4px; }
+  .layout-e .sensitivity { padding: 7px 16px; background: var(--surface-2); border-radius: var(--r-pill); }
+  .layout-e header .btn { margin-left: 8px; }
+  .stories { overflow-y: auto; padding: 3px var(--edge) var(--edge); }
+  .story {
+    background: var(--surface-1); border: 1px solid var(--outline-var);
+    border-radius: var(--r-xl); margin-bottom: 12px; box-shadow: var(--shadow-1);
+    transition: background 180ms var(--ease-m3), border-color 180ms var(--ease-m3);
+  }
+  .story.current { background: var(--wash); border-color: var(--primary); }
+  .story-main {
+    display: grid; align-items: center; gap: clamp(12px,1.5vw,26px);
+    grid-template-columns: minmax(195px,.83fr) minmax(0,1.55fr) minmax(0,1fr) max-content;
+    padding: clamp(14px, 1.4vw, 24px);
+  }
+  .story-title h3 { margin: 5px 0 12px; }
+  .story-title small { font-family: var(--font-mono); }
+  .story-title:hover h3, .story-copy:hover { color: var(--primary); }
+  .story .st-film { gap: 5px; }
+  .story .st-shot { width: clamp(76px, 8.5vw, 142px); height: clamp(84px, 13vh, 136px); }
+  .story .st-shot:first-child { width: clamp(100px, 11vw, 188px); }
+  .story-copy { line-height: 1.55; min-width: 0; }
+  .story-copy small { margin-bottom: 6px; color: var(--primary); font-weight: 650; }
+  .story-copy span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .story-actions { display: grid; gap: 8px; }
+  .story-text { border-radius: var(--r-md); background: var(--surface-2); padding: 30px; text-align: center; }
+  .story-detail {
+    border-top: 1px solid var(--outline-var); display: grid; grid-template-columns: 1.1fr 1fr;
+    gap: var(--edge); padding: var(--edge); background: var(--surface-1); border-radius: 0 0 var(--r-xl) var(--r-xl);
+  }
+  .story-proof { padding: 14px; border-radius: var(--r-lg); background: var(--surface-2); }
+  .story-proof .proof { max-width: 380px; margin: auto; }
+  .story-proof .instagram { max-width: 310px; }
+
+  /* F · Platform lab */
+  .layout-f { display: grid; grid-template-columns: 102px minmax(390px, 42%) 1fr; grid-template-rows: minmax(0,1fr); }
+  .reel, .lab-edit { display: flex; flex-direction: column; min-height: 0; }
+  .reel { align-items: center; padding-top: 22px; background: var(--surface-1); gap: 12px; }
+  .reel .st-groups { scrollbar-width: thin; }
+  .reel .st-group[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--primary); }
+  .lab-edit { background: var(--surface-1); border-left: 1px solid var(--outline-var); }
+  .lab-edit header { padding: 18px var(--edge) 10px; }
+  .lab-body { flex: 1; overflow-y: auto; padding: 6px var(--edge) 18px; scrollbar-width: thin; }
+  .lab-body > .st-block { padding: 14px 0; border-bottom: 1px solid var(--outline-var); margin-bottom: 16px; }
+  .lab-body .st-shot { width: clamp(80px,7vw,114px); height: clamp(58px,8vh,84px); }
+  .lab-send { padding: 10px var(--edge); border-top: 1px solid var(--outline-var); }
+  .lab-send .btn { min-width: 144px; height: 40px; }
+  .lab-stage {
+    display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: 14px;
+    padding: 16px var(--edge); background-color: var(--surface-2);
+    background-image: radial-gradient(color-mix(in srgb, var(--outline) 48%, transparent) .8px, transparent .9px);
+    background-size: 15px 15px;
+  }
+  .lab-stage > .channels { justify-self: center; box-shadow: var(--shadow-1); background: var(--surface-1); }
+  .device {
+    display: flex; flex-direction: column; overflow: hidden; width: min(100%, 540px);
+    justify-self: center; background: var(--surface-1); border: 1px solid var(--outline);
+    box-shadow: var(--shadow-2); border-radius: var(--r-lg);
+  }
+  .device.phone {
+    width: min(100%, clamp(300px, 40vh, 390px)); border: 7px solid var(--surface-high);
+    border-radius: 35px; outline: 1px solid var(--outline);
+  }
+  .phone::before, .phone::after { content: ''; margin: 8px auto; width: 52px; height: 5px; background: var(--outline); border-radius: var(--r-pill); flex: none; }
+  .phone::after { width: 92px; height: 4px; }
+  .screen { overflow-y: auto; flex: 1; scrollbar-width: thin; }
+  .screen:has(.telegram) { background: var(--wash); }
+
+  /* Platform proofs */
+  .proof { padding: 14px; background: var(--surface-1); border-radius: var(--r-lg); overflow-wrap: anywhere; }
+  .proof [data-live] { white-space: pre-wrap; line-height: 1.5; }
+  .author { margin-bottom: 12px; }
+  .author .st-badge, .attachment small { margin-left: auto; }
+  .avatar {
+    display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+    background: var(--primary-cont); color: var(--on-primary-cont); font-size: 12px; font-weight: 750;
+  }
+  .telegram { background: var(--wash); }
+  .message { background: var(--surface-1); border-radius: 16px 16px 16px 4px; padding: 10px; box-shadow: var(--shadow-1); }
+  .message > small { margin-top: 6px; }
+  .album { display: grid; grid-template-columns: 1.3fr 1fr; gap: 3px; margin: -5px -5px 10px; border-radius: 12px; overflow: hidden; }
+  .album.solo { grid-template-columns: 1fr; }
+  .album button { min-width: 0; height: clamp(80px,12vh,116px); }
+  .album button:first-child { height: 100%; min-height: 156px; grid-row: span 2; }
+  .album button:nth-child(2):last-child { grid-row: span 2; height: 100%; }
+  .album button[aria-pressed=true] { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .telegram > small, .discussion { margin-top: 12px; }
+  .discussion summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+  .discussion .message { margin: 10px 0 0 14px; border-left: 3px solid var(--primary); }
+  .attachment { margin-top: 6px; padding: 7px; background: var(--surface-2); border-radius: var(--r-xs); font: 11px var(--font-mono); }
+  .attachment svg { color: var(--primary); }
+  .proof.instagram { padding-inline: 0; overflow: hidden; }
+  .instagram :is(.author,.ig-copy) { padding: 0 14px; }
+  .swipe { touch-action: pan-y; cursor: grab; position: relative; user-select: none; margin-bottom: 6px; }
+  .swipe:active { cursor: grabbing; }
+  .position { bottom: auto; top: 10px; right: 10px; padding: 4px 10px; font-weight: 600; }
+  .pager { justify-content: center; margin-bottom: 6px; }
+  .dots { gap: 0; max-width: 60%; }
+  .dots button { display: grid; place-items: center; width: 16px; height: 24px; }
+  .dots button::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--outline); }
+  .dots button[aria-pressed=true]::after { width: 9px; height: 9px; background: var(--primary); }
+  .ig-copy [data-live=instagram] { display: inline; }
+  .ig-copy [data-live=igTags] { color: var(--primary); margin-top: 6px; }
+  .pin-art { overflow: hidden; border-radius: var(--r-lg); margin: 12px 0; aspect-ratio: 4/3; }
+  .pinterest [data-live=pinTitle] { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+  .pinterest .author { margin-top: 14px; }
+  .board-related { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .board-related svg { width: 100%; height: 120px; border-radius: var(--r-md); }
+
+  @media (max-width: 1180px) {
+    .layout-d header .st-title { max-width: 200px; }
+    .layout-d header .delivery { display: none; }
+    .layout-f { grid-template-columns: 90px minmax(354px, 44%) 1fr; }
+    .lab-stage .channels svg { display: none; }
+    .lab-stage .channels .seg-btn { padding-inline: 8px; }
+    .story-main { gap: 12px; grid-template-columns: 192px minmax(0,1.3fr) minmax(0,1fr) max-content; }
+    .story-actions .btn { padding-inline: 10px; }
+    .story .st-shot { width: 78px; }
+    .story .st-shot:first-child { width: 98px; }
+  }
+  @media (max-width: 1020px) {
+    .studio-window #aiStatusPill { display: none; }
+    .layout-d header .frames { order: 3; flex-basis: 100%; justify-content: center; }
+    .layout-d header .st-title { max-width: 52%; }
+    .story-main { grid-template-columns: 190px minmax(0,1fr) max-content; }
+    .story-copy { display: none; }
+    .layout-e header .sensitivity { order: 3; width: 100%; }
+    .lab-stage { padding-inline: 10px; }
+    .lab-stage .channels .seg-btn { padding-inline: 6px; }
+    .lab-edit .st-title { max-width: 185px; }
+  }
+</style>
+</head>
+<body data-brightness="dark" data-canvas="neutral" data-seed="autumn">
+
+<div class="proposal-shell">
+  <!-- ===== RUSSIAN EXPLANATION & COMPARISON BAR ===== -->
+  <section class="reviewer-bar" lang="ru" aria-label="Выбор макета дизайна">
+    <div class="reviewer-top">
+      <div class="reviewer-title">
+        <div class="brand-mark">FP</div>
+        <div>
+          <h1>FinePost — интерактивные варианты интерфейса (Material 3 + Photo Canvas)</h1>
+          <p>Интерфейс внутри окна на английском (как в системе). Все элементы живые: переключай варианты, режимы цвета, перетаскивай фото между группами, двигай ползунок группировки и тестируй публикацию.</p>
+        </div>
+      </div>
+
+      <div class="global-controls">
+        <button class="btn btn-outlined btn-sm" aria-expanded="true" onclick="toggleComparison(this)">Свернуть описания</button>
+        <div class="segmented" role="group" aria-label="Canvas color mode">
+          <button class="seg-btn active" id="btnNeutral" onclick="setCanvasMode('neutral')">Neutral Canvas</button>
+          <button class="seg-btn" id="btnDynamic" onclick="setCanvasMode('dynamic')">Dynamic Material You</button>
+        </div>
+        <div class="segmented" role="group" aria-label="Brightness">
+          <button class="seg-btn active" id="btnDark" onclick="setBrightness('dark')">Dark</button>
+          <button class="seg-btn" id="btnLight" onclick="setBrightness('light')">Light</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="variant-cards">
+      <button class="v-card active" id="cardA" onclick="setVariant('A')">
+        <div class="v-card-head">
+          <span class="v-card-name">Вариант A — Editorial Studio (3 панели)</span>
+          <span class="rec-pill">Рекомендуемый</span>
+        </div>
+        <p>Слева колода автогрупп с DnD и ползунком схожести, в центре честный фото-холст с кроп-рамкой Instagram и кинолентой, справа редактор + вкладка Live Preview и кнопка публикации.</p>
+        <div class="tradeoff"><strong>Плюс:</strong> всё на одном экране, удобно и на 14″ AMD-ноутбуке, и на мониторе Legion. Без лишних переключений экранов.</div>
+      </button>
+
+      <button class="v-card" id="cardB" onclick="setVariant('B')">
+        <div class="v-card-head">
+          <span class="v-card-name">Вариант B — Lighttable First (2 шага)</span>
+        </div>
+        <p>Два режима в шапке: <strong>1. Curate &amp; Group</strong> (широкий монтажный стол для разбора 50–100 фото по группам) и <strong>2. Compose &amp; Publish</strong> (крупное фото + инспектор).</p>
+        <div class="tradeoff"><strong>Компромисс:</strong> максимум места при массовой сортировке фото, но нужен один лишний клик / <span class="kbd">Tab</span> для перехода к тексту.</div>
+      </button>
+
+      <button class="v-card" id="cardC" onclick="setVariant('C')">
+        <div class="v-card-head">
+          <span class="v-card-name">Вариант C — Top Deck + 3 превью сразу</span>
+        </div>
+        <p>Группы вынесены в компактную верхнюю ленту, а внизу слева редактор с ИИ, справа — сразу все три карточки предпросмотра (TG + IG + Pinterest) рядом.</p>
+        <div class="tradeoff"><strong>Компромисс:</strong> шикарно на большом мониторе (2K/4K), но теснее по высоте и ширине на 13–14″ экране ноутбука.</div>
+      </button>
+
+      <button class="v-card" id="cardD" onclick="setVariant('D')">
+        <div class="v-card-head">
+          <span class="v-card-name">Вариант D — Свободный холст</span>
+          <span class="astra">Astra</span>
+        </div>
+        <p>Один крупный снимок на нейтральном фоне. Сравни исходник с кадром Instagram, а группы, редактор и превью открывай по очереди из плавающей панели.</p>
+        <div class="tradeoff"><strong>Компромисс:</strong> удобно оценивать свет и границы кадра, но для сверки подписи с публикацией нужно переключить панель.</div>
+      </button>
+
+      <button class="v-card" id="cardE" onclick="setVariant('E')">
+        <div class="v-card-head">
+          <span class="v-card-name">Вариант E — Лента публикаций</span>
+          <span class="astra">Astra</span>
+        </div>
+        <p>Все серии на одной доске. Переноси фото между постами, раскрывай карточку для правки текста и отправляй готовые посты вместе. Дубли остаются на ручную проверку.</p>
+        <div class="tradeoff"><strong>Компромисс:</strong> проще увидеть готовность всей съёмки, но раскрытая карточка сдвигает соседние посты вниз.</div>
+      </button>
+
+      <button class="v-card" id="cardF" onclick="setVariant('F')">
+        <div class="v-card-head">
+          <span class="v-card-name">Вариант F — Примерка на площадке</span>
+          <span class="astra">Astra</span>
+        </div>
+        <p>Редактируй пост рядом с экраном телефона. Листай карусель Instagram, проверяй оригиналы в обсуждении Telegram и смотри, как пин выглядит на выбранной доске.</p>
+        <div class="tradeoff"><strong>Компромисс:</strong> сразу виден результат каждой правки, но сравнивать площадки придётся по очереди.</div>
+      </button>
+    </div>
+
+    <div class="demo-note">
+      <div>
+        <strong>Попробуй прямо здесь:</strong> перетащи миниатюру фото мышкой в другую группу; включи <strong>Dynamic Material You</strong> и пощёлкай группы (<span class="kbd">j</span>/<span class="kbd">k</span>) — палитра окна подстроится под цвета серии; нажми <strong>Generate with AI</strong> (<span class="kbd">g</span>) и <strong>Publish</strong> (<span class="kbd">p</span>) с галочкой сбоя IG, чтобы увидеть частичный ретрай.
+      </div>
+      <div>Переключай макеты клавишами <span class="kbd">1–6</span>. Хоткеи открываются по <span class="kbd">?</span> (постоянной нижней полосы подсказок нет).</div>
+    </div>
+  </section>
+
+  <!-- ===== SIMULATED FLUTTER DESKTOP WINDOW (ENGLISH UI) ===== -->
+  <main class="app-window" id="appWindow" aria-label="FinePost Application Preview">
+    <!-- Top App Bar -->
+    <header class="app-topbar">
+      <div class="topbar-left">
+        <div class="app-logo">
+          <div class="app-logo-dot">FP</div>
+          <span>FinePost</span>
+        </div>
+        <div class="search-pill">
+          <span style="opacity:.6">⌕</span>
+          <input id="searchInput" type="text" placeholder="Filter groups, tags, camera..." oninput="filterStudio()">
+        </div>
+      </div>
+
+      <div class="topbar-center" id="variantTopControls"></div>
+
+      <div class="topbar-right">
+        <span class="status-pill" id="aiStatusPill" title="Local Ollama OpenAI-compatible server">
+          <span class="dot"></span> Ollama · gemma4:e4b
+        </span>
+        <button class="btn btn-tonal btn-sm" onclick="simulateImport()">+ Import Photos</button>
+        <button class="btn btn-outlined btn-sm" onclick="createTextPost()">+ Text Post</button>
+        <button class="icon-btn" id="btnQuickCanvas" title="Toggle Neutral Canvas / Dynamic Material You (M)" onclick="toggleCanvasMode()">◐</button>
+        <button class="icon-btn" title="Keyboard shortcuts (?)" onclick="toggleShortcuts(true)">?</button>
+      </div>
+    </header>
+
+    <!-- Body: Navigation Rail + Dynamic Workspace -->
+    <div class="app-body">
+      <nav class="nav-rail" aria-label="Primary navigation">
+        <div class="rail-group">
+          <button class="rail-item active" id="navWorkspace" onclick="setPage('workspace')">
+            <span class="rail-pill">❖</span>
+            <span>Studio</span>
+          </button>
+          <button class="rail-item" id="navHistory" onclick="setPage('history')">
+            <span class="rail-pill">◷</span>
+            <span>History</span>
+          </button>
+          <button class="rail-item" id="navSettings" onclick="setPage('settings')">
+            <span class="rail-pill">⚙</span>
+            <span>Settings</span>
+          </button>
+        </div>
+        <div class="rail-group">
+          <button class="rail-item" onclick="toggleShortcuts(true)" title="Keyboard shortcuts (?)">
+            <span class="rail-pill">?</span>
+            <span>Keys</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="workspace-stage" id="workspaceStage"></div>
+    </div>
+
+    <!-- Shortcuts Modal (? Overlay) -->
+    <div class="modal-backdrop" id="shortcutsModal" onclick="if(event.target===this)toggleShortcuts(false)">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="Keyboard Shortcuts">
+        <div class="card-title-row">
+          <div>
+            <div style="font-size:16px;font-weight:700">Keyboard Shortcuts</div>
+            <div style="font-size:12px;color:var(--on-surface-var)">Keyboard-first navigation with full mouse parity</div>
+          </div>
+          <button class="icon-btn" onclick="toggleShortcuts(false)" aria-label="Close">✕</button>
+        </div>
+        <div class="shortcut-grid">
+          <div class="sc-row"><span>Next / prev group</span><span><span class="kbd">j</span> / <span class="kbd">k</span> or <span class="kbd">↓</span><span class="kbd">↑</span></span></div>
+          <div class="sc-row"><span>Next / prev photo</span><span><span class="kbd">l</span> / <span class="kbd">h</span> or <span class="kbd">→</span><span class="kbd">←</span></span></div>
+          <div class="sc-row"><span>Switch view / focus next</span><span class="kbd">Tab</span></div>
+          <div class="sc-row"><span>Layouts A–F</span><span class="kbd">1–6</span></div>
+          <div class="sc-row"><span>Focus filter search</span><span class="kbd">/</span></div>
+          <div class="sc-row"><span>Generate AI captions</span><span class="kbd">g</span></div>
+          <div class="sc-row"><span>Publish active post</span><span class="kbd">p</span></div>
+          <div class="sc-row"><span>Neutral / Dynamic theme</span><span class="kbd">m</span></div>
+          <div class="sc-row"><span>Set active photo as cover</span><span class="kbd">c</span></div>
+          <div class="sc-row"><span>Toggle shortcuts overlay</span><span class="kbd">?</span></div>
+          <div class="sc-row"><span>Close dialog / clear focus</span><span class="kbd">Esc</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </main>
+</div>
+
+<script>
+/* ===== Procedural High-Contrast SVG Artworks (No external network needed) ===== */
+let _svgSeq = 0;
+function makeArt(kind, label) {
+  const palettes = {
+    autumn1: `<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3c1e12"/><stop offset="45%" stop-color="#9e471a"/><stop offset="100%" stop-color="#f2a65a"/></linearGradient></defs><rect width="800" height="600" fill="url(#g1)"/><circle cx="590" cy="175" r="95" fill="#ffe1a8" opacity=".88"/><path d="M0 430 Q220 340 460 410 T800 370 L800 600 L0 600 Z" fill="#2a150e"/><path d="M0 490 Q320 420 620 480 T800 450 L800 600 L0 600 Z" fill="#1b0d08"/><g opacity=".55" fill="#d96b27"><ellipse cx="160" cy="310" rx="90" ry="120"/><ellipse cx="270" cy="340" rx="70" ry="95"/><ellipse cx="670" cy="340" rx="105" ry="130"/></g></svg>`,
+    autumn2: `<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#5c2810"/><stop offset="55%" stop-color="#c96b28"/><stop offset="100%" stop-color="#f5c27b"/></linearGradient></defs><rect width="800" height="600" fill="url(#g2)"/><path d="M350 600 L425 270 L455 270 L540 600 Z" fill="#3a2117" opacity=".85"/><circle cx="435" cy="215" r="68" fill="#fff0c9" opacity=".85"/><path d="M0 360 Q180 280 340 370 L0 600 Z" fill="#29140c"/><path d="M800 340 Q620 260 480 370 L800 600 Z" fill="#21100a"/></svg>`,
+    autumn3: `<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22110a"/><stop offset="60%" stop-color="#7c3312"/><stop offset="100%" stop-color="#e38b39"/></linearGradient></defs><rect width="800" height="600" fill="url(#g3)"/><circle cx="260" cy="240" r="140" fill="#ffbe6b" opacity=".25"/><path d="M120 500 C250 310 530 290 690 480" stroke="#ffd294" stroke-width="6" fill="none" opacity=".7"/><circle cx="410" cy="320" r="66" fill="#d96b27" opacity=".8"/><circle cx="455" cy="295" r="42" fill="#f7b267" opacity=".85"/></svg>`,
+    neon1: `<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="n1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0a0c1d"/><stop offset="55%" stop-color="#191645"/><stop offset="100%" stop-color="#0d3b66"/></linearGradient></defs><rect width="800" height="600" fill="url(#n1)"/><rect x="85" y="130" width="160" height="360" rx="8" fill="#12142b"/><rect x="285" y="80" width="190" height="410" rx="8" fill="#161938"/><rect x="520" y="150" width="185" height="340" rx="8" fill="#10132a"/><rect x="120" y="180" width="90" height="16" rx="4" fill="#ff3e9d"/><rect x="315" y="140" width="125" height="20" rx="4" fill="#00e5ff"/><rect x="550" y="210" width="110" height="16" rx="4" fill="#a855f7"/><rect x="0" y="470" width="800" height="130" fill="#090b18"/><ellipse cx="380" cy="535" rx="220" ry="26" fill="#00e5ff" opacity=".28"/><ellipse cx="180" cy="545" rx="120" ry="18" fill="#ff3e9d" opacity=".28"/></svg>`,
+    neon2: `<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="n2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0c0f24"/><stop offset="65%" stop-color="#22194a"/><stop offset="100%" stop-color="#113c5e"/></linearGradient></defs><rect width="800" height="600" fill="url(#n2)"/><circle cx="400" cy="270" r="150" stroke="#00e5ff" stroke-width="5" fill="none" opacity=".75"/><circle cx="400" cy="270" r="110" stroke="#ff3e9d" stroke-width="4" fill="none" opacity=".7"/><line x1="80" y1="490" x2="720" y2="490" stroke="#7cd8ff" stroke-width="3" opacity=".5"/><rect x="330" y="245" width="140" height="48" rx="10" fill="#00e5ff" opacity=".2"/></svg>`,
+    alpine1: `<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="a1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1c3330"/><stop offset="50%" stop-color="#457068"/><stop offset="100%" stop-color="#c6ded7"/></linearGradient></defs><rect width="800" height="600" fill="url(#a1)"/><polygon points="0,470 230,190 430,470" fill="#233b37"/><polygon points="270,470 530,150 800,470" fill="#182b28"/><polygon points="480,210 530,150 580,215 545,205 520,222" fill="#e8f5f1" opacity=".9"/><rect y="455" width="800" height="145" fill="#152623"/><ellipse cx="400" cy="455" rx="440" ry="38" fill="#d9eee8" opacity=".42"/></svg>`,
+    alpine2: `<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="a2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#122422"/><stop offset="55%" stop-color="#2e564e"/><stop offset="100%" stop-color="#96c7b9"/></linearGradient></defs><rect width="800" height="600" fill="url(#a2)"/><circle cx="560" cy="180" r="76" fill="#e6f7f2" opacity=".75"/><path d="M0 390 Q240 310 490 385 T800 350 L800 600 L0 600 Z" fill="#1b342f"/><path d="M0 475 Q300 420 600 475 T800 460 L800 600 L0 600 Z" fill="#10211e"/></svg>`
+  };
+  const uid = 's' + (++_svgSeq);
+  const raw = palettes[kind] || palettes.autumn1;
+  return raw.replace(/id="([a-z]\d)"/g, `id="$1_${uid}"`).replace(/url\(#([a-z]\d)\)/g, `url(#$1_${uid})`);
+}
+
+/* ===== Demo Application State ===== */
+const state = {
+  variant: 'A',          // A–F
+  sheet: '',             // D: groups | compose | preview
+  viewSource: true,
+  expanded: null,         // E: expanded post ID
+  channel: 'instagram',   // D–F: focused platform
+  device: 'Phone',
+  bStep: 'curate',       // curate | compose (Variant B)
+  page: 'workspace',     // workspace | history | settings
+  canvasMode: 'neutral', // neutral | dynamic
+  brightness: 'dark',    // dark | light
+  inspectorTab: 'compose', // compose | preview (Variant A & B)
+  sensitivity: 0.72,
+  selectedGroupId: 'g1',
+  selectedPhotoId: 'p1',
+  simulateIgError: true,
+  aiLoading: false,
+  cropMode: 'crop-45',   // crop-orig | crop-45 | crop-11 | fit-border | fit-blur
+  showCropGrid: true,
+  dragPhotoId: null,
+  groups: [
+    {
+      id: 'g1',
+      title: 'Golden Autumn Ridge',
+      seed: 'autumn',
+      timeLabel: 'Oct 14 · 17:42',
+      stylePreset: 'Editorial',
+      contextHint: 'Late afternoon hike, warm golden light through pines',
+      tgOriginals: true,
+      stripGps: true,
+      exifToAi: true,
+      pinterestAll: false,
+      platforms: { telegram: true, instagram: true, pinterest: true },
+      captions: {
+        telegram: 'Last golden light over the pine ridge before dusk settled in. Shot on Fujifilm X-T5, 35mm f/1.4.',
+        instagram: 'Chasing the last twenty minutes of autumn light along the upper ridge. Warm air, quiet trail, zero rush.',
+        igTags: ['#autumnlight', '#goldenhour', '#fujifilmxt5', '#landscapephotography', '#foresttrail'],
+        pinTitle: 'Golden Hour Autumn Pine Ridge Landscape',
+        pinDesc: 'Warm late-afternoon sunlight illuminating an autumn forest trail. Captured in natural tones on 35mm prime lens.',
+        pinBoard: 'Autumn Landscapes'
+      },
+      publishStatus: null,
+      photos: [
+        { id: 'p1', name: 'DSCF4102.JPG', sizeMb: '14.8 MB', art: 'autumn1', camera: 'Fujifilm X-T5 · 35mm f/1.4 · ISO 160', dup: false, cover: true },
+        { id: 'p2', name: 'DSCF4108.JPG', sizeMb: '15.2 MB', art: 'autumn2', camera: 'Fujifilm X-T5 · 35mm f/1.4 · ISO 200', dup: false, cover: false },
+        { id: 'p3', name: 'DSCF4114.JPG', sizeMb: '13.9 MB', art: 'autumn3', camera: 'Fujifilm X-T5 · 56mm f/1.2 · ISO 125', dup: true, cover: false }
+      ]
+    },
+    {
+      id: 'g2',
+      title: 'Rainy Neon District',
+      seed: 'neon',
+      timeLabel: 'Oct 16 · 22:18',
+      stylePreset: 'Minimal',
+      contextHint: 'After-rain reflections in downtown alley',
+      tgOriginals: true,
+      stripGps: true,
+      exifToAi: false,
+      pinterestAll: false,
+      platforms: { telegram: true, instagram: true, pinterest: true },
+      captions: {
+        telegram: 'Wet asphalt turns every storefront into a second skyline.',
+        instagram: 'After the rain stops, the street doubles in color.',
+        igTags: ['#nightphotography', '#neonstreet', '#cyberpunkvibes', '#streetphoto', '#rainycity'],
+        pinTitle: 'Cyberpunk Rainy Night Street Reflections',
+        pinDesc: 'Cyan and magenta neon lights reflecting across wet pavement during a late-night walk in the city.',
+        pinBoard: 'Night & Cyberpunk'
+      },
+      publishStatus: null,
+      photos: [
+        { id: 'p4', name: 'DSCF4311.JPG', sizeMb: '18.4 MB', art: 'neon1', camera: 'Fujifilm X-T5 · 23mm f/1.4 · ISO 1600', dup: false, cover: true },
+        { id: 'p5', name: 'DSCF4319.JPG', sizeMb: '16.1 MB', art: 'neon2', camera: 'Fujifilm X-T5 · 23mm f/1.4 · ISO 1250', dup: false, cover: false }
+      ]
+    },
+    {
+      id: 'g3',
+      title: 'Alpine Morning Mist',
+      seed: 'alpine',
+      timeLabel: 'Oct 19 · 06:35',
+      stylePreset: 'Storytelling',
+      contextHint: 'First blue-hour fog lifting off the mountain lake',
+      tgOriginals: false,
+      stripGps: true,
+      exifToAi: true,
+      pinterestAll: false,
+      platforms: { telegram: true, instagram: true, pinterest: true },
+      captions: {
+        telegram: 'Six thirty by the lake — cold air and slow mist drifting off the ridges.',
+        instagram: 'Before the wind wakes up, the lake holds the whole ridge still.',
+        igTags: ['#alpinemorning', '#mountainmist', '#bluehour', '#natureminimal', '#quietplaces'],
+        pinTitle: 'Minimalist Alpine Mountain Lake in Morning Mist',
+        pinDesc: 'Calm early morning mountain silhouettes shrouded in cool teal mist above a still alpine lake.',
+        pinBoard: 'Minimal Nature'
+      },
+      publishStatus: null,
+      photos: [
+        { id: 'p6', name: 'DSCF4501.JPG', sizeMb: '19.3 MB', art: 'alpine1', camera: 'Fujifilm X-T5 · 16-55mm · ISO 100', dup: false, cover: true },
+        { id: 'p7', name: 'DSCF4504.JPG', sizeMb: '17.6 MB', art: 'alpine2', camera: 'Fujifilm X-T5 · 16-55mm · ISO 100', dup: false, cover: false }
+      ]
+    }
+  ]
+};
+
+const boards = ['Autumn Landscapes', 'Night & Cyberpunk', 'Minimal Nature', 'Street Stories'];
+
+function activeGroup() {
+  return state.groups.find(g => g.id === state.selectedGroupId) || state.groups[0];
+}
+function activePhoto(group) {
+  if (!group || !group.photos.length) return null;
+  return group.photos.find(p => p.id === state.selectedPhotoId) || group.photos[0];
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
+}
+
+/* ===== Theme & Variant Controls ===== */
+function syncTheme() {
+  const g = activeGroup();
+  document.body.dataset.canvas = state.canvasMode;
+  document.body.dataset.brightness = state.brightness;
+  document.body.dataset.seed = g ? g.seed : 'autumn';
+
+  document.getElementById('btnNeutral').classList.toggle('active', state.canvasMode === 'neutral');
+  document.getElementById('btnDynamic').classList.toggle('active', state.canvasMode === 'dynamic');
+  document.getElementById('btnDark').classList.toggle('active', state.brightness === 'dark');
+  document.getElementById('btnLight').classList.toggle('active', state.brightness === 'light');
+  document.getElementById('btnQuickCanvas').classList.toggle('active', state.canvasMode === 'dynamic');
+}
+
+function setCanvasMode(mode) {
+  state.canvasMode = mode;
+  syncTheme();
+  showToast(mode === 'dynamic' ? 'Theme: Dynamic Material You (from active group)' : 'Theme: Neutral Color-Accurate Canvas');
+  if (state.page === 'settings') renderAll();
+}
+function toggleCanvasMode() {
+  setCanvasMode(state.canvasMode === 'neutral' ? 'dynamic' : 'neutral');
+}
+function setBrightness(mode) {
+  state.brightness = mode;
+  syncTheme();
+  if (state.page === 'settings') renderAll();
+}
+function toggleComparison(button) {
+  const compact = button.closest('.reviewer-bar').classList.toggle('compact');
+  button.textContent = compact ? 'Показать описания' : 'Свернуть описания';
+  button.setAttribute('aria-expanded', !compact);
+}
+function setVariant(v) {
+  state.variant = v;
+  for (const k of 'ABCDEF') {
+    const card = document.getElementById('card' + k);
+    card.dataset.letter = k;
+    card.title = card.querySelector('.v-card-name').textContent;
+    card.setAttribute('aria-label', card.title);
+    card.classList.toggle('active', k===v);
+    card.setAttribute('aria-pressed', k===v);
+  }
+  setPage('workspace');
+}
+function setPage(p) {
+  state.page = p;
+  ['workspace', 'history', 'settings'].forEach(id => {
+    const btn = document.getElementById('nav' + id[0].toUpperCase() + id.slice(1));
+    if (btn) btn.classList.toggle('active', id === p);
+  });
+  renderAll();
+}
+function toggleShortcuts(open) {
+  const modal = document.getElementById('shortcutsModal');
+  modal.classList.toggle('open', open);
+  if (open) modal.querySelector('button').focus();
+  else modal.querySelector('button').blur();
+}
+
+/* ===== Selection, Re-clustering & Drag-and-Drop ===== */
+function selectGroup(gid) {
+  state.selectedGroupId = gid;
+  const g = activeGroup();
+  if (g && g.photos.length) {
+    const cov = g.photos.find(p => p.cover) || g.photos[0];
+    state.selectedPhotoId = cov.id;
+  } else {
+    state.selectedPhotoId = null;
+  }
+  syncTheme();
+  renderAll();
+}
+
+function selectPhoto(gid, pid, ev) {
+  if (ev) ev.stopPropagation();
+  state.selectedGroupId = gid;
+  state.selectedPhotoId = pid;
+  syncTheme();
+  renderAll();
+}
+
+function setCoverPhoto() {
+  const g = activeGroup();
+  const p = activePhoto(g);
+  if (!g || !p) return;
+  g.photos.forEach(x => x.cover = (x.id === p.id));
+  showToast(`Set ${p.name} as group cover`);
+  renderAll();
+}
+
+function onSensitivityChange(val, slider = null) {
+  state.sensitivity = parseFloat(val);
+  if (slider) slider.previousElementSibling.value = Math.round(state.sensitivity*100)+'%';
+  // Demo live re-clustering: high sensitivity splits autumn3 into its own group; lower merges back
+  const hasSplit = state.groups.some(g => g.id === 'g_split');
+  if (state.sensitivity >= 0.85 && !hasSplit) {
+    const g1 = state.groups.find(g => g.id === 'g1');
+    const idx = g1 ? g1.photos.findIndex(p => p.id === 'p3') : -1;
+    if (idx !== -1) {
+      const [moved] = g1.photos.splice(idx, 1);
+      moved.cover = true;
+      if (g1.photos.length && !g1.photos.some(p=>p.cover)) g1.photos[0].cover=true;
+      if (state.selectedPhotoId===moved.id) state.selectedGroupId='g_split';
+      state.groups.splice(1, 0, {
+        id: 'g_split',
+        title: 'Autumn Close-up (Auto-split)',
+        seed: 'autumn',
+        timeLabel: 'Oct 14 · 17:58',
+        stylePreset: 'Editorial',
+        contextHint: '',
+        tgOriginals: true, stripGps: true, exifToAi: true, pinterestAll: false,
+        platforms: { telegram: true, instagram: true, pinterest: true },
+        captions: {
+          telegram: 'Warm golden bokeh through the branches.',
+          instagram: 'Small details caught in the last warm rays.',
+          igTags: ['#autumnvibes', '#56mm', '#goldenbokeh'],
+          pinTitle: 'Warm Autumn Forest Close-up',
+          pinDesc: 'Rich amber autumn details captured at f/1.2.',
+          pinBoard: 'Autumn Landscapes'
+        },
+        publishStatus: null,
+        photos: [moved]
+      });
+      showToast('Re-clustered in RAM: split 1 distinct frame into a new group');
+    }
+  } else if (state.sensitivity < 0.85 && hasSplit) {
+    const spIdx = state.groups.findIndex(g => g.id === 'g_split');
+    const g1 = state.groups.find(g => g.id === 'g1');
+    if (spIdx !== -1 && g1) {
+      const [sp] = state.groups.splice(spIdx, 1);
+      sp.photos.forEach(ph => { ph.cover = !g1.photos.length; g1.photos.push(ph); });
+      if (state.selectedGroupId === 'g_split') state.selectedGroupId = 'g1';
+      showToast('Re-clustered in RAM: merged similar frames back');
+    }
+  }
+  // Keep the native thumb captured during a drag. Rebuild the rest on change.
+  if (!slider) renderAll();
+}
+
+function handleDragStart(ev, photoId) {
+  state.dragPhotoId = photoId;
+  ev.dataTransfer.setData('text/plain', photoId);
+  ev.dataTransfer.effectAllowed = 'move';
+}
+function handleDragOver(ev, el) {
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = 'move';
+  el.classList.add('drag-over');
+}
+function handleDragLeave(el) { el.classList.remove('drag-over'); }
+function handleDropOnGroup(ev, targetGroupId, el) {
+  ev.preventDefault();
+  el.classList.remove('drag-over');
+  const pid = ev.dataTransfer.getData('text/plain') || state.dragPhotoId;
+  state.dragPhotoId = null;
+  movePhoto(pid,targetGroupId);
+}
+function appendPhoto(group, photo) {
+  photo.cover = group.photos.length === 0;
+  if (group.timeLabel==='Just now · Text only') group.timeLabel='Just now';
+  group.photos.push(photo);
+}
+function movePhoto(pid,targetGroupId) {
+  const target = state.groups.find(g => g.id === targetGroupId);
+  if (!pid || !target) return;
+  let moved = null;
+  for (const g of state.groups) {
+    const idx = g.photos.findIndex(p => p.id === pid);
+    if (idx !== -1) {
+      if (g.id === targetGroupId) return;
+      [moved] = g.photos.splice(idx, 1);
+      if (!g.photos.length) g.platforms.instagram = g.platforms.pinterest = false;
+      if (g.photos.length && !g.photos.some(x => x.cover)) g.photos[0].cover = true;
+      break;
+    }
+  }
+  if (moved) {
+    appendPhoto(target, moved);
+    state.selectedGroupId = target.id;
+    state.selectedPhotoId = moved.id;
+    syncTheme();
+    showToast(`Moved ${moved.name} → ${target.title}`);
+    renderAll();
+  }
+}
+
+/* ===== Demo Actions: Import, Text Post, AI Generate, Publish & Partial Retry ===== */
+function simulateImport() {
+  const g = activeGroup();
+  const nid = 'p' + Date.now();
+  appendPhoto(g, {
+    id: nid, name: `DSCF${Math.floor(4600 + Math.random()*300)}.JPG`,
+    sizeMb: '15.4 MB', art: g.seed + '1',
+    camera: 'Fujifilm X-T5 · 35mm f/1.4 · ISO 160', dup: false
+  });
+  state.selectedPhotoId = nid;
+  showToast('Imported 1 photo (CPU SigLIP embedding: 44 ms)');
+  renderAll();
+}
+
+function createTextPost() {
+  const id = 'gt_' + Date.now();
+  state.groups.unshift({
+    id,
+    title: 'Quick Text Announcement',
+    seed: 'alpine',
+    timeLabel: 'Just now · Text only',
+    stylePreset: 'Minimal',
+    contextHint: 'Short update for Telegram subscribers',
+    tgOriginals: false, stripGps: true, exifToAi: false, pinterestAll: false,
+    platforms: { telegram: true, instagram: false, pinterest: false },
+    captions: {
+      telegram: 'New print series drops this Friday — full high-res wallpapers will be attached in comments as usual.',
+      instagram: '', igTags: [], pinTitle: '', pinDesc: '', pinBoard: boards[0]
+    },
+    publishStatus: null,
+    photos: []
+  });
+  state.selectedGroupId = id;
+  state.selectedPhotoId = null;
+  if (state.variant==='D') state.sheet='compose';
+  if (state.variant==='E') state.expanded=id;
+  document.getElementById('searchInput').value='';
+  showToast('Created text-only post (Instagram/Pinterest disabled without photo)');
+  setPage('workspace');
+}
+
+function runAiGenerate() {
+  if (state.aiLoading) return;
+  const g = activeGroup();
+  state.aiLoading = true;
+  renderAll();
+  showToast(`Generating (${g.stylePreset}) via Ollama gemma4:e4b...`);
+  setTimeout(() => {
+    state.aiLoading = false;
+    const exifNote = g.exifToAi && g.photos[0] ? ` (${g.photos[0].camera.split('·')[0].trim()})` : '';
+    const hint = g.contextHint ? ` — ${g.contextHint.trim().replace(/\.$/, '')}` : '';
+    g.captions.telegram = `[${g.stylePreset}] ${g.title}${hint}.${exifNote}${g.tgOriginals && g.photos.length?' Originals attached below in comments.':''}`;
+    g.captions.instagram = `${g.title}: quiet textures and natural color${hint}. Swipe through the full set.`;
+    g.captions.igTags = ['#finepost', '#' + g.seed + 'tones', '#editorialphoto', '#35mmframe', '#colorgrade'];
+    g.captions.pinTitle = `${g.title} — Editorial Photo Series`;
+    g.captions.pinDesc = `Curated ${g.stylePreset.toLowerCase()} photography set: ${g.title.toLowerCase()}${hint}.`;
+    showToast('AI captions & hashtags updated');
+    renderAll();
+  }, 850);
+}
+
+function runPublish(retryFailedOnly = false, groupId = state.selectedGroupId) {
+  const g = state.groups.find(group=>group.id===groupId);
+  if (!g) return;
+  const enabled = targets(g);
+  if (!enabled.length) { showToast('Select at least one platform'); return; }
+
+  const prev = g.publishStatus || {};
+  const simulateError = state.simulateIgError;
+  if (Object.values(prev).some(s=>s.state==='uploading')) return;
+  const send = enabled.filter(k => retryFailedOnly ? prev[k]?.state==='failed' : prev[k]?.state!=='published');
+  if (!send.length) { showToast('No pending destinations'); return; }
+  const next = { ...prev };
+  send.forEach(p => {
+    next[p] = { state: 'uploading', detail: p === 'instagram' ? 'Staging via Cloudflare R2...' : 'Uploading...' };
+  });
+  g.publishStatus = next;
+  renderAll();
+
+  setTimeout(() => {
+    send.forEach(p => {
+      if (p === 'instagram' && simulateError && !retryFailedOnly) {
+        g.publishStatus[p] = { state: 'failed', detail: 'IG container timeout (R2 temp file deleted)' };
+      } else if (p === 'telegram') {
+        const origNote = g.tgOriginals && g.photos.length ? ` + ${g.photos.length} originals in comments` : '';
+        g.publishStatus[p] = { state: 'published', detail: `Posted${origNote}` };
+      } else if (p === 'instagram') {
+        g.publishStatus[p] = { state: 'published', detail: 'Published · R2 staged object cleaned' };
+      } else {
+        g.publishStatus[p] = { state: 'published', detail: `Pinned to "${g.captions.pinBoard}"` };
+      }
+    });
+    const anyFail = Object.values(g.publishStatus).some(x => x.state === 'failed');
+    showToast(anyFail ? 'Partially published — click Retry Failed Only (no duplicates!)' : 'Published cleanly to all selected platforms!');
+    renderAll();
+  }, 950);
+}
+
+/* ===== Reusable UI Renderers ===== */
+function renderGroupCardHtml(g, compact = false) {
+  const selected = g.id === state.selectedGroupId;
+  const cover = g.photos.find(p => p.cover) || g.photos[0];
+  const hasDup = g.photos.some(p => p.dup);
+  const pubSummary = g.publishStatus
+    ? (Object.values(g.publishStatus).some(x => x.state === 'failed')
+      ? `<span class="chip err" style="height:20px;font-size:10px;padding:0 6px">Partial fail</span>`
+      : Object.values(g.publishStatus).every(x => x.state === 'published')
+        ? `<span class="chip ok" style="height:20px;font-size:10px;padding:0 6px">Published</span>`
+        : `<span class="chip" style="height:20px;font-size:10px;padding:0 6px">Uploading…</span>`)
+    : '';
+
+  if (compact) {
+    return `
+      <div class="group-card c-group-card ${selected ? 'selected' : ''}"
+           onclick="selectGroup('${g.id}')"
+           ondragover="handleDragOver(event,this)" ondragleave="handleDragLeave(this)" ondrop="handleDropOnGroup(event,'${g.id}',this)">
+        <div class="group-thumb-stack">
+          ${cover ? makeArt(cover.art) : `<div style="display:grid;place-items:center;height:100%;font-size:18px;opacity:.6">¶</div>`}
+          <span class="count-badge">${g.photos.length || 'Txt'}</span>
+        </div>
+        <div class="group-meta">
+          <div class="group-name">${g.title}</div>
+          <div class="group-sub"><span>${g.timeLabel}</span> ${pubSummary}</div>
+          <div style="display:flex;gap:4px;margin-top:4px">
+            ${g.photos.slice(0,4).map(p => `<div class="mini-photo ${p.id===state.selectedPhotoId?'active-photo':''}" style="width:24px;height:24px" draggable="true" ondragstart="handleDragStart(event,'${p.id}')" onclick="selectPhoto('${g.id}','${p.id}',event)">${makeArt(p.art)}</div>`).join('')}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="group-card ${selected ? 'selected' : ''}"
+         onclick="selectGroup('${g.id}')"
+         ondragover="handleDragOver(event,this)" ondragleave="handleDragLeave(this)" ondrop="handleDropOnGroup(event,'${g.id}',this)">
+      <div class="group-card-top">
+        <div class="group-thumb-stack">
+          ${cover ? makeArt(cover.art) : `<div style="display:grid;place-items:center;height:100%;font-size:20px;opacity:.6">¶</div>`}
+          <span class="count-badge">${g.photos.length ? g.photos.length + ' ph' : 'Text'}</span>
+        </div>
+        <div class="group-meta">
+          <div class="group-name">${g.title}</div>
+          <div class="group-sub">
+            <span>${g.timeLabel}</span>
+            ${hasDup ? `<span class="chip warn" style="height:19px;font-size:10px;padding:0 6px">1 duplicate</span>` : ''}
+            ${pubSummary}
+          </div>
+        </div>
+      </div>
+      ${g.photos.length ? `
+        <div class="group-mini-strip" title="Drag any photo to move it into another group">
+          ${g.photos.map(p => `
+            <div class="mini-photo ${p.id===state.selectedPhotoId?'active-photo':''}"
+                 draggable="true"
+                 ondragstart="handleDragStart(event,'${p.id}')"
+                 onclick="selectPhoto('${g.id}','${p.id}',event)">
+              ${makeArt(p.art)}
+            </div>
+          `).join('')}
+        </div>` : ''}
+    </div>`;
+}
+
+function filterStudio() {
+  if (studioMode() && state.page==='workspace') {
+    if (state.variant==='D') state.sheet='groups';
+    const groups = filteredGroups();
+    if (groups.length && !groups.includes(activeGroup())) return selectGroup(groups[0].id);
+  }
+  renderAll();
+}
+
+function filteredGroups() {
+  const q = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+  if (!q) return state.groups;
+  return state.groups.filter(g =>
+    g.photos.some(p => p.camera.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)) ||
+    g.title.toLowerCase().includes(q) ||
+    g.captions.telegram.toLowerCase().includes(q) ||
+    g.captions.igTags.join(' ').toLowerCase().includes(q)
+  );
+}
+
+function renderPhotoCanvasHtml(g) {
+  const p = activePhoto(g);
+  if (!p) {
+    return `
+      <div class="pane pane-center">
+        <div class="canvas-viewport" style="flex-direction:column;gap:12px;text-align:center;color:var(--on-surface-var)">
+          <div style="font-size:44px;opacity:.45">¶</div>
+          <div style="font-size:16px;font-weight:700;color:var(--on-surface)">Text-Only Post</div>
+          <div style="max-width:340px;font-size:12.5px">Drop photos here anytime to convert into a photo post, or publish directly to Telegram.</div>
+        </div>
+      </div>`;
+  }
+
+  return `
+    <section class="pane pane-center" aria-label="Photo Canvas">
+      <div class="canvas-toolbar">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span style="font-size:12px;font-weight:700;margin-right:4px">${p.name}</span>
+          <span class="chip" style="cursor:default">${p.sizeMb}</span>
+          ${p.dup ? `<span class="chip warn" title="Matches pHash of a photo published 3 weeks ago">⚠ Previously published</span>` : ''}
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+          <span style="font-size:11px;color:var(--on-surface-var);margin-right:2px">IG Frame:</span>
+          ${[
+            ['crop-orig', 'Original'],
+            ['crop-45', '4:5 Crop'],
+            ['crop-11', '1:1 Crop'],
+            ['fit-border', 'Fit White'],
+            ['fit-blur', 'Fit Blur']
+          ].map(([k, lbl]) => `<button class="chip ${state.cropMode===k?'selected':''}" onclick="state.cropMode='${k}';renderAll()">${lbl}</button>`).join('')}
+          <button class="chip ${state.showCropGrid?'selected':''}" onclick="state.showCropGrid=!state.showCropGrid;renderAll()" title="Rule of thirds overlay">Grid</button>
+        </div>
+      </div>
+
+      <div class="canvas-viewport">
+        <div class="photo-stage-frame ${state.cropMode} ${state.showCropGrid?'show-grid':''}">
+          <div class="blur-backdrop">${makeArt(p.art)}</div>
+          <div style="width:100%;height:100%;display:contents">${makeArt(p.art).replace('<svg ', '<svg class="main-art" ')}</div>
+          <div class="crop-overlay-grid"></div>
+          <div class="photo-exif-overlay">
+            <span>${p.camera}</span>
+            <span class="gps-badge">${g.stripGps ? '● GPS Stripped' : '○ GPS Kept'}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="filmstrip-area">
+        <div class="filmstrip-row">
+          ${g.photos.map(ph => `
+            <div class="film-item ${ph.id===p.id?'selected':''}"
+                 draggable="true"
+                 ondragstart="handleDragStart(event,'${ph.id}')"
+                 onclick="selectPhoto('${g.id}','${ph.id}',event)"
+                 title="${ph.name} — drag to another group on the left">
+              ${makeArt(ph.art)}
+              ${ph.cover ? `<span class="cover-star">★ Cover</span>` : ''}
+              ${ph.dup ? `<span class="dup-dot">DUP</span>` : ''}
+            </div>
+          `).join('')}
+          <button class="btn btn-outlined btn-sm" style="margin-left:auto" onclick="setCoverPhoto()">★ Set Cover</button>
+        </div>
+
+        <div class="post-switches">
+          <label class="switch-item" title="Replies to the channel's auto-forwarded post in the linked discussion group with uncompressed original files">
+            <input type="checkbox" ${g.tgOriginals?'checked':''} onchange="activeGroup().tgOriginals=this.checked;renderAll()">
+            <span class="strong">TG: Attach originals in comments</span>
+          </label>
+          <label class="switch-item">
+            <input type="checkbox" ${g.stripGps?'checked':''} onchange="activeGroup().stripGps=this.checked;renderAll()">
+            <span>Strip GPS EXIF</span>
+          </label>
+          <label class="switch-item">
+            <input type="checkbox" ${g.exifToAi?'checked':''} onchange="activeGroup().exifToAi=this.checked;renderAll()">
+            <span>Camera EXIF → AI</span>
+          </label>
+        </div>
+      </div>
+    </section>`;
+}
+
+function renderPreviewsHtml(g) {
+  const cover = g.photos.find(p => p.cover) || g.photos[0];
+  const hasPhotos = g.photos.length > 0;
+
+  const tgCard = `
+    <div class="mockup-card" style="${g.platforms.telegram?'':'opacity:.45'}">
+      <div class="mockup-card-head">
+        <span>Telegram Channel</span>
+        <span class="chip ${g.platforms.telegram?'ok':''}" style="height:20px;font-size:10px">${g.platforms.telegram?'Enabled':'Off'}</span>
+      </div>
+      <div class="mockup-card-body">
+        <div class="tg-bubble">
+          ${hasPhotos ? `
+            <div class="tg-grid ${g.photos.length===1?'single':''}">
+              ${g.photos.slice(0,2).map(ph => makeArt(ph.art)).join('')}
+            </div>` : ''}
+          <div class="tg-text">${escapeHtml(g.captions.telegram) || '<em style="opacity:.5">No caption yet</em>'}</div>
+        </div>
+        ${hasPhotos && g.tgOriginals ? `
+          <div class="tg-comment-reply">
+            <div style="font-size:10.5px;font-weight:700;color:var(--primary)">Auto-reply in Discussion Comments</div>
+            ${g.photos.slice(0,2).map(ph => `<div class="tg-file-row"><span>📎</span><span>${ph.name}</span><span style="margin-left:auto;opacity:.7">${ph.sizeMb}</span></div>`).join('')}
+            ${g.photos.length > 2 ? `<div style="font-size:10.5px;color:var(--on-surface-var)">+ ${g.photos.length - 2} more original file(s) · all &lt; 50 MB</div>` : ''}
+          </div>` : ''}
+      </div>
+    </div>`;
+
+  const igCard = `
+    <div class="mockup-card" style="${g.platforms.instagram && hasPhotos?'':'opacity:.45'}">
+      <div class="mockup-card-head">
+        <span>Instagram ${g.photos.length>1?'Carousel':'Post'}</span>
+        <span class="chip ${g.platforms.instagram && hasPhotos?'ok':''}" style="height:20px;font-size:10px">${hasPhotos?(g.platforms.instagram?'R2 Staging':'Off'):'Photo req.'}</span>
+      </div>
+      <div class="mockup-card-body">
+        ${cover ? `
+          <div class="ig-media">${makeArt(cover.art)}</div>
+          ${g.photos.length>1?`<div class="ig-dots">${g.photos.map((_,i)=>`<span class="ig-dot ${i===0?'on':''}"></span>`).join('')}</div>`:''}
+        ` : `<div style="font-size:11.5px;color:var(--on-surface-var)">Instagram requires at least 1 photo.</div>`}
+        <div style="font-size:12px;line-height:1.4"><strong>@finepost_studio</strong> ${escapeHtml(g.captions.instagram)}</div>
+        <div class="tag-list">${g.captions.igTags.map(t => `<span class="hashtag">${escapeHtml(t)}</span>`).join('')}</div>
+      </div>
+    </div>`;
+
+  const pinCard = `
+    <div class="mockup-card" style="${g.platforms.pinterest && hasPhotos?'':'opacity:.45'}">
+      <div class="mockup-card-head">
+        <span>Pinterest Pin</span>
+        <span class="chip" style="height:20px;font-size:10px">${g.captions.pinBoard}</span>
+      </div>
+      <div class="mockup-card-body">
+        <div class="pin-wrap">
+          ${cover ? `<div class="pin-img">${makeArt(cover.art)}</div>` : ''}
+          <div class="pin-info">
+            <div class="pin-title">${escapeHtml(g.captions.pinTitle) || 'Untitled Pin'}</div>
+            <div class="pin-desc">${escapeHtml(g.captions.pinDesc) || ''}</div>
+            <div style="font-size:10.5px;color:var(--on-surface-var);margin-top:2px">
+              Mode: <strong>${g.pinterestAll ? `All ${g.photos.length} photos as separate pins` : 'Cover photo only'}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  return { tgCard, igCard, pinCard };
+}
+
+function renderComposerBodyHtml(g) {
+  const hasPhotos = g.photos.length > 0;
+  return `
+    <!-- Platforms -->
+    <div class="card">
+      <div class="card-title-row">
+        <span class="card-label">Target Platforms</span>
+        <label class="switch-item" style="font-size:11px" title="Demo switch: fail Instagram once to test Partial Retry">
+          <input type="checkbox" ${state.simulateIgError?'checked':''} onchange="state.simulateIgError=this.checked">
+          <span>Demo IG error</span>
+        </label>
+      </div>
+      <div class="platform-toggles">
+        <button class="chip ${g.platforms.telegram?'selected':''}" onclick="activeGroup().platforms.telegram=!activeGroup().platforms.telegram;renderAll()">✓ Telegram</button>
+        <button class="chip ${g.platforms.instagram && hasPhotos?'selected':''}" ${hasPhotos?'':'disabled'} onclick="activeGroup().platforms.instagram=!activeGroup().platforms.instagram;renderAll()">${hasPhotos?'✓':'—'} Instagram</button>
+        <button class="chip ${g.platforms.pinterest && hasPhotos?'selected':''}" ${hasPhotos?'':'disabled'} onclick="activeGroup().platforms.pinterest=!activeGroup().platforms.pinterest;renderAll()">${hasPhotos?'✓':'—'} Pinterest</button>
+      </div>
+    </div>
+
+    <!-- Local AI Captioning -->
+    <div class="card ${state.aiLoading?'ai-shimmer':''}">
+      <div class="card-title-row">
+        <span class="card-label">Local AI Captioning</span>
+        <button class="btn btn-tonal btn-sm" onclick="runAiGenerate()">✦ Generate with AI</button>
+      </div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap">
+        ${['Editorial', 'Minimal', 'Storytelling', 'Photojournalism'].map(pr =>
+          `<button class="chip ${g.stylePreset===pr?'selected':''}" onclick="activeGroup().stylePreset='${pr}';renderAll()">${pr}</button>`
+        ).join('')}
+      </div>
+      <input class="field-input" value="${escapeHtml(g.contextHint)}" placeholder="Optional context hint (location, mood, lens)..." oninput="activeGroup().contextHint=this.value">
+    </div>
+
+    <!-- Telegram Editor -->
+    <div class="card">
+      <div class="card-title-row">
+        <span class="card-label">Telegram Caption</span>
+        <span style="font-size:11px;color:var(--on-surface-var)">${g.tgOriginals && hasPhotos ? `+ ${g.photos.length} orig. in comments` : 'No comment files'}</span>
+      </div>
+      <textarea class="field-textarea" oninput="activeGroup().captions.telegram=this.value">${escapeHtml(g.captions.telegram)}</textarea>
+    </div>
+
+    ${hasPhotos ? `
+    <!-- Instagram Editor -->
+    <div class="card">
+      <div class="card-title-row">
+        <span class="card-label">Instagram Caption &amp; Hashtags</span>
+        <span style="font-size:11px;color:var(--on-surface-var)">${g.captions.igTags.length} tags</span>
+      </div>
+      <textarea class="field-textarea" style="min-height:60px" oninput="activeGroup().captions.instagram=this.value">${escapeHtml(g.captions.instagram)}</textarea>
+      <div class="tag-list">${g.captions.igTags.map(t => `<span class="hashtag">${escapeHtml(t)}</span>`).join('')}</div>
+    </div>
+
+    <!-- Pinterest Editor -->
+    <div class="card">
+      <div class="card-title-row">
+        <span class="card-label">Pinterest Pin</span>
+        <label class="switch-item" style="font-size:11px">
+          <input type="checkbox" ${g.pinterestAll?'checked':''} onchange="activeGroup().pinterestAll=this.checked;renderAll()">
+          <span>All photos as pins</span>
+        </label>
+      </div>
+      <input class="field-input" value="${escapeHtml(g.captions.pinTitle)}" placeholder="Pin SEO Title" oninput="activeGroup().captions.pinTitle=this.value">
+      <textarea class="field-textarea" style="min-height:54px" oninput="activeGroup().captions.pinDesc=this.value">${escapeHtml(g.captions.pinDesc)}</textarea>
+      <select class="field-select" onchange="activeGroup().captions.pinBoard=this.value;renderAll()">
+        ${boards.map(b => `<option ${b===g.captions.pinBoard?'selected':''}>${b}</option>`).join('')}
+      </select>
+    </div>` : ''}
+  `;
+}
+
+function renderPublishDockHtml(g) {
+  const enabledCount = Object.values(g.platforms).filter(Boolean).length;
+  const statuses = g.publishStatus ? Object.entries(g.publishStatus) : [];
+  const hasFailed = statuses.some(([, v]) => v.state === 'failed');
+
+  return `
+    <div class="publish-dock">
+      ${statuses.length ? `
+        <div class="pub-status-list">
+          ${statuses.map(([plat, st]) => `
+            <div class="pub-row">
+              <strong style="text-transform:capitalize">${plat}</strong>
+              <span style="color:${st.state==='published'?'var(--ok)':st.state==='failed'?'var(--err)':'var(--on-surface-var)'};font-weight:600">
+                ${st.state==='published'?'✓ ':st.state==='failed'?'✕ ':'◌ '}${st.detail}
+              </span>
+            </div>
+          `).join('')}
+        </div>` : ''}
+      <div style="display:flex;gap:8px">
+        ${hasFailed ? `<button class="btn btn-danger" style="flex:1" onclick="runPublish(true)">↻ Retry Failed Only</button>` : ''}
+        <button class="btn btn-filled" style="flex:1" onclick="runPublish(false)">
+          Publish to ${enabledCount} Platform${enabledCount===1?'':'s'}
+        </button>
+      </div>
+    </div>`;
+}
+
+function renderRightInspectorHtml(g) {
+  const { tgCard, igCard, pinCard } = renderPreviewsHtml(g);
+  return `
+    <aside class="pane pane-right" aria-label="Post Composer and Live Preview">
+      <div class="pane-header">
+        <div class="segmented" style="width:100%">
+          <button class="seg-btn ${state.inspectorTab==='compose'?'active':''}" style="flex:1;justify-content:center" onclick="state.inspectorTab='compose';renderAll()">Compose</button>
+          <button class="seg-btn ${state.inspectorTab==='preview'?'active':''}" style="flex:1;justify-content:center" onclick="state.inspectorTab='preview';renderAll()">Live Preview</button>
+        </div>
+      </div>
+      <div class="inspector-scroll">
+        ${state.inspectorTab === 'compose'
+          ? renderComposerBodyHtml(g)
+          : `<div class="preview-stack">${tgCard}${igCard}${pinCard}</div>`}
+      </div>
+      ${renderPublishDockHtml(g)}
+    </aside>`;
+}
+
+function renderSettingsPage() {
+  return `
+    <div class="settings-view">
+      <div class="card">
+        <div class="card-label">Appearance &amp; Color Accuracy</div>
+        <div style="font-size:12.5px;color:var(--on-surface-var)">Choose between a strictly neutral surface for color-critical photo grading, or Material You dynamic tinting adapted to your active photo series.</div>
+        <div class="segmented" style="align-self:flex-start">
+          <button class="seg-btn ${state.canvasMode==='neutral'?'active':''}" onclick="setCanvasMode('neutral')">Neutral Canvas</button>
+          <button class="seg-btn ${state.canvasMode==='dynamic'?'active':''}" onclick="setCanvasMode('dynamic')">Dynamic Material You</button>
+        </div>
+        <div class="segmented" style="align-self:flex-start">
+          <button class="seg-btn ${state.brightness==='dark'?'active':''}" onclick="setBrightness('dark')">Dark</button>
+          <button class="seg-btn ${state.brightness==='light'?'active':''}" onclick="setBrightness('light')">Light</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Local AI Backend (OpenAI-Compatible)</div>
+        <input class="field-input" value="http://127.0.0.1:11434/v1" aria-label="AI Base URL">
+        <select class="field-select">
+          <option selected>gemma4:e4b (Recommended · Variable Aspect)</option>
+          <option>gemma4:e2b (Fast · AMD iGPU / CPU)</option>
+          <option>qwen3-vl:4b (Strong OCR &amp; Details)</option>
+        </select>
+        <div style="font-size:11.5px;color:var(--on-surface-var)">Auto-grouping runs locally on CPU via quantized SigLIP ONNX (~45 ms/photo, never wakes dGPU).</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Connected Platforms (Encrypted Keyring)</div>
+        <div class="pub-row"><span>Telegram Bot + Discussion Group</span><span class="chip ok">Connected</span></div>
+        <div class="pub-row"><span>Instagram Login API (60d auto-refresh)</span><span class="chip ok">Connected</span></div>
+        <div class="pub-row"><span>Pinterest API v5</span><span class="chip warn">Trial Access</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Instagram Media Staging</div>
+        <select class="field-select">
+          <option selected>Cloudflare R2 (Primary · Auto-delete after publish)</option>
+          <option>cloudflared Quick Tunnel (Local Fallback)</option>
+        </select>
+        <div style="font-size:11.5px;color:var(--on-surface-var)">Temporary files are removed immediately in <code>finally</code> + backed by 24h bucket lifecycle rule.</div>
+      </div>
+    </div>`;
+}
+
+function renderHistoryPage() {
+  return `
+    <div style="flex:1;padding:22px 28px;overflow-y:auto;display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:16px;font-weight:700">Publish History &amp; Duplicate Guard Index</div>
+      <div class="card">
+        <div class="pub-row"><span><strong>Misty Pine Trail</strong> · 4 photos · Oct 10</span><span class="chip ok">TG + Orig · IG · Pinterest</span></div>
+        <div class="pub-row"><span><strong>Subway Architecture</strong> · 3 photos · Oct 08</span><span class="chip ok">TG + Orig · IG · Pinterest</span></div>
+        <div class="pub-row"><span><strong>Studio Portrait Test</strong> · 1 photo · Oct 05</span><span class="chip warn">TG OK · IG Failed (Retryable)</span></div>
+      </div>
+    </div>`;
+}
+
+/* ===== Shared studio controls for D, E and F ===== */
+const platformNames = { telegram: 'Telegram', instagram: 'Instagram', pinterest: 'Pinterest' };
+const frames = { 'crop-orig':'Original', 'crop-45':'4:5', 'crop-11':'1:1', 'fit-border':'Fit White', 'fit-blur':'Fit Blur' };
+const studioMode = () => 'DEF'.includes(state.variant);
+const coverOf = g => g.photos.find(p => p.cover) || g.photos[0];
+function coverFirst(g) {
+  const cover = coverOf(g);
+  return cover ? [cover, ...g.photos.filter(p=>p!==cover)] : [];
+}
+const channelOf = g => g.photos.length ? state.channel : 'telegram';
+const targets = g => Object.keys(platformNames).filter(k => g.platforms[k] && (g.photos.length || k === 'telegram'));
+const pad = n => String(n).padStart(2, '0');
+const escapeHtml = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+
+function icon(name) {
+  const paths = {
+    groups:'M3 5h7l2 3h9v12H3z M6 2h7l2 3h5',
+    compose:'M14 5l5 5M3 21l5-1L21 7l-5-5L3 15z',
+    preview:'M2 12Q12 -3 22 12Q12 27 2 12z M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
+    send:'M3 3l18 9-18 9 3-9z M6 12h15',
+    grid:'M3 3h18v18H3z M9 3v18m6-18v18M3 9h18M3 15h18',
+    left:'M15 5l-7 7 7 7', right:'M9 5l7 7-7 7', close:'M5 5l14 14M5 19L19 5',
+    file:'M6 2h8l5 5v15H6z M14 2v6h5 M9 13h7M9 17h5',
+    telegram:'M2 11l20-8-4 18-8-6 7-7-10 5z M10 15v5l3-3',
+    instagram:'M8 3h8q5 0 5 5v8q0 5-5 5H8q-5 0-5-5V8q0-5 5-5 M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0M17 7h.1',
+    pinterest:'M9 21l3-12M6 15C1 7 11 0 17 5s0 16-6 10',
+    spark:'M10 4Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 4z M19 2v6m-3-3h6'
+  };
+  return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+}
+
+function sensitivityControl() {
+  return `<label class="sensitivity">Auto-group <output>${Math.round(state.sensitivity*100)}%</output>
+    <input aria-label="Auto-group sensitivity" type="range" min=".5" max=".95" step=".01" value="${state.sensitivity}"
+      oninput="onSensitivityChange(this.value,this)" onchange="renderAll()">
+    </label>`;
+}
+
+function dropAttrs(g) {
+  return `ondragover="handleDragOver(event,this)" ondragleave="if(!this.contains(event.relatedTarget))handleDragLeave(this)" ondrop="handleDropOnGroup(event,'${g.id}',this)"`;
+}
+
+function film(g) {
+  return `<div class="st-film" data-scroll="film-${g.id}">${coverFirst(g).map(p => `
+    <button class="st-shot" title="${p.name} · Drag to another group" aria-pressed="${p.id===state.selectedPhotoId}"
+      draggable="true" ondragstart="handleDragStart(event,'${p.id}')" onclick="selectPhoto('${g.id}','${p.id}',event)">
+      ${makeArt(p.art)}${p.cover?'<b>★</b>':''}${p.dup?'<b class="duplicate">DUP</b>':''}
+    </button>`).join('')}</div>`;
+}
+
+function groupStrip(groups, detailed) {
+  return `<div class="st-groups" data-scroll="groups">${groups.map(g => {
+    const cover = coverOf(g);
+    return `<button class="st-group" aria-pressed="${g===activeGroup()}" title="${g.title} · ${g.photos.length} photos"
+      onclick="selectGroup('${g.id}')" ${dropAttrs(g)}>
+      <span class="st-cover">${cover ? makeArt(cover.art) : '¶'}<b>${g.photos.length || 'Text'}</b></span>
+      ${detailed ? `<span>${g.title}<small>${g.timeLabel}</small></span>` : ''}
+      ${g.photos.some(p=>p.dup)?'<i title="Duplicate photo">!</i>':''}
+    </button>`;
+  }).join('') || '<small>No matches</small>'}</div>`;
+}
+
+function photoTools(g) {
+  const p = activePhoto(g);
+  if (!p) return '';
+  return `<div class="st-row">
+    <strong>${p.name}</strong>${p.dup?'<span class="st-badge warn">Duplicate</span>':''}
+    <button class="btn btn-text btn-sm" onclick="setCoverPhoto()" ${p.cover?'disabled':''}>★ ${p.cover?'Cover':'Set cover'}</button>
+    <select aria-label="Move active photo to another group" class="field-select move-select" onchange="movePhoto('${p.id}',this.value)">
+      <option disabled selected>Move to…</option>
+      ${state.groups.filter(x=>x!==g).map(x=>`<option value="${x.id}">${x.title}</option>`).join('')}
+    </select></div>`;
+}
+
+function frameControls(source = false) {
+  const original = source && state.viewSource;
+  return `<div class="st-row frames" role="group" aria-label="Instagram frame">
+    ${source ? `<button class="chip ${original?'selected':''}" onclick="state.viewSource=true;renderAll()">Source</button>` : ''}
+    <small>IG</small>
+    ${Object.entries(frames).map(([k,label])=>`<button class="chip ${!original && state.cropMode===k?'selected':''}"
+      onclick="showFrame('${k}')">${label}</button>`).join('')}
+    <button class="chip ${!original && state.showCropGrid?'selected':''}" title="Rule of thirds grid" aria-label="Grid" aria-pressed="${!original && state.showCropGrid}"
+      onclick="state.showCropGrid=${original?'true':'!state.showCropGrid'};showFrame(state.cropMode)">${icon('grid')}</button>
+  </div>`;
+}
+
+function showFrame(mode) {
+  state.viewSource = false;
+  state.cropMode = mode;
+  state.channel = 'instagram';
+  renderAll();
+}
+
+function framedArt(p, source = false) {
+  const mode = source ? 'crop-orig' : state.cropMode;
+  return `<div class="st-frame ${mode}">
+    ${mode==='fit-blur'?`<div class="st-blur">${makeArt(p.art)}</div>`:''}
+    ${makeArt(p.art)}
+    ${!source && state.showCropGrid?'<div class="crop-overlay-grid"></div>':''}
+  </div>`;
+}
+
+function option(key, label) {
+  return `<label class="switch-item"><input type="checkbox" ${activeGroup()[key]?'checked':''}
+    onchange="activeGroup().${key}=this.checked;renderAll()">${label}</label>`;
+}
+function demoError() {
+  return `<label class="switch-item"><input type="checkbox" ${state.simulateIgError?'checked':''}
+    onchange="state.simulateIgError=this.checked">Demo IG error</label>`;
+}
+
+function channelTabs(g) {
+  return `<div class="segmented channels">${Object.entries(platformNames).map(([k,label])=>
+    `<button class="seg-btn ${channelOf(g)===k?'active':''}" ${!g.photos.length && k!=='telegram'?'disabled':''}
+      onclick="state.channel='${k}';renderAll()">${icon(k)}${label}</button>`).join('')}</div>`;
+}
+
+function editCaption(key, value) {
+  const g = activeGroup();
+  g.captions[key] = key==='igTags' ? value.trim().split(/\s+/).filter(Boolean) : value;
+  document.querySelectorAll(`[data-live="${key}"]`).forEach(el => el.textContent = value);
+}
+
+function captionField(g, key, label, single = false) {
+  const val = escapeHtml(key==='igTags' ? g.captions.igTags.join(' ') : g.captions[key]);
+  const attrs = `aria-label="${label}" placeholder="${label}" oninput="editCaption('${key}',this.value)"`;
+  return single ? `<input class="field-input" ${attrs} value="${val}">` :
+    `<textarea class="field-textarea" ${attrs}>${val}</textarea>`;
+}
+
+function studioEditor(g) {
+  const channel = channelOf(g);
+  const photos = g.photos.length;
+  return `<div class="st-editor">
+    <div class="st-block">
+      <div class="st-row between"><span class="card-label">Publish to</span>${state.variant==='E'?'':demoError()}</div>
+      <div class="st-row">${Object.entries(platformNames).map(([k,label])=>{
+        const available = photos || k==='telegram';
+        const selected = available && g.platforms[k];
+        return `<button class="chip ${selected?'selected':''}" aria-pressed="${!!selected}" ${available?'':'disabled'}
+          onclick="activeGroup().platforms.${k}=!activeGroup().platforms.${k};renderAll()">${selected?'✓':'+'} ${label}</button>`;
+      }).join('')}</div>
+      ${photos ? `<div class="st-row">${option('tgOriginals','Attach originals in comments · TG')}</div>
+        <div class="st-row">${option('stripGps','Strip GPS')}${option('exifToAi','Camera EXIF → AI')}</div>` : ''}
+    </div>
+    <div class="st-block ai-block ${state.aiLoading?'ai-shimmer':''}">
+      <div class="st-row">
+        <select class="field-select" aria-label="AI style" onchange="activeGroup().stylePreset=this.value">
+          ${['Editorial','Minimal','Storytelling','Photojournalism'].map(s=>`<option ${s===g.stylePreset?'selected':''}>${s}</option>`).join('')}
+        </select>
+        <button class="btn btn-tonal" onclick="runAiGenerate()" ${state.aiLoading?'disabled':''}>${icon('spark')}${state.aiLoading?'Generating…':'Generate with AI'}</button>
+      </div>
+      <input class="field-input" aria-label="AI context" placeholder="Add context for AI" value="${escapeHtml(g.contextHint)}" oninput="activeGroup().contextHint=this.value">
+    </div>
+    <div class="st-block">
+      ${channelTabs(g)}
+      ${channel==='pinterest' ? `
+        ${captionField(g,'pinTitle','Pin title',true)}
+        ${captionField(g,'pinDesc','Pin description')}
+        <select class="field-select" aria-label="Board" onchange="activeGroup().captions.pinBoard=this.value;renderAll()">
+          ${boards.map(b=>`<option ${g.captions.pinBoard===b?'selected':''}>${escapeHtml(b)}</option>`).join('')}
+        </select>${option('pinterestAll','All photos as separate pins')}` :
+        captionField(g,channel,platformNames[channel]+' caption') + (channel==='instagram'?captionField(g,'igTags','Hashtags',true):'')}
+    </div>
+  </div>`;
+}
+
+function postState(g) {
+  const keys = targets(g);
+  if (!keys.length) return 'No targets';
+  const results = keys.map(k=>g.publishStatus?.[k]?.state);
+  if (results.includes('uploading')) return 'Sending';
+  if (results.includes('failed')) return 'Failed';
+  if (results.every(s=>s==='published')) return 'Published';
+  return g.photos.some(p=>p.dup) ? 'Review duplicate' : 'Ready';
+}
+
+function statusBadge(g) {
+  const label = postState(g);
+  const tone = {Ready:'ok',Published:'ok',Failed:'err','Review duplicate':'warn'}[label] || '';
+  return `<span class="st-badge ${tone}">${label}</span>`;
+}
+function publishButton(g) {
+  const status = postState(g);
+  const retry = status==='Failed';
+  const disabled = ['Published','Sending','No targets'].includes(status);
+  return `<button class="btn ${retry?'btn-danger':'btn-filled'}" ${disabled?'disabled':''}
+    onclick="runPublish(${retry},'${g.id}')">${disabled?status:retry?'↻ Retry Failed Only':icon('send')+' Publish'}</button>`;
+}
+function delivery(g) {
+  return `<div class="delivery">${targets(g).map(k=>{
+    const s = g.publishStatus?.[k];
+    return `<span title="${s?.detail || platformNames[k]}" class="${s?.state || ''}">${icon(k)}${s?.state==='published'?'✓':s?.state==='failed'?'!':s?'…':''}</span>`;
+  }).join('')}</div>`;
+}
+
+/* One platform proof, shared by the floating sheet, expanded story and device. */
+function stepPhoto(delta) {
+  const g = activeGroup();
+  const photos = coverFirst(g);
+  if (!photos.length) return;
+  const i = photos.indexOf(activePhoto(g));
+  selectPhoto(g.id, photos[(i+delta+photos.length)%photos.length].id);
+}
+
+function swipeStart(event) {
+  if (!event.isPrimary || event.button!==0) return;
+  const el = event.currentTarget;
+  el.setPointerCapture(event.pointerId);
+  el.onpointerup = end => {
+    el.onpointerup = null;
+    const dx = end.clientX-event.clientX;
+    if (Math.abs(dx)>32 && Math.abs(dx)>Math.abs(end.clientY-event.clientY)) stepPhoto(dx<0?1:-1);
+  };
+  el.onpointercancel = () => el.onpointerup = null;
+}
+
+function platformProof(g) {
+  const p = activePhoto(g);
+  const channel = channelOf(g);
+  const c = g.captions;
+  const count = g.photos.length;
+  const ordered = coverFirst(g);
+  const index = ordered.indexOf(p);
+  const author = `<div class="st-row author"><span class="avatar">FP</span>
+    <div><strong>${channel==='instagram'?'finepost_studio':'FinePost Studio'}</strong>
+    <small>${channel==='telegram'?'Public channel':g.timeLabel}</small></div>
+    ${!g.platforms[channel]?'<span class="st-badge warn">Off</span>':''}</div>`;
+  const live = key => `<div data-live="${key}">${escapeHtml(key==='igTags'?c.igTags.join(' '):c[key])}</div>`;
+  const pager = count>1 ? `<div class="st-row pager">
+    <button class="icon-btn" aria-label="Previous photo" onclick="stepPhoto(-1)">${icon('left')}</button>
+    <div class="st-row dots">${ordered.map((ph,i)=>`<button title="Photo ${i+1}" aria-pressed="${ph===p}" onclick="selectPhoto('${g.id}','${ph.id}')"></button>`).join('')}</div>
+    <button class="icon-btn" aria-label="Next photo" onclick="stepPhoto(1)">${icon('right')}</button>
+  </div>`:'';
+
+  if (channel==='telegram') {
+    return `<article class="proof telegram">${author}
+      <section class="message">
+        ${p?`<div class="album ${count===1?'solo':''}">${ordered.map(ph=>`
+          <button title="${ph.name}" aria-pressed="${p===ph}" onclick="selectPhoto('${g.id}','${ph.id}')">${makeArt(ph.art)}</button>`).join('')}</div>`:''}
+        ${live('telegram')}
+        <small>${g.timeLabel} · Channel post</small>
+      </section>
+      ${p && g.tgOriginals?`<details class="discussion" open>
+        <summary>Discussion · ${count} original${count===1?'':'s'}</summary>
+        <div class="message">
+          <strong>FinePost Studio</strong><small>Auto-reply to forwarded post</small>
+          ${ordered.map(ph=>`<div class="st-row attachment">${icon('file')}${ph.name}<small>${ph.sizeMb}</small></div>`).join('')}
+        </div></details>`:'<small>No attachments in comments</small>'}
+    </article>`;
+  }
+
+  if (channel==='instagram') {
+    return `<article class="proof instagram">${author}
+      <div class="swipe" onpointerdown="swipeStart(event)">
+        ${framedArt(p)}${count>1?`<span class="position">${index+1} / ${count}</span>`:''}
+      </div>
+      ${pager}<div class="ig-copy"><strong>finepost_studio</strong> ${live('instagram')}${live('igTags')}</div>
+    </article>`;
+  }
+
+  const pin = g.pinterestAll ? p : coverOf(g);
+  return `<article class="proof pinterest">
+    <div class="st-row between"><strong>${icon('pinterest')} ${escapeHtml(c.pinBoard)}</strong>
+      <span class="st-badge">${!g.platforms.pinterest?'Off':g.pinterestAll?`Pin ${index+1} of ${count}`:'Cover only'}</span></div>
+    <div class="pin-art">${makeArt(pin.art)}</div>${g.pinterestAll?pager:''}
+    ${live('pinTitle')}${live('pinDesc')}${author}
+    <small>More from ${escapeHtml(c.pinBoard)}</small>
+    <div class="board-related">${[['autumn2','autumn3'],['neon2','neon1'],['alpine2','alpine1'],['neon1','autumn2']][boards.indexOf(c.pinBoard)].map(a=>makeArt(a)).join('')}</div>
+  </article>`;
+}
+
+/* D · Floating studio */
+function openSheet(name) {
+  state.sheet = state.sheet===name ? '' : name;
+  renderAll();
+}
+
+function floatingStudio(g, groups) {
+  const p = activePhoto(g);
+  const sheet = state.sheet;
+  const tools = {groups:'Groups',compose:'Compose',preview:'Live Preview'};
+  return `<div class="studio layout-d">
+    <header class="st-row between">
+      <div class="st-title"><small>${pad(state.groups.indexOf(g)+1)} / ${pad(state.groups.length)} · ${g.timeLabel}</small><h2>${g.title}</h2></div>
+      ${p ? frameControls(true) : ''}
+      <div class="st-row">${delivery(g)}${publishButton(g)}</div>
+    </header>
+    <div class="sanctuary">
+      <div class="canvas-space">
+        ${p?`<div class="matte">
+          ${framedArt(p,state.viewSource)}
+        </div>
+        <div class="st-row metadata">${photoTools(g)}<small>${p.camera} · ${p.sizeMb}</small>
+          <small>${g.stripGps?'GPS stripped':'GPS kept'}</small></div>` :
+          `<div class="text-proof"><small>Telegram · Text post</small><p data-live="telegram">${escapeHtml(g.captions.telegram)}</p>
+          <button class="btn btn-tonal" onclick="state.sheet='compose';renderAll();document.querySelector('.st-editor textarea').focus()">${icon('compose')} Edit post</button></div>`}
+      </div>
+      ${sheet ? `<aside class="floating-sheet ${sheet}">
+        <div class="st-row between"><h3>${tools[sheet]}</h3>
+          <button class="icon-btn" aria-label="Close sheet" onclick="openSheet('')">${icon('close')}</button></div>
+        ${sheet==='groups'?sensitivityControl()+groupStrip(groups,true):
+          `<div class="sheet-content" data-scroll="sheet-${sheet}-${g.id}">
+            ${sheet==='compose'?studioEditor(g):channelTabs(g)+platformProof(g)}
+          </div>`}
+      </aside>`:''}
+    </div>
+    <div class="float-bar">
+      ${Object.entries(tools).map(([k,label])=>`<button class="btn ${sheet===k?'btn-tonal':'btn-text'}" aria-expanded="${sheet===k}" onclick="openSheet('${k}')">${icon(k)}${label}</button>
+        ${k==='groups' && p?film(g):''}`).join('')}
+    </div>
+  </div>`;
+}
+
+/* E · Publishing stream */
+function editStory(id) {
+  state.expanded = state.expanded===id && activeGroup().id===id ? null : id;
+  if (activeGroup().id!==id) selectGroup(id);
+  else renderAll();
+}
+
+function publishReady() {
+  const ready = filteredGroups().filter(g=>postState(g)==='Ready');
+  ready.forEach(g=>runPublish(false,g.id));
+}
+
+function streamCard(g) {
+  const open = state.expanded===g.id && activeGroup()===g;
+  const field = channelOf(g)==='pinterest' ? 'pinDesc' : channelOf(g);
+  return `<article class="story ${activeGroup()===g?'current':''}" data-story="${g.id}" ${dropAttrs(g)}>
+    <div class="story-main">
+      <button class="story-title" onclick="selectGroup('${g.id}')">
+        <small>${pad(state.groups.indexOf(g)+1)} &nbsp;·&nbsp; ${g.timeLabel}</small>
+        <h3>${g.title}</h3>
+        <span class="st-row">${statusBadge(g)}${delivery(g)}</span>
+      </button>
+      ${g.photos.length?film(g):'<div class="story-text">¶ &nbsp; Text post</div>'}
+      <button class="story-copy" onclick="editStory('${g.id}')">
+        <small>${platformNames[channelOf(g)]}</small>
+        <span data-live="${activeGroup()===g?field:''}">${escapeHtml(g.captions[field])}</span>
+      </button>
+      <div class="story-actions">
+        <button class="btn btn-tonal" onclick="editStory('${g.id}')" aria-expanded="${open}">${icon(open?'close':'compose')}${open?'Close':'Edit post'}</button>
+        ${publishButton(g)}
+      </div>
+    </div>
+    ${open?`<div class="story-detail">
+      <div class="st-block">${photoTools(g)}${g.photos.length?frameControls():''}${studioEditor(g)}</div>
+      <div class="story-proof">${platformProof(g)}</div>
+    </div>`:''}
+  </article>`;
+}
+
+function publishingStream(groups) {
+  const ready = groups.filter(g=>postState(g)==='Ready').length;
+  return `<div class="studio layout-e">
+    <header class="st-row between">
+      <div><h2>Publishing stream</h2><small>${groups.length} posts · ${ready} ready · ${groups.filter(g=>postState(g)==='Published').length} published</small></div>
+      ${sensitivityControl()}
+      <div class="st-row">${demoError()}
+        <button class="btn btn-filled" onclick="publishReady()" ${ready?'':'disabled'}>${icon('send')} Publish ready (${ready})</button></div>
+    </header>
+    <div class="stories" data-scroll="stories">${groups.map(streamCard).join('') || '<p>No matching posts</p>'}</div>
+  </div>`;
+}
+
+/* F · Platform lab */
+function platformLab(g,groups) {
+  return `<div class="studio layout-f">
+    <aside class="reel"><span class="card-label">Groups</span>${groupStrip(groups,false)}</aside>
+    <section class="lab-edit">
+      <header class="st-row between"><div class="st-title"><small>${g.timeLabel}</small><h2>${g.title}</h2></div>
+        ${statusBadge(g)}</header>
+      <div class="lab-body" data-scroll="lab-${g.id}">
+        ${sensitivityControl()}
+        ${g.photos.length?`<div class="st-block">${film(g)}${photoTools(g)}${frameControls()}</div>`:''}
+        ${studioEditor(g)}
+      </div>
+      <div class="st-row between lab-send">${delivery(g)}${publishButton(g)}</div>
+    </section>
+    <section class="lab-stage">
+      <div class="st-row between">
+        <h3>${platformNames[channelOf(g)]} <small>Live preview</small></h3>
+        <div class="segmented">${['Phone','Wide'].map(v=>`<button class="seg-btn ${state.device===v?'active':''}" onclick="state.device='${v}';renderAll()">${v}</button>`).join('')}</div>
+      </div>
+      <div class="device ${state.device.toLowerCase()}"><div class="screen" data-scroll="screen-${g.id}-${channelOf(g)}">${platformProof(g)}</div></div>
+      ${channelTabs(g)}
+    </section>
+  </div>`;
+}
+
+function renderStudio(stage, g, groups) {
+  const prior = stage.querySelector('.studio');
+  const same = prior?.classList.contains('layout-'+state.variant.toLowerCase());
+  const scroll = new Map();
+  const focus = document.activeElement;
+  const focusKey = el => el.getAttribute('aria-label') || el.getAttribute('onclick') || el.getAttribute('onchange');
+  const key = same && stage.contains(focus) && focusKey(focus);
+  if (same) stage.querySelectorAll('[data-scroll]').forEach(el => scroll.set(el.dataset.scroll,[el.scrollLeft,el.scrollTop]));
+  const opening = !same || (state.sheet && !stage.querySelector('.floating-sheet.'+state.sheet));
+  const story = same ? stage.querySelector('.story.current') : null;
+  const expand = state.variant==='E' && state.expanded===g.id && !story?.querySelector('.story-detail');
+  const change = story && story.dataset.story!==g.id;
+  if (state.variant==='D') stage.innerHTML = floatingStudio(g,groups);
+  else if (state.variant==='E') stage.innerHTML = publishingStream(groups);
+  else stage.innerHTML = platformLab(g,groups);
+  if (opening) stage.querySelector('.floating-sheet')?.classList.add('arrive');
+  if (key) {
+    const next = Array.from(stage.querySelectorAll('button,input,textarea,select')).find(el=>focusKey(el)===key);
+    next?.focus({preventScroll:true});
+    if (next && focus.selectionStart!=null) next.setSelectionRange(focus.selectionStart,focus.selectionEnd);
+  }
+  stage.querySelectorAll('[data-scroll]').forEach(el=>{
+    const pos = scroll.get(el.dataset.scroll);
+    if (pos) el.scrollTo(...pos);
+  });
+  // Keep the selected frame and group visible without scrolling the reviewer page.
+  for (const el of stage.querySelectorAll('.st-group[aria-pressed=true],.st-shot[aria-pressed=true]')) {
+    const box = el.parentElement;
+    const rect = el.getBoundingClientRect(), view = box.getBoundingClientRect();
+    if (rect.left<view.left || rect.right>view.right) box.scrollLeft += rect.left-view.left-4;
+    if (rect.top<view.top || rect.bottom>view.bottom) box.scrollTop += rect.top-view.top-4;
+  }
+  const current = stage.querySelector('.story.current');
+  if (current && (change || expand || !same)) {
+    const parent = current.parentElement;
+    const rect = current.getBoundingClientRect(), bounds = parent.getBoundingClientRect();
+    if (expand || rect.top<bounds.top || rect.bottom>bounds.bottom) parent.scrollTop += rect.top-bounds.top-3;
+    if (expand) current.querySelector('.story-detail')?.classList.add('arrive');
+  }
+}
+
+/* ===== Main Render Dispatcher ===== */
+function renderAll() {
+  syncTheme();
+  const stage = document.getElementById('workspaceStage');
+  const topControls = document.getElementById('variantTopControls');
+  const g = activeGroup();
+  const groups = filteredGroups();
+  document.getElementById('appWindow').classList.toggle('studio-window',studioMode());
+
+  if (state.page === 'settings') {
+    topControls.innerHTML = `<span class="pane-title">Settings</span>`;
+    stage.innerHTML = renderSettingsPage();
+    return;
+  }
+  if (state.page === 'history') {
+    topControls.innerHTML = `<span class="pane-title">Publish History</span>`;
+    stage.innerHTML = renderHistoryPage();
+    return;
+  }
+
+  if (studioMode()) {
+    topControls.innerHTML = '';
+    renderStudio(stage,g,groups);
+    return;
+  }
+
+  // Variant B step switcher in top bar
+  if (state.variant === 'B') {
+    topControls.innerHTML = `
+      <div class="segmented">
+        <button class="seg-btn ${state.bStep==='curate'?'active':''}" onclick="state.bStep='curate';renderAll()">1. Curate &amp; Group (${state.groups.length})</button>
+        <button class="seg-btn ${state.bStep==='compose'?'active':''}" onclick="state.bStep='compose';renderAll()">2. Compose &amp; Publish</button>
+      </div>`;
+  } else {
+    topControls.innerHTML = '';
+  }
+
+  if (state.variant === 'A') {
+    stage.innerHTML = `
+      <div class="layout-a">
+        <aside class="pane pane-left" aria-label="Photo Groups">
+          <div class="pane-header">
+            <div>
+              <div class="pane-title">Post Groups (${groups.length})</div>
+              <div class="pane-sub">Drag photos between groups</div>
+            </div>
+          </div>
+          <div class="cluster-bar">
+            <div class="cluster-row">
+              <span>Auto-group sensitivity</span>
+              <strong>${Math.round(state.sensitivity * 100)}%</strong>
+            </div>
+            <input type="range" min="0.5" max="0.95" step="0.01" value="${state.sensitivity}" oninput="onSensitivityChange(this.value)">
+          </div>
+          <div class="group-list">
+            ${groups.map(gr => renderGroupCardHtml(gr, false)).join('')}
+          </div>
+        </aside>
+        ${renderPhotoCanvasHtml(g)}
+        ${renderRightInspectorHtml(g)}
+      </div>`;
+  } else if (state.variant === 'B') {
+    if (state.bStep === 'curate') {
+      stage.innerHTML = `
+        <div class="layout-b">
+          <div class="cluster-bar" style="flex-direction:row;align-items:center;justify-content:space-between;padding:10px 22px">
+            <div style="display:flex;align-items:center;gap:14px;flex:1;max-width:460px">
+              <span style="font-size:12px;font-weight:600;white-space:nowrap">SigLIP Auto-Group Sensitivity (${Math.round(state.sensitivity*100)}%)</span>
+              <input type="range" min="0.5" max="0.95" step="0.01" value="${state.sensitivity}" oninput="onSensitivityChange(this.value)">
+            </div>
+            <button class="btn btn-filled btn-sm" onclick="state.bStep='compose';renderAll()">Open Selected Group in Composer →</button>
+          </div>
+          <div class="b-curate-grid">
+            ${groups.map(gr => renderGroupCardHtml(gr, false)).join('')}
+          </div>
+        </div>`;
+    } else {
+      stage.innerHTML = `
+        <div class="layout-b">
+          <div class="b-compose-split">
+            ${renderPhotoCanvasHtml(g)}
+            ${renderRightInspectorHtml(g)}
+          </div>
+        </div>`;
+    }
+  } else if (state.variant === 'C') {
+    const { tgCard, igCard, pinCard } = renderPreviewsHtml(g);
+    stage.innerHTML = `
+      <div class="layout-c">
+        <div class="c-top-deck">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+            <span class="pane-title">Post Deck (${groups.length} groups · drag photos to regroup)</span>
+            <div style="display:flex;align-items:center;gap:10px;width:270px">
+              <span style="font-size:11px;color:var(--on-surface-var);white-space:nowrap">Sensitivity ${Math.round(state.sensitivity*100)}%</span>
+              <input type="range" min="0.5" max="0.95" step="0.01" value="${state.sensitivity}" oninput="onSensitivityChange(this.value)">
+            </div>
+          </div>
+          <div class="c-deck-strip">
+            ${groups.map(gr => renderGroupCardHtml(gr, true)).join('')}
+          </div>
+        </div>
+        <div class="c-lower">
+          <aside class="pane pane-left">
+            <div class="pane-header"><span class="pane-title">Compose · ${g.title}</span></div>
+            <div class="inspector-scroll">${renderComposerBodyHtml(g)}</div>
+            ${renderPublishDockHtml(g)}
+          </aside>
+          <section class="pane pane-center">
+            <div class="pane-header">
+              <span class="pane-title">Side-by-Side Live Platform Previews</span>
+              <label class="switch-item">
+                <input type="checkbox" ${g.tgOriginals?'checked':''} onchange="activeGroup().tgOriginals=this.checked;renderAll()">
+                <span class="strong">TG Originals in Comments</span>
+              </label>
+            </div>
+            <div class="preview-grid-c">
+              ${tgCard}${igCard}${pinCard}
+            </div>
+          </section>
+        </div>
+      </div>`;
+  }
+}
+
+/* ===== Keyboard-First Navigation ===== */
+document.addEventListener('keydown', (ev) => {
+  const tag = (ev.target.tagName || '').toLowerCase();
+  const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+  const modal = document.getElementById('shortcutsModal');
+  if (modal.classList.contains('open')) {
+    if (ev.key==='Escape' || ev.key==='?') toggleShortcuts(false);
+    if (ev.key==='Tab' || ev.key==='?') ev.preventDefault();
+    return;
+  }
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
+  if (ev.key==='Tab' && ev.target.closest?.('.reviewer-bar') && !ev.target.matches('.v-card.active')) return;
+  if (ev.key==='Escape') {
+    if (typing) {
+      if (ev.target.id==='searchInput') {
+        ev.target.value='';
+        renderAll();
+      }
+      ev.target.blur();
+    } else if (studioMode()) {
+      if (state.variant==='D') state.sheet='';
+      if (state.variant==='E') state.expanded=null;
+      ev.target.blur();
+      renderAll();
+    }
+    return;
+  }
+  if (ev.key==='Tab' && typing) return;
+  if (typing && ev.target.type!=='checkbox' && ev.target.type!=='range') return;
+  if (ev.target.type==='range' && ev.key.startsWith('Arrow')) return;
+  if (/^[1-6]$/.test(ev.key)) {
+    setVariant('ABCDEF'[Number(ev.key)-1]);
+    return;
+  }
+  if (studioMode() && state.page==='workspace') {
+    if (ev.key==='Tab') {
+      // Use the shortcut from the workspace. Within controls keep native focus traversal.
+      if (ev.shiftKey || document.getElementById('appWindow').contains(ev.target)) return;
+      ev.preventDefault();
+      if (state.variant==='D') openSheet(state.sheet==='compose'?'preview':'compose');
+      if (state.variant==='E') editStory(activeGroup().id);
+      if (state.variant==='F') {
+        const channels = Object.keys(platformNames);
+        state.channel = channels[(channels.indexOf(state.channel)+1)%channels.length];
+        renderAll();
+      }
+      return;
+    }
+    if (state.variant==='E' && !filteredGroups().includes(activeGroup()) && ['g','p','c'].includes(ev.key.toLowerCase())) {
+      showToast('Select a visible post or clear the filter');
+      return;
+    }
+    const delta = {j:1,k:-1,ArrowDown:1,ArrowUp:-1}[ev.key];
+    if (delta) {
+      ev.preventDefault();
+      const groups = filteredGroups();
+      if (!groups.length) return;
+      const i = groups.indexOf(activeGroup());
+      selectGroup(groups[i<0 ? 0 : (i+delta+groups.length)%groups.length].id);
+      return;
+    }
+    if (['l','h','ArrowRight','ArrowLeft'].includes(ev.key)) {
+      ev.preventDefault();
+      stepPhoto(ev.key==='l' || ev.key==='ArrowRight' ? 1 : -1);
+      return;
+    }
+    if (ev.key.toLowerCase()==='g') {
+      if (state.variant==='D') state.sheet='compose';
+      if (state.variant==='E') state.expanded=activeGroup().id;
+    }
+  }
+
+
+  if (ev.key === '?') {
+    ev.preventDefault();
+    toggleShortcuts(true);
+  } else if (ev.key === '/') {
+    ev.preventDefault();
+    document.getElementById('searchInput').focus();
+  } else if (ev.key === 'm' || ev.key === 'M') {
+    toggleCanvasMode();
+  } else if (ev.key === 'g' || ev.key === 'G') {
+    runAiGenerate();
+  } else if (ev.key === 'p' || ev.key === 'P') {
+    runPublish(studioMode() && postState(activeGroup())==='Failed');
+  } else if (ev.key === 'c' || ev.key === 'C') {
+    setCoverPhoto();
+  } else if (ev.key === 'Tab') {
+    ev.preventDefault();
+    if (state.variant === 'B') {
+      state.bStep = state.bStep === 'curate' ? 'compose' : 'curate';
+    } else {
+      state.inspectorTab = state.inspectorTab === 'compose' ? 'preview' : 'compose';
+    }
+    renderAll();
+  } else if (ev.key === 'j' || ev.key === 'ArrowDown') {
+    ev.preventDefault();
+    const idx = state.groups.findIndex(x => x.id === state.selectedGroupId);
+    selectGroup(state.groups[(idx + 1) % state.groups.length].id);
+  } else if (ev.key === 'k' || ev.key === 'ArrowUp') {
+    ev.preventDefault();
+    const idx = state.groups.findIndex(x => x.id === state.selectedGroupId);
+    selectGroup(state.groups[(idx - 1 + state.groups.length) % state.groups.length].id);
+  } else if (ev.key === 'l' || ev.key === 'ArrowRight') {
+    const g = activeGroup();
+    if (!g.photos.length) return;
+    ev.preventDefault();
+    const idx = g.photos.findIndex(x => x.id === state.selectedPhotoId);
+    selectPhoto(g.id, g.photos[(idx + 1) % g.photos.length].id);
+  } else if (ev.key === 'h' || ev.key === 'ArrowLeft') {
+    const g = activeGroup();
+    if (!g.photos.length) return;
+    ev.preventDefault();
+    const idx = g.photos.findIndex(x => x.id === state.selectedPhotoId);
+    selectPhoto(g.id, g.photos[(idx - 1 + g.photos.length) % g.photos.length].id);
+  }
+});
+
+setVariant(state.variant);
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+# Local agent plugins (also excluded in .git/info/exclude)
+.agents/
+
+# Secrets & local user data (NEVER commit)
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+vault.enc
+credentials.json
+
+# Dart / Flutter
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+**/build/
+**/*.g.dart
+**/*.freezed.dart
+.flutter-plugins
+.flutter-plugins-dependencies
+**/GeneratedPluginRegistrant.*
+
+# Rust (native/media_core)
+target/
+**/target/
+**/*.so
+**/*.dll
+**/*.dylib
+
+# Local AI model weights & caches
+models/
+*.onnx
+*.gguf
+.cache/
+
+# OS / IDE / temp
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.log
+*.bak-*
+.idea/
+.vscode/

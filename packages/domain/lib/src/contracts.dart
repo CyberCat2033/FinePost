@@ -154,3 +154,184 @@ abstract interface class WorkspaceRepository {
   Future<void> savePublishRun(PublishRun run);
   Future<List<PinterestBoard>> loadCachedBoards();
 }
+
+/// Supported image file extensions for MVP import (no `.jxl`).
+const Set<String> supportedImageExtensions = <String>{
+  'jpg',
+  'jpeg',
+  'png',
+  'webp',
+};
+
+final class MediaImportRequest {
+  MediaImportRequest({
+    required List<String> sourcePaths,
+    required this.thumbnailCacheDir,
+    this.thumbnailMaxEdge = 480,
+    this.siglipModelPath,
+  }) : sourcePaths = List.unmodifiable(sourcePaths);
+
+  final List<String> sourcePaths;
+  final String thumbnailCacheDir;
+  final int thumbnailMaxEdge;
+  final String? siglipModelPath;
+}
+
+final class MediaProbeResult {
+  MediaProbeResult({
+    required this.sourcePath,
+    required this.fileName,
+    this.fileSizeBytes = 0,
+    this.width = 0,
+    this.height = 0,
+    this.capturedAt,
+    this.exif = const ExifSummary(),
+    this.sha256,
+    this.pHash,
+    this.thumbnailPath,
+    List<double>? embedding,
+    this.embeddingModel,
+    this.dominantColorHex,
+    this.error,
+  }) : embedding = embedding == null ? null : List.unmodifiable(embedding);
+
+  final String sourcePath;
+  final String fileName;
+  final int fileSizeBytes;
+  final int width;
+  final int height;
+  final DateTime? capturedAt;
+  final ExifSummary exif;
+  final String? sha256;
+  final String? pHash;
+  final String? thumbnailPath;
+  final List<double>? embedding;
+  final String? embeddingModel;
+  final String? dominantColorHex;
+  final String? error;
+
+  bool get ok => error == null;
+}
+
+enum MediaExportCropMode {
+  original,
+  crop4x5,
+  crop1x1,
+  crop191x1,
+  fitWhite,
+  fitBlur;
+
+  static MediaExportCropMode fromInstagramCropMode(InstagramCropMode mode) =>
+      switch (mode) {
+        InstagramCropMode.original => MediaExportCropMode.original,
+        InstagramCropMode.crop4x5 => MediaExportCropMode.crop4x5,
+        InstagramCropMode.crop1x1 => MediaExportCropMode.crop1x1,
+        InstagramCropMode.fitWhite => MediaExportCropMode.fitWhite,
+        InstagramCropMode.fitBlur => MediaExportCropMode.fitBlur,
+      };
+}
+
+final class MediaExportRequest {
+  const MediaExportRequest({
+    required this.sourcePath,
+    required this.outputPath,
+    this.cropMode = MediaExportCropMode.original,
+    this.stripGps = true,
+    this.maxEdge = 1440,
+    this.jpegQuality = 90,
+  });
+
+  final String sourcePath;
+  final String outputPath;
+  final MediaExportCropMode cropMode;
+  final bool stripGps;
+  final int maxEdge;
+  final int jpegQuality;
+}
+
+final class MediaExportResult {
+  const MediaExportResult({
+    required this.outputPath,
+    required this.width,
+    required this.height,
+    required this.fileSizeBytes,
+    required this.gpsStripped,
+  });
+
+  final String outputPath;
+  final int width;
+  final int height;
+  final int fileSizeBytes;
+  final bool gpsStripped;
+}
+
+final class CropRect {
+  const CropRect({
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+  });
+
+  final int x;
+  final int y;
+  final int width;
+  final int height;
+}
+
+enum SiglipModelState { notDownloaded, downloading, ready, error }
+
+final class SiglipModelStatus {
+  const SiglipModelStatus({
+    required this.state,
+    required this.modelId,
+    this.modelPath,
+    this.bytesDownloaded = 0,
+    this.totalBytes,
+    this.errorMessage,
+  });
+
+  final SiglipModelState state;
+  final String modelId;
+  final String? modelPath;
+  final int bytesDownloaded;
+  final int? totalBytes;
+  final String? errorMessage;
+
+  double? get progress => totalBytes == null || totalBytes! <= 0
+      ? null
+      : (bytesDownloaded / totalBytes!).clamp(0.0, 1.0);
+}
+
+abstract interface class MediaCoreClient {
+  bool get isNativeAvailable;
+  String get engineVersion;
+
+  Future<List<MediaProbeResult>> importBatch(
+    MediaImportRequest request, {
+    CancelToken? cancelToken,
+    void Function(int done, int total)? onProgress,
+  });
+
+  Future<List<int>> prepareVlmImage(
+    String sourcePath, {
+    int maxEdge = 768,
+    int jpegQuality = 82,
+  });
+
+  Future<MediaExportResult> exportForPlatform(MediaExportRequest request);
+
+  Future<List<double>?> computeEmbedding(
+    String sourcePath, {
+    String? siglipModelPath,
+  });
+
+  Future<SiglipModelStatus> getSiglipStatus();
+
+  Future<SiglipModelStatus> downloadSiglipModel({
+    CancelToken? cancelToken,
+    void Function(int downloaded, int? total)? onProgress,
+  });
+
+  void dispose();
+}

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:finepost_design_system/finepost_design_system.dart';
 import 'package:finepost_domain/finepost_domain.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +25,10 @@ class _SettingsPageState extends State<SettingsPage> {
     _aiUrlController = TextEditingController(
       text: widget.viewModel.settings.aiBaseUrl,
     );
+    if (widget.viewModel.siglipStatus == null &&
+        widget.viewModel.isMediaCoreAvailable) {
+      unawaited(widget.viewModel.refreshSiglipStatus());
+    }
   }
 
   @override
@@ -279,11 +285,14 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         );
 
+        final siglipCard = _SiglipModelCard(viewModel: widget.viewModel);
+
         final cards = <Widget>[
           appearanceCard,
           aiCard,
           platformsCard,
           stagingCard,
+          siglipCard,
         ];
 
         return LayoutBuilder(
@@ -300,6 +309,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   constraints: const BoxConstraints(maxWidth: 1120),
                   child: twoColumns
                       ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
                             IntrinsicHeight(
                               child: Row(
@@ -322,6 +332,8 @@ class _SettingsPageState extends State<SettingsPage> {
                                 ],
                               ),
                             ),
+                            const SizedBox(height: 16),
+                            cards[4],
                           ],
                         )
                       : Column(
@@ -370,6 +382,175 @@ class _ConnectionRow extends StatelessWidget {
         const SizedBox(width: 10),
         FpStatusBadge(label: badgeLabel, tone: tone),
       ],
+    );
+  }
+}
+
+class _SiglipModelCard extends StatelessWidget {
+  const _SiglipModelCard({required this.viewModel});
+
+  final StudioViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = context.colorScheme;
+    final textTheme = context.textTheme;
+    final status = viewModel.siglipStatus;
+    final available = viewModel.isMediaCoreAvailable;
+    final state = status?.state ?? SiglipModelState.notDownloaded;
+
+    final (String statusLabel, FpStatusTone statusTone) = switch (state) {
+      SiglipModelState.ready => (
+        l10n.settingsSiglipStatusReady,
+        FpStatusTone.ok,
+      ),
+      SiglipModelState.downloading => (
+        l10n.settingsSiglipStatusDownloading,
+        FpStatusTone.neutral,
+      ),
+      SiglipModelState.error => (
+        l10n.settingsSiglipStatusError,
+        FpStatusTone.error,
+      ),
+      SiglipModelState.notDownloaded => (
+        l10n.settingsSiglipStatusNotDownloaded,
+        FpStatusTone.neutral,
+      ),
+    };
+
+    final canReembed =
+        available &&
+        state == SiglipModelState.ready &&
+        !viewModel.isReembedding &&
+        !viewModel.isDemoWorkspace &&
+        viewModel.hasMedia;
+
+    return FpSurfaceCard(
+      key: const Key('settings_siglip_card'),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Text(
+                l10n.settingsSiglipTitle,
+                style: textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
+              ),
+              FpStatusBadge(
+                label: available
+                    ? l10n.settingsSiglipEngineCpu
+                    : l10n.settingsSiglipEngineUnavailable,
+                tone: available ? FpStatusTone.ok : FpStatusTone.warning,
+              ),
+              FpStatusBadge(
+                label: statusLabel,
+                tone: statusTone,
+                showDot: false,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            state == SiglipModelState.error && status?.errorMessage != null
+                ? status!.errorMessage!
+                : l10n.settingsSiglipDesc,
+            style: textTheme.bodySmall?.copyWith(
+              color: state == SiglipModelState.error
+                  ? scheme.error
+                  : scheme.onSurfaceVariant,
+            ),
+          ),
+          if (state == SiglipModelState.downloading) ...<Widget>[
+            const SizedBox(height: 12),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: AppRadii.pillBorder,
+                    child: LinearProgressIndicator(
+                      key: const Key('siglip_download_progress'),
+                      minHeight: 6,
+                      value: status?.progress,
+                    ),
+                  ),
+                ),
+                if (status?.totalBytes != null &&
+                    status!.totalBytes! > 0) ...<Widget>[
+                  const SizedBox(width: 10),
+                  Text(
+                    l10n.siglipDownloadProgress(
+                      (status.bytesDownloaded / (1024 * 1024)).toStringAsFixed(
+                        1,
+                      ),
+                      (status.totalBytes! / (1024 * 1024)).toStringAsFixed(1),
+                    ),
+                    style: textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 10),
+                TextButton(
+                  key: const Key('btn_cancel_siglip'),
+                  onPressed: viewModel.cancelSiglipDownload,
+                  child: Text(l10n.actionCancel),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              if (state != SiglipModelState.ready)
+                FilledButton.tonalIcon(
+                  key: const Key('btn_download_siglip'),
+                  onPressed: available && state != SiglipModelState.downloading
+                      ? () => unawaited(viewModel.downloadSiglipModel())
+                      : null,
+                  icon: const Icon(Icons.download_rounded, size: 18),
+                  label: Text(l10n.actionDownloadSiglip),
+                )
+              else
+                FilledButton.tonalIcon(
+                  key: const Key('btn_reembed_siglip'),
+                  onPressed: canReembed
+                      ? () =>
+                            unawaited(viewModel.recomputeEmbeddingsWithSiglip())
+                      : null,
+                  icon: viewModel.isReembedding
+                      ? SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: scheme.onSecondaryContainer,
+                          ),
+                        )
+                      : const Icon(Icons.auto_fix_high_rounded, size: 18),
+                  label: Text(
+                    viewModel.isReembedding
+                        ? l10n.siglipReembeddingProgress(
+                            viewModel.reembedDone,
+                            viewModel.reembedTotal,
+                          )
+                        : l10n.actionReembedWorkspace,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

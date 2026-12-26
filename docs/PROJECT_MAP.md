@@ -15,18 +15,20 @@
 ## 2. Дизайн-макеты (`design/`)
 - [`design/ui-options.html`](../design/ui-options.html) — интерактивный HTML-макет главного окна (Варианты A–F, переключатель Neutral Canvas ↔ Dynamic Material You, Dark/Light, DnD, превью TG/IG/Pinterest, клавиатура + `?`). **Утверждён Вариант F («Platform Lab» / «Примерка на площадке»).**
 
-## 3. Структура кода (актуально после Стадии 1)
-- `pubspec.yaml` / `analysis_options.yaml` — корневой Dart Pub Workspace (6 пакетов) и строгие правила анализа (`strict-casts`, `strict-inference`, `strict-raw-types`).
+## 3. Структура кода (актуально после Стадии 2)
+- `pubspec.yaml` / `analysis_options.yaml` — корневой Dart Pub Workspace (7 пакетов) и строгие правила анализа (`strict-casts`, `strict-inference`, `strict-raw-types`).
 - `apps/desktop/` (`finepost_desktop`) — Flutter Desktop приложение (Linux, Windows, macOS):
-  - `lib/main.dart`, `lib/src/app.dart` — точка входа и `FinePostApp` с `AnimatedTheme` поверх `AppTheme.create`.
-  - `lib/src/state/studio_view_model.dart` — `StudioViewModel` (`ChangeNotifier`) с `PhotoClusterer`, `PublishStateMachine`, поиском, DnD, демо-ИИ и историей.
-  - `lib/src/ui/shell/desktop_shell.dart` — верхняя панель, `NavigationRail`, глобальные хоткеи и изоляция ввода.
-  - `lib/src/ui/studio/platform_lab_view.dart`, `platform_preview_stage.dart` — главный экран Варианта F (лента групп, редактор, сцена `Phone`/`Wide` с превью TG/IG/Pinterest).
-  - `lib/src/ui/pages/history_page.dart`, `settings_page.dart`, `lib/src/ui/dialogs/shortcuts_dialog.dart` — история, настройки, оверлей `?`.
+  - `lib/main.dart`, `lib/src/app.dart` — точка входа и `FinePostApp` с `AnimatedTheme` поверх `AppTheme.create` и подключением `NativeMediaCoreClient.open()`.
+  - `lib/src/state/studio_view_model.dart` — `StudioViewModel` (`ChangeNotifier`) с реальным импортом (`MediaCoreClient`), `PhotoClusterer`, `DuplicateDetector`, `PublishStateMachine`, перестановкой кадров, слиянием/разделением/разблокировкой групп, управлением SigLIP, поиском, DnD, демо-ИИ и историей.
+  - `lib/src/ui/shell/desktop_shell.dart` — верхняя панель (включая меню `Import Files...` / `Import Folder...` через `file_selector` и баннер прогресса импорта), `NavigationRail`, глобальные хоткеи и изоляция ввода.
+  - `lib/src/ui/studio/platform_lab_view.dart`, `platform_preview_stage.dart`, `media_thumbnail_image.dart` — главный экран Варианта F (лента групп, редактор с DnD/кнопками перестановки, Split/Merge/Unlock, строкой EXIF+GPS, живой примеркой реальных и демо-фото).
+  - `lib/src/ui/pages/history_page.dart`, `settings_page.dart` (включая карточку загрузки/переиндексации SigLIP ONNX), `lib/src/ui/dialogs/shortcuts_dialog.dart` — история, настройки, оверлей `?`.
   - `lib/l10n/app_en.arb`, `app_ru.arb` (+ сгенерированные `app_localizations*.dart`) и `assets/demo/*.png`.
-  - `test/studio_shell_test.dart`, `test/studio_view_model_test.dart` — 25 widget/ViewModel-тестов.
-- `packages/domain/` (`finepost_domain`) — чистый Dart: `lib/src/models.dart`, `publishing.dart` (`PlatformRules`, `PublishStateMachine`), `photo_clusterer.dart` (`PhotoClusterer`), `contracts.dart` + 27 unit-тестов.
-- `packages/design_system/` (`finepost_design_system`) — `AppTheme.create` (M3 Dark/Light + Neutral Canvas / Dynamic Material You), `AppSemanticColors`, `FpPaletteSeeds`, `AppRadii`, `AppMotion`, `FpSurfaceCard`, `FpStatusBadge`, `FpSelectableTile`, `FpSegmentedPill`, `FpFilterChip`, `FpStudioBackdrop`, `FpKbdBadge`, `FpEmptyState` + 9 widget-тестов.
+  - `linux/CMakeLists.txt` — автоупаковка `libfinepost_media_core.so` в `bundle/lib/`.
+  - `test/studio_shell_test.dart`, `test/studio_view_model_test.dart` — 33 widget/ViewModel-теста.
+- `packages/domain/` (`finepost_domain`) — чистый Dart: `lib/src/models.dart`, `publishing.dart` (`PlatformRules`, `PublishStateMachine`), `photo_clusterer.dart` (`PhotoClusterer` с калибровкой SigLIP), `duplicate_detector.dart` (`DuplicateDetector` SHA-256 + 64-bit dHash), `contracts.dart` + 37 unit-тестов.
+- `packages/design_system/` (`finepost_design_system`) — `AppTheme.create` (M3 Dark/Light + Neutral Canvas / Dynamic Material You), `AppSemanticColors`, `FpPaletteSeeds` (включая `resolve('#RRGGBB')`), `AppRadii`, `AppMotion`, `FpSurfaceCard`, `FpStatusBadge`, `FpSelectableTile`, `FpSegmentedPill`, `FpFilterChip`, `FpStudioBackdrop`, `FpKbdBadge`, `FpEmptyState` + 9 widget-тестов.
+- `packages/media_core/` (`finepost_media_core`) — Dart FFI-мост к `native/media_core` (`NativeMediaCoreClient` на `Isolate.run`, сканер JPEG/PNG/WebP `scanSupportedImagePaths`, потоковый загрузчик весов `SiglipModelManager` с SHA-256 и отменой) + 18 тестов (включая живой FFI).
+- `native/media_core/` (`finepost_media_core` Rust crate) — CPU-only `cdylib`/`rlib`: `src/{lib,exif,hash,image_ops,export,embedding,ffi}.rs` (EXIF/GPS-strip, SHA-256/dHash, доминантный цвет, SIMD CPU-миниатюры, IG crop/fit-white/fit-blur, in-memory VLM JPEG, CPU-only ONNX `ort` + фоллбэк `visual_hist_v1`) + 14 Rust-тестов.
 - `packages/storage/` (`finepost_storage`), `packages/ai_client/` (`finepost_ai_client`), `packages/platforms/` (`finepost_platforms`) — каркасы адаптеров (реализация на Стадиях 3–5).
-- `tool/check_workspace.py` (+ `tool/test_check_workspace.py`) — проверка чистоты `domain`, границ зависимостей, запрета хардкодных цветов/`fontSize`/`ThemeData`, паритета EN/RU в `l10n` и утечек секретов.
-- `native/media_core/` *(планируется на Стадии 2)* — Rust FFI crate (EXIF, чистка GPS, CPU-миниатюры, кроп/рамки, SHA-256/pHash, SigLIP ONNX).
+- `tool/check_workspace.py` (+ `tool/test_check_workspace.py`, 11 тестов) — проверка чистоты `domain`, границ зависимостей (включая `finepost_media_core`), запрета хардкодных цветов/`fontSize`/`ThemeData`, паритета EN/RU в `l10n` и утечек секретов.

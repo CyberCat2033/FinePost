@@ -105,6 +105,8 @@ final class MediaItem extends _Value {
     this.pHash,
     this.thumbnailPath,
     List<double>? embedding,
+    this.embeddingModel,
+    this.dominantColorHex,
     this.isDuplicate = false,
     this.duplicateNote,
     this.artAssetPath,
@@ -124,6 +126,8 @@ final class MediaItem extends _Value {
 
   /// L2-normalized by the media adapter.
   final List<double>? embedding;
+  final String? embeddingModel;
+  final String? dominantColorHex;
   final bool isDuplicate;
   final String? duplicateNote;
   final String? artAssetPath;
@@ -141,6 +145,8 @@ final class MediaItem extends _Value {
     Object? pHash = _Field.omitted,
     Object? thumbnailPath = _Field.omitted,
     Object? embedding = _Field.omitted,
+    Object? embeddingModel = _Field.omitted,
+    Object? dominantColorHex = _Field.omitted,
     bool? isDuplicate,
     Object? duplicateNote = _Field.omitted,
     Object? artAssetPath = _Field.omitted,
@@ -157,6 +163,8 @@ final class MediaItem extends _Value {
     pHash: _replace(pHash, this.pHash),
     thumbnailPath: _replace(thumbnailPath, this.thumbnailPath),
     embedding: _replace(embedding, this.embedding),
+    embeddingModel: _replace(embeddingModel, this.embeddingModel),
+    dominantColorHex: _replace(dominantColorHex, this.dominantColorHex),
     isDuplicate: isDuplicate ?? this.isDuplicate,
     duplicateNote: _replace(duplicateNote, this.duplicateNote),
     artAssetPath: _replace(artAssetPath, this.artAssetPath),
@@ -175,6 +183,8 @@ final class MediaItem extends _Value {
     sha256,
     pHash,
     thumbnailPath,
+    embeddingModel,
+    dominantColorHex,
     isDuplicate,
     duplicateNote,
     artAssetPath,

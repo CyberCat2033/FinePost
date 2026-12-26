@@ -7,6 +7,88 @@ import 'package:finepost_domain/finepost_domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+final class _ShellFakeMediaCore implements MediaCoreClient {
+  _ShellFakeMediaCore({this.probeByPath = const <String, MediaProbeResult>{}});
+
+  final Map<String, MediaProbeResult> probeByPath;
+  SiglipModelStatus siglipStatus = const SiglipModelStatus(
+    state: SiglipModelState.notDownloaded,
+    modelId: 'siglip-base-patch16-224-int8',
+  );
+
+  @override
+  bool get isNativeAvailable => true;
+
+  @override
+  String get engineVersion => 'fake-0.1';
+
+  @override
+  Future<List<MediaProbeResult>> importBatch(
+    MediaImportRequest request, {
+    CancelToken? cancelToken,
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final out = <MediaProbeResult>[];
+    for (var i = 0; i < request.sourcePaths.length; i++) {
+      final path = request.sourcePaths[i];
+      out.add(
+        probeByPath[path] ??
+            MediaProbeResult(
+              sourcePath: path,
+              fileName: p.basename(path),
+              width: 1200,
+              height: 900,
+            ),
+      );
+      onProgress?.call(i + 1, request.sourcePaths.length);
+    }
+    return out;
+  }
+
+  @override
+  Future<List<double>?> computeEmbedding(
+    String sourcePath, {
+    String? siglipModelPath,
+  }) async => const <double>[1.0, 0.0, 0.0, 0.0];
+
+  @override
+  Future<MediaExportResult> exportForPlatform(MediaExportRequest request) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<List<int>> prepareVlmImage(
+    String sourcePath, {
+    int maxEdge = 768,
+    int jpegQuality = 82,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<SiglipModelStatus> getSiglipStatus() async => siglipStatus;
+
+  @override
+  Future<SiglipModelStatus> downloadSiglipModel({
+    CancelToken? cancelToken,
+    void Function(int downloaded, int? total)? onProgress,
+  }) async {
+    onProgress?.call(48 * 1024 * 1024, 95 * 1024 * 1024);
+    siglipStatus = const SiglipModelStatus(
+      state: SiglipModelState.ready,
+      modelId: 'siglip-base-patch16-224-int8',
+      modelPath: '/tmp/siglip.onnx',
+      bytesDownloaded: 95 * 1024 * 1024,
+      totalBytes: 95 * 1024 * 1024,
+    );
+    return siglipStatus;
+  }
+
+  @override
+  void dispose() {}
+}
 
 Finder keyed(String name) => find.byKey(Key(name));
 
@@ -15,13 +97,23 @@ Future<StudioViewModel> mount(
   Size size = const Size(1280, 800),
   Locale? locale,
   bool scaled = false,
+  StudioViewModel? viewModel,
+  Future<List<String>> Function()? onPickFiles,
+  Future<String?> Function()? onPickFolder,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
-  final vm = StudioViewModel();
-  addTearDown(vm.dispose);
-  final app = FinePostApp(viewModel: vm, locale: locale);
+  final vm = viewModel ?? StudioViewModel();
+  if (viewModel == null) {
+    addTearDown(vm.dispose);
+  }
+  final app = FinePostApp(
+    viewModel: vm,
+    locale: locale,
+    onPickFiles: onPickFiles,
+    onPickFolder: onPickFolder,
+  );
   await tester.pumpWidget(
     scaled
         ? MediaQuery(
@@ -377,4 +469,194 @@ void main() {
     await tap(tester, find.text('Dark'));
     expect(theme().brightness, Brightness.dark);
   });
+
+  testWidgets(
+    'Import Folder menu imports real files, skips .jxl, and shows EXIF',
+    (tester) async {
+      // Valid 1x1 PNG so Image.file decodes cleanly without error.
+      const tinyPng = <int>[
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        0x00,
+        0x00,
+        0x00,
+        0x0D,
+        0x49,
+        0x48,
+        0x44,
+        0x52,
+        0x00,
+        0x00,
+        0x00,
+        0x01,
+        0x00,
+        0x00,
+        0x00,
+        0x01,
+        0x08,
+        0x02,
+        0x00,
+        0x00,
+        0x00,
+        0x90,
+        0x77,
+        0x53,
+        0xDE,
+        0x00,
+        0x00,
+        0x00,
+        0x0C,
+        0x49,
+        0x44,
+        0x41,
+        0x54,
+        0x08,
+        0xD7,
+        0x63,
+        0xF8,
+        0xCF,
+        0xC0,
+        0x00,
+        0x00,
+        0x03,
+        0x01,
+        0x01,
+        0x00,
+        0x18,
+        0xDD,
+        0x8D,
+        0xB0,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x49,
+        0x45,
+        0x4E,
+        0x44,
+        0xAE,
+        0x42,
+        0x60,
+        0x82,
+      ];
+      late Directory tempDir;
+      late String photoPath;
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp('fp_shell_import_');
+        photoPath = p.normalize(p.join(tempDir.path, 'DSC0001.png'));
+        final jxlPath = p.normalize(p.join(tempDir.path, 'ignored.jxl'));
+        await File(photoPath).writeAsBytes(tinyPng);
+        await File(jxlPath).writeAsBytes(const <int>[4, 5, 6]);
+      });
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      final fakeCore = _ShellFakeMediaCore(
+        probeByPath: <String, MediaProbeResult>{
+          photoPath: MediaProbeResult(
+            sourcePath: photoPath,
+            fileName: 'DSC0001.png',
+            fileSizeBytes: 1024 * 1024,
+            width: 1600,
+            height: 1200,
+            capturedAt: DateTime(2026, 11, 5, 14, 20),
+            exif: const ExifSummary(
+              cameraModel: 'Nikon Zf',
+              focalLengthMm: 40,
+              aperture: 2.0,
+              iso: 400,
+              hasGps: true,
+            ),
+            dominantColorHex: '#338844',
+            embedding: const <double>[1.0, 0.0, 0.0, 0.0],
+          ),
+        },
+      );
+
+      final vm = StudioViewModel(mediaCore: fakeCore);
+      addTearDown(vm.dispose);
+
+      await mount(
+        tester,
+        viewModel: vm,
+        onPickFolder: () async => tempDir.path,
+      );
+
+      await tap(tester, keyed('btn_import_photos'));
+      await tester.tap(keyed('menu_import_folder'));
+      for (var i = 0; i < 20 && vm.isDemoWorkspace; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+
+      expect(vm.isDemoWorkspace, isFalse);
+      expect(vm.groups, hasLength(1));
+      expect(vm.activeGroup.paletteSeed, '#338844');
+      expect(find.text('DSC0001.png'), findsOneWidget);
+      expect(find.text('Nikon Zf · 40mm · f/2 · ISO 400'), findsOneWidget);
+      expect(find.text('GPS stripped'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Filmstrip reorder buttons, Split, Merge, and Unlock controls work',
+    (tester) async {
+      final vm = await mount(tester);
+
+      // Reorder p1 right -> [p2, p1, p3], then back left -> [p1, p2, p3]
+      await tap(tester, keyed('btn_reorder_right'));
+      expect(vm.activeGroup.mediaIds, ['p2', 'p1', 'p3']);
+      await tap(tester, keyed('btn_reorder_left'));
+      expect(vm.activeGroup.mediaIds, ['p1', 'p2', 'p3']);
+
+      // Split active group at p2 -> [p1] and [p2, p3]
+      await tap(tester, keyed('filmstrip_photo_p2'));
+      await tap(tester, keyed('btn_split_group'));
+      expect(vm.groups, hasLength(4));
+      expect(vm.activeGroup.mediaIds, ['p2', 'p3']);
+
+      // Merge active group back with g1
+      await tap(tester, keyed('btn_merge_group'));
+      await tap(tester, keyed('merge_target_g1'));
+      expect(vm.groups, hasLength(3));
+      expect(vm.activeGroup.mediaIds, ['p2', 'p3', 'p1']);
+      expect(keyed('btn_unlock_groups'), findsOneWidget);
+
+      // Unlock manual groups and re-cluster
+      await tap(tester, keyed('btn_unlock_groups'));
+      expect(vm.hasManualLockedPhotoGroups, isFalse);
+    },
+  );
+
+  testWidgets(
+    'Settings SigLIP ONNX card downloads model and enables re-embed',
+    (tester) async {
+      final fakeCore = _ShellFakeMediaCore();
+      final vm = StudioViewModel(mediaCore: fakeCore);
+      addTearDown(vm.dispose);
+
+      await mount(tester, viewModel: vm);
+      await tap(tester, keyed('nav_settings'));
+
+      expect(keyed('settings_siglip_card'), findsOneWidget);
+      expect(
+        find.text('Local Visual Grouping (SigLIP ONNX CPU)'),
+        findsOneWidget,
+      );
+      expect(keyed('btn_download_siglip'), findsOneWidget);
+
+      await tap(tester, keyed('btn_download_siglip'));
+      expect(vm.siglipStatus?.state, SiglipModelState.ready);
+      expect(find.text('Model ready'), findsOneWidget);
+      expect(keyed('btn_reembed_siglip'), findsOneWidget);
+    },
+  );
 }

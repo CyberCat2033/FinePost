@@ -9,6 +9,27 @@ abstract final class FpPaletteSeeds {
   static const Color autumn = Color(0xFFD86C1F);
   static const Color neon = Color(0xFF3F5CE6);
   static const Color alpine = Color(0xFF18805B);
+
+  /// Resolves a named seed (`autumn`, `neon`, `alpine`) or `#RRGGBB` hex string.
+  static Color resolve(String? seed) {
+    if (seed == null || seed.isEmpty) return defaultSeed;
+    switch (seed) {
+      case 'autumn':
+        return autumn;
+      case 'neon':
+        return neon;
+      case 'alpine':
+        return alpine;
+    }
+    final hex = seed.startsWith('#') ? seed.substring(1) : seed;
+    if (hex.length == 6) {
+      final rgb = int.tryParse(hex, radix: 16);
+      if (rgb != null) {
+        return Color(0xFF000000 | rgb);
+      }
+    }
+    return defaultSeed;
+  }
 }
 
 /// Single source of truth for FinePost Material 3 themes.

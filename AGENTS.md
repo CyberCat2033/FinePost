@@ -35,7 +35,7 @@
 - **Строгое направление зависимостей**:
   - `apps/desktop` (экраны, навигация, ViewModels, l10n) →
   - `packages/domain` (**чистый Dart**: без `dart:io`, `dart:ui`, `package:flutter` и сетевых/БД клиентов) →
-  - `packages/design_system` (тема M3, режим Neutral/Dynamic, `AppMotion`, общие виджеты) + адаптеры (`packages/storage`, `packages/platforms`, `packages/ai_client`) + `native/media_core`.
+  - `packages/design_system` (тема M3, режим Neutral/Dynamic, `AppMotion`, общие виджеты) + адаптеры (`packages/media_core`, `packages/storage`, `packages/platforms`, `packages/ai_client`) + `native/media_core`.
   - Границы пакетов и синхронность локализаций автоматически проверяет `python3 tool/check_workspace.py`.
 - **DRY, SOLID, KISS и унификация компонентов**:
   - Перед написанием нового кода найди существующий компонент, валидатор, контракт или helper.

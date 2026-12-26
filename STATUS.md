@@ -4,6 +4,57 @@
 
 ---
 
+## Стадия 2 — Rust `native/media_core`, FFI-мост, реальный импорт, DnD и SigLIP ONNX (`done`)
+
+**Дата**: 2026-12-26
+
+### Сделано
+- Зафиксированы решения владельца в `DECISIONS.md`: `.jxl` исключён из MVP (импорт JPEG/PNG/WebP), дефолт Pinterest — обложка + тумблер «All photos as separate pins», базовая таблица хоткеев `?` сохранена.
+- Создан CPU-only Rust-крейт `native/media_core` (`Cargo.toml`, `src/{lib,exif,hash,image_ops,export,embedding,ffi}.rs` + `tests/{ffi,media,onnx}.rs`):
+  - чтение EXIF (`kamadak-exif`: ориентация 1..8, `DateTimeOriginal`/fallback mtime, камера/объектив/фокусное/диафрагма/ISO, детекция GPS);
+  - SHA-256 + 64-bit dHash (16 hex) + извлечение доминантного цвета `#RRGGBB` для Dynamic Material You;
+  - быстрые CPU-миниатюры (`fast_image_resize` + `rayon`, атомарная запись и кэш), in-memory JPEG ≤768 px для VLM (`fp_prepare_vlm_image`, без записи на диск);
+  - расчёт кропа и экспорт под Instagram (`original`, `crop_4_5`, `crop_1_1`, `crop_1_91_1`, `fit_white`, `fit_blur`) с удалением GPS по умолчанию;
+  - локальный CPU-инференс ONNX через `ort` 2.0-rc.15 (статически слинкованный CPU EP без CUDA/NVIDIA/Vulkan) с кэшированием сессий и быстрым 64D визуальным фоллбэком (`visual_hist_v1`), когда опциональные веса SigLIP ещё не скачаны;
+  - безопасный C ABI (`fp_version`, `fp_free_string`, `fp_free_bytes`, `fp_probe_and_import_batch`, `fp_compute_embedding`, `fp_prepare_vlm_image`, `fp_export_for_platform`, `fp_compute_crop_rect`) с `catch_unwind`.
+- Создан Dart FFI-пакет `packages/media_core` (`finepost_media_core`): `NativeMediaCoreClient` (`Isolate.run`, импорт батчами по 8 с прогрессом и отменой `CancelToken`), рекурсивный сканер `scanSupportedImagePaths` (JPEG/PNG/WebP, пропуск `.jxl`), и `SiglipModelManager` (потоковое скачивание по запросу, `.part` + атомарный rename, проверка SHA-256, отмена).
+- Расширен `packages/domain`: контракты `MediaCoreClient` / `MediaImportRequest` / `MediaProbeResult` / `MediaExportRequest` / `SiglipModelStatus`, `DuplicateDetector` (SHA-256 + 64-bit dHash Hamming), калибровка `PhotoClusterer` под высокоразмерные SigLIP-векторы и защита от смешивания моделей эмбеддингов.
+- Расширен `packages/design_system` (`FpPaletteSeeds.resolve` для `#RRGGBB` из реальных фото) и `tool/check_workspace.py` (границы `finepost_media_core`).
+- Подключён реальный пайплайн в `apps/desktop`:
+  - `Import Photos` (меню `Import Files...` / `Import Folder...` через `file_selector`), прогресс-баннер с отменой, пропуск `.jxl` с уведомлением;
+  - общий виджет `MediaThumbnailImage` для рендера реальных файлов с диска + фоллбэк на демо-ассеты;
+  - перестановка кадров в киноленте через drag-and-drop и кнопки `<`/`>`, кросс-групповой DnD, `Split` / `Merge...` / `Unlock & re-cluster`, компактная строка EXIF + бейдж `GPS stripped`, подсветка дубликатов;
+  - карточка `Local Visual Grouping (SigLIP ONNX CPU)` в `Settings` (статус, загрузка с прогрессом/отменой, `Re-embed workspace`);
+  - автоматическая упаковка `libfinepost_media_core.so` в `bundle/lib/` в `apps/desktop/linux/CMakeLists.txt`.
+
+### Проверено
+- `dart format --output=none --set-exit-if-changed apps packages` — 0 расхождений (57 файлов).
+- `flutter analyze --no-pub` по всем 7 пакетам workspace — 0 замечаний.
+- `python3 tool/check_workspace.py` — 0 нарушений; `python3 -m unittest -v tool/test_check_workspace.py` — 11/11 passed.
+- Rust `native/media_core`: `cargo fmt --check`, `cargo clippy --offline --all-targets -- -D warnings`, `cargo test --offline` (14/14 passed, включая реальный CPU-инференс ONNX), `cargo build --release --offline`; `ldd` подтвердил отсутствие `libcuda`/`libnvidia`/`libvulkan`.
+- Все Dart/Flutter тесты (единый прогон, лог в scratch):
+  - `packages/domain`: 37/37 passed;
+  - `packages/design_system`: 9/9 passed;
+  - `packages/media_core`: 18/18 passed (включая реальный FFI и локальный HTTP-сервер для `SiglipModelManager`);
+  - `packages/storage`, `packages/ai_client`, `packages/platforms`: 3/3 passed;
+  - `apps/desktop`: 33/33 passed (25 Stage 1 + 8 новых Stage 2).
+- **Живой CPU-бенчмарк на 40 реальных фото** (включая фото из `~/FinePost/test/` и 2 `.jxl`, пропущенных сканером): импорт 40/40 за **2347 мс** (**58.7 мс/фото**, 0 ошибок), перегруппировка `PhotoClusterer` в RAM за **0.42–4.06 мс**, `prepareVlmImage` — **18 мс**, `exportForPlatform(crop4x5, stripGps: true)` — **28 мс**, `/proc/self/maps` подтвердил **0 GPU/CUDA/Vulkan библиотек** в процессе.
+- Сборка `flutter build linux --debug`, проверка `bundle/lib/libfinepost_media_core.so` (`0755`), живой запуск на Linux/Hyprland (подтверждена загрузка `libfinepost_media_core.so` в `/proc/<pid>/maps`) и визуальная проверка скриншота окна (чистая вёрстка без переполнений даже при `940×495`).
+
+### Не проверено
+- Загрузка реальных весов SigLIP (~95 МБ с HuggingFace) и качество семантической группировки на реальной фотосессии с весами SigLIP (в тестах проверен реальный CPU-инференс `ort` на синтетических ONNX-моделях со статической и динамической формой входа, а в 40-фото бенчмарке — фоллбэк `visual_hist_v1`).
+- Физическое энергосостояние dGPU RTX 3060 в режиме `suspended` на Lenovo Legion (подтверждено отсутствие линковки/загрузки CUDA/NVIDIA/Vulkan библиотек через `ldd` и `/proc/self/maps`; на момент запуска на Legion dGPU была в состоянии `active` от хост-сессии).
+- Второй ПК (AMD Cezanne ноутбук) и сборки/диалоги `file_selector` под Windows и macOS.
+
+### Риски
+- Пороги `PhotoClusterer` для 768-мерных векторов SigLIP заданы аналитически (`0.42 + 0.44 * sensitivity`) и могут потребовать мелкой подстройки после первого реального прогона с весами `siglip-base-patch16-224-q8`.
+- На Windows и macOS потребуется добавить аналогичное правило копирования `finepost_media_core.dll` / `libfinepost_media_core.dylib` в CMake/Xcode (запланировано на Стадию 6).
+
+### Следующий шаг
+- **Стадия 3**: реализовать `packages/storage` (SQLite-схема с миграциями для фото, групп, черновиков, истории публикаций, кэша досок и настроек + `SecretVault` через системный keyring / зашифрованный `vault.enc` `0600`) и связать с экраном `Settings`.
+
+---
+
 ## Стадия 1 — Каркас Flutter Workspace, `domain`, `design_system` и UI-оболочка (`done`)
 
 **Дата**: 2026-12-26

@@ -29,6 +29,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actionImportPhotos => '+ Import Photos';
 
   @override
+  String get actionImportFiles => 'Import Files…';
+
+  @override
+  String get actionImportFolder => 'Import Folder…';
+
+  @override
+  String get actionCancel => 'Cancel';
+
+  @override
+  String importProgressLabel(int done, int total) {
+    return 'Importing photos ($done / $total)…';
+  }
+
+  @override
   String get actionTextPost => '+ Text Post';
 
   @override
@@ -65,6 +79,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get noMatchesSubtitle =>
       'Try clearing the filter or create a new post.';
+
+  @override
+  String get emptyWorkspaceTitle => 'No photos yet';
+
+  @override
+  String get emptyWorkspaceSubtitle =>
+      'Import photos or a folder, or create a text-only post to get started.';
 
   @override
   String get actionClearFilter => 'Clear filter';
@@ -104,7 +125,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String photoDragTooltip(String fileName) {
-    return '$fileName · Drag to another group';
+    return '$fileName · Drag to reorder or move to another group';
   }
 
   @override
@@ -112,6 +133,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get actionSetCover => 'Set cover';
+
+  @override
+  String get actionReorderLeft => 'Move photo left';
+
+  @override
+  String get actionReorderRight => 'Move photo right';
+
+  @override
+  String get actionSplitGroup => 'Split';
+
+  @override
+  String get tooltipSplitGroup => 'Split group at selected photo';
+
+  @override
+  String get actionMergeGroup => 'Merge…';
+
+  @override
+  String get tooltipMergeGroup => 'Merge another group into this post';
+
+  @override
+  String get actionUnlockGroups => 'Unlock auto-group';
+
+  @override
+  String get tooltipUnlockGroups =>
+      'Unlock manual groups and re-cluster automatically';
+
+  @override
+  String get groupLockedBadge => 'Locked';
+
+  @override
+  String get exifGpsStripped => 'GPS stripped';
+
+  @override
+  String get exifGpsKept => 'GPS kept';
 
   @override
   String get moveToPlaceholder => 'Move to…';
@@ -463,6 +518,48 @@ class AppLocalizationsEn extends AppLocalizations {
       'Temporary files are removed immediately in finally + backed by 24h bucket lifecycle rule.';
 
   @override
+  String get settingsSiglipTitle => 'Local Visual Grouping (SigLIP ONNX CPU)';
+
+  @override
+  String get settingsSiglipEngineCpu => 'CPU-only native core';
+
+  @override
+  String get settingsSiglipEngineUnavailable => 'Native core unavailable';
+
+  @override
+  String get settingsSiglipStatusReady => 'Model ready';
+
+  @override
+  String get settingsSiglipStatusDownloading => 'Downloading…';
+
+  @override
+  String get settingsSiglipStatusNotDownloaded =>
+      'Not downloaded — using fast visual fallback';
+
+  @override
+  String get settingsSiglipStatusError => 'Model error';
+
+  @override
+  String get settingsSiglipDesc =>
+      'Computes quantized SigLIP visual embeddings strictly on CPU without waking dGPU. Until downloaded, grouping uses a fast local histogram fallback.';
+
+  @override
+  String get actionDownloadSiglip => 'Download SigLIP (~95 MB)';
+
+  @override
+  String get actionReembedWorkspace => 'Re-embed workspace';
+
+  @override
+  String siglipReembeddingProgress(int done, int total) {
+    return 'Re-embedding ($done / $total)…';
+  }
+
+  @override
+  String siglipDownloadProgress(String downloaded, String total) {
+    return '$downloaded / $total MB';
+  }
+
+  @override
   String get shortcutsTitle => 'Keyboard Shortcuts';
 
   @override
@@ -559,4 +656,58 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get noticePublishSuccess =>
       'Published cleanly to all selected platforms!';
+
+  @override
+  String noticeImportedBatch(int count, int groups) {
+    return 'Imported $count photos into $groups groups';
+  }
+
+  @override
+  String noticeImportedBatchWithSkipped(int count, int skipped) {
+    return 'Imported $count photos ($skipped unsupported skipped)';
+  }
+
+  @override
+  String noticeImportUnsupportedOnly(int skipped) {
+    return 'No supported photos found ($skipped unsupported skipped; JPEG/PNG/WebP only)';
+  }
+
+  @override
+  String get noticeImportNoneFound => 'No images found in selection';
+
+  @override
+  String get noticeImportCancelled => 'Photo import cancelled';
+
+  @override
+  String get noticeImportFailed => 'Failed to import selected images';
+
+  @override
+  String get noticeMediaCoreUnavailable => 'Native media core is unavailable';
+
+  @override
+  String noticeGroupSplit(String groupTitle) {
+    return 'Split into new group: $groupTitle';
+  }
+
+  @override
+  String noticeGroupMerged(String sourceTitle, String targetTitle) {
+    return 'Merged $sourceTitle into $targetTitle';
+  }
+
+  @override
+  String noticeGroupsUnlocked(int count) {
+    return 'Unlocked manual groups and re-clustered into $count groups';
+  }
+
+  @override
+  String get noticeSiglipReady =>
+      'SigLIP ONNX model is ready for CPU visual grouping';
+
+  @override
+  String get noticeSiglipDownloadCancelled => 'SigLIP model download cancelled';
+
+  @override
+  String noticeSiglipReembedded(int count) {
+    return 'Updated visual embeddings for $count photos';
+  }
 }

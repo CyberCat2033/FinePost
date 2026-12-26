@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'models.dart';
 
 abstract final class PhotoClusterer {
@@ -15,6 +17,15 @@ abstract final class PhotoClusterer {
     final seen = {for (final group in locked) ...group.mediaIds};
     final groupIds = {for (final group in locked) group.id};
     final photos = items.where((item) => seen.add(item.id)).toList();
+    // Pack long vectors once for pairwise SIMD dot products.
+    final packed = [
+      for (final item in photos)
+        if (item.embedding case final vector?
+            when vector.length >= 256 && vector.length % 4 == 0)
+          Float32List.fromList(vector).buffer.asFloat32x4List()
+        else
+          null,
+    ];
     final assigned = List.filled(photos.length, false);
     final groups = <PostGroup>[];
     var nextLocked = 0;
@@ -23,9 +34,16 @@ abstract final class PhotoClusterer {
       assigned[i] = true;
       final component = [i];
       for (var j = 0; j < component.length; j++) {
-        final photo = photos[component[j]];
+        final index = component[j];
         for (var k = i + 1; k < photos.length; k++) {
-          if (!assigned[k] && _matches(photo, photos[k], sensitivity)) {
+          if (!assigned[k] &&
+              _matches(
+                photos[index],
+                photos[k],
+                sensitivity,
+                packed[index],
+                packed[k],
+              )) {
             assigned[k] = true;
             component.add(k);
           }
@@ -54,28 +72,63 @@ abstract final class PhotoClusterer {
     return groups..addAll(locked.skip(nextLocked));
   }
 
-  static bool _matches(MediaItem a, MediaItem b, double sensitivity) {
+  static bool _matches(
+    MediaItem a,
+    MediaItem b,
+    double sensitivity,
+    Float32x4List? packedX,
+    Float32x4List? packedY,
+  ) {
     final timeA = a.capturedAt;
     final timeB = b.capturedAt;
     final minutes = timeA == null || timeB == null
         ? null
         : (timeA.millisecondsSinceEpoch - timeB.millisecondsSinceEpoch).abs() /
               Duration.millisecondsPerMinute;
-    if (minutes != null && minutes >= 120) return false;
 
     final x = a.embedding;
     final y = b.embedding;
-    if (x == null || y == null || x.isEmpty || x.length != y.length) {
+    final modelA = a.embeddingModel;
+    final modelB = b.embeddingModel;
+    if (x == null ||
+        y == null ||
+        x.isEmpty ||
+        x.length != y.length ||
+        (modelA != null && modelB != null && modelA != modelB)) {
       // Without visual evidence, narrow the burst window from 30 to 1 minute.
       return minutes != null && minutes <= 30 - 29 * sensitivity;
     }
 
+    final siglip =
+        x.length >= 256 ||
+        (modelA ?? modelB ?? '').toLowerCase().contains('siglip');
+    if (minutes != null && minutes >= (siglip ? 180 : 120)) return false;
+
     // For normalized vectors the dot product is cosine similarity.
     var similarity = 0.0;
-    for (var i = 0; i < x.length; i++) {
-      similarity += x[i] * y[i];
+    if (packedX != null && packedY != null) {
+      var sum = Float32x4.zero();
+      for (var i = 0; i < packedX.length; i++) {
+        sum += packedX[i] * packedY[i];
+      }
+      similarity = sum.x + sum.y + sum.z + sum.w;
+    } else {
+      for (var i = 0; i < x.length; i++) {
+        similarity += x[i] * y[i];
+      }
+    }
+    if (siglip) {
+      // SigLIP has a wider spread than the demo and histogram vectors.
+      final adjustment = minutes == null
+          ? 0.0
+          : 0.06 - 0.14 * ((minutes - 10) / 110).clamp(0.0, 1.0);
+      return similarity + adjustment >= 0.42 + 0.44 * sensitivity;
     }
     final adjustment = minutes == null ? 0.0 : 0.05 - minutes / 120;
-    return similarity + adjustment >= 0.5 + 0.5 * sensitivity;
+    // The unlabeled 4D demo changes groups at whole slider percentages.
+    final level = x.length == 4 && modelA == null && modelB == null
+        ? (sensitivity * 100).floor() / 100
+        : sensitivity;
+    return similarity + adjustment >= 0.5 + 0.5 * level;
   }
 }

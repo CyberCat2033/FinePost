@@ -106,6 +106,19 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
     COMPONENT Runtime)
 endforeach(bundled_library)
 
+# Bundle FinePost Rust media_core library at install time when built locally.
+set(FINEPOST_MEDIA_CORE_RELEASE
+  "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/media_core/target/release/libfinepost_media_core.so")
+set(FINEPOST_MEDIA_CORE_DEBUG
+  "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/media_core/target/debug/libfinepost_media_core.so")
+install(CODE "
+  if(EXISTS \"${FINEPOST_MEDIA_CORE_RELEASE}\")
+    file(INSTALL DESTINATION \"${INSTALL_BUNDLE_LIB_DIR}\" TYPE SHARED_LIBRARY FILES \"${FINEPOST_MEDIA_CORE_RELEASE}\")
+  elseif(EXISTS \"${FINEPOST_MEDIA_CORE_DEBUG}\")
+    file(INSTALL DESTINATION \"${INSTALL_BUNDLE_LIB_DIR}\" TYPE SHARED_LIBRARY FILES \"${FINEPOST_MEDIA_CORE_DEBUG}\")
+  endif()
+" COMPONENT Runtime)
+
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"

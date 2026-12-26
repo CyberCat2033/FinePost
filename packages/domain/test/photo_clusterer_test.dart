@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:finepost_domain/finepost_domain.dart';
 import 'package:test/test.dart';
 
@@ -149,6 +151,111 @@ void main() {
       'b',
       'c',
     ]);
+  });
+
+  test('Studio demo keeps p1 and p2 and splits p3 at 85 percent', () {
+    final photos = [
+      photo('p1', vector: [1, 0, 0, 0]),
+      photo('p2', minute: 6, vector: [0.998, 0.06321392, 0, 0]),
+      photo('p3', minute: 16, vector: [0.962, -0.06, 0.26637567, 0]),
+    ];
+    for (final sensitivity in [0.84, 0.8499]) {
+      expect(
+        PhotoClusterer.cluster(
+          photos,
+          sensitivity: sensitivity,
+        ).single.mediaIds,
+        ['p1', 'p2', 'p3'],
+      );
+    }
+    for (final sensitivity in [0.85, 0.95]) {
+      expect(
+        PhotoClusterer.cluster(
+          photos,
+          sensitivity: sensitivity,
+        ).map((group) => group.mediaIds),
+        [
+          ['p1', 'p2'],
+          ['p3'],
+        ],
+      );
+    }
+  });
+
+  List<double> vector(int size, double cosine) => List.filled(size, 0.0)
+    ..[0] = cosine
+    ..[1] = sqrt(1 - cosine * cosine);
+
+  test(
+    'SigLIP uses sensitivity, a gentle time bonus and a three-hour cutoff',
+    () {
+      for (final size in [256, 512, 768]) {
+        bool matches(double cosine, int? minute, {double sensitivity = 0.72}) =>
+            PhotoClusterer.cluster([
+              photo('a', vector: vector(size, 1)),
+              photo('b', minute: minute, vector: vector(size, cosine)),
+            ], sensitivity: sensitivity).length ==
+            1;
+        expect(matches(0.5, 1), isFalse);
+        expect(matches(0.7, 10), isTrue);
+        expect(matches(0.7, null), isFalse);
+        expect(matches(0.7, 10, sensitivity: 1), isFalse);
+        expect(matches(0.75, 120), isFalse);
+        expect(matches(0.92, 179), isTrue);
+        expect(matches(1, 180), isFalse);
+      }
+    },
+  );
+
+  test(
+    'named SigLIP uses the new scale and visual_hist_v1 keeps its scale',
+    () {
+      for (final model in ['SigLIP-q8', 'visual_hist_v1']) {
+        final photos = [
+          photo('a', vector: x).copyWith(embeddingModel: model),
+          photo('b', vector: vector(2, 0.7)).copyWith(embeddingModel: model),
+        ];
+        expect(
+          PhotoClusterer.cluster(photos, sensitivity: 0.72),
+          hasLength(model == 'visual_hist_v1' ? 2 : 1),
+        );
+      }
+    },
+  );
+
+  test('incompatible models use time alone, even at equal dimensions', () {
+    final a = photo('a', vector: x).copyWith(embeddingModel: 'siglip');
+    for (final minute in [1, 20, null]) {
+      final b = photo(
+        'b',
+        minute: minute,
+        vector: minute == 1 ? y : x,
+      ).copyWith(embeddingModel: 'visual_hist_v1');
+      expect(
+        PhotoClusterer.cluster([a, b], sensitivity: 1),
+        hasLength(minute == 1 ? 1 : 2),
+      );
+    }
+  });
+
+  test('regroups 200 in-memory 768-dimensional photos in under 25 ms', () {
+    final photos = List.generate(
+      200,
+      (i) =>
+          photo('$i', minute: i, vector: List.filled(768, 0.0)..[i ~/ 10] = 1),
+    );
+    PhotoClusterer.cluster(photos, sensitivity: 0.5);
+    // Median slider update after warm-up avoids isolated JIT/GC pauses.
+    final times = <int>[];
+    for (var i = 0; i < 5; i++) {
+      final timer = Stopwatch()..start();
+      final groups = PhotoClusterer.cluster(photos, sensitivity: 0.72);
+      timer.stop();
+      expect(groups, hasLength(20));
+      times.add(timer.elapsedMicroseconds);
+    }
+    times.sort();
+    expect(times[2], lessThan(25000), reason: 'Timings (µs): $times');
   });
 
   test('invalid sensitivity is rejected even with no photos', () {

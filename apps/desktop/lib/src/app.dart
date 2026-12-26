@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:finepost_design_system/finepost_design_system.dart';
 import 'package:finepost_domain/finepost_domain.dart';
+import 'package:finepost_media_core/finepost_media_core.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
@@ -8,10 +11,18 @@ import 'ui/l10n_helpers.dart';
 import 'ui/shell/desktop_shell.dart';
 
 class FinePostApp extends StatefulWidget {
-  const FinePostApp({super.key, this.viewModel, this.locale});
+  const FinePostApp({
+    super.key,
+    this.viewModel,
+    this.locale,
+    this.onPickFiles,
+    this.onPickFolder,
+  });
 
   final StudioViewModel? viewModel;
   final Locale? locale;
+  final Future<List<String>> Function()? onPickFiles;
+  final Future<String?> Function()? onPickFolder;
 
   @override
   State<FinePostApp> createState() => _FinePostAppState();
@@ -20,29 +31,47 @@ class FinePostApp extends StatefulWidget {
 class _FinePostAppState extends State<FinePostApp> {
   late StudioViewModel _viewModel;
   late bool _ownsViewModel;
+  MediaCoreClient? _ownedMediaCore;
+
+  StudioViewModel _createOwnedViewModel() {
+    final mediaCore = NativeMediaCoreClient.open();
+    _ownedMediaCore = mediaCore;
+    final vm = StudioViewModel(
+      mediaCore: mediaCore,
+      thumbnailCacheDir: defaultThumbnailCacheDir(),
+    );
+    unawaited(vm.refreshSiglipStatus());
+    return vm;
+  }
+
+  void _disposeOwned() {
+    if (_ownsViewModel) {
+      _viewModel.dispose();
+    }
+    _ownedMediaCore?.dispose();
+    _ownedMediaCore = null;
+  }
 
   @override
   void initState() {
     super.initState();
     _ownsViewModel = widget.viewModel == null;
-    _viewModel = widget.viewModel ?? StudioViewModel();
+    _viewModel = widget.viewModel ?? _createOwnedViewModel();
   }
 
   @override
   void didUpdateWidget(covariant FinePostApp oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.viewModel != widget.viewModel) {
-      if (_ownsViewModel) _viewModel.dispose();
+      _disposeOwned();
       _ownsViewModel = widget.viewModel == null;
-      _viewModel = widget.viewModel ?? StudioViewModel();
+      _viewModel = widget.viewModel ?? _createOwnedViewModel();
     }
   }
 
   @override
   void dispose() {
-    if (_ownsViewModel) {
-      _viewModel.dispose();
-    }
+    _disposeOwned();
     super.dispose();
   }
 
@@ -97,7 +126,11 @@ class _FinePostAppState extends State<FinePostApp> {
               child: child ?? const SizedBox.shrink(),
             );
           },
-          home: DesktopShell(viewModel: _viewModel),
+          home: DesktopShell(
+            viewModel: _viewModel,
+            onPickFiles: widget.onPickFiles,
+            onPickFolder: widget.onPickFolder,
+          ),
         );
       },
     );

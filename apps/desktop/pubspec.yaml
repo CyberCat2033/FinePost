@@ -9,12 +9,15 @@ environment:
 
 dependencies:
   animations: ^2.0.11
+  file_selector: ^1.0.3
   finepost_ai_client:
     path: ../../packages/ai_client
   finepost_design_system:
     path: ../../packages/design_system
   finepost_domain:
     path: ../../packages/domain
+  finepost_media_core:
+    path: ../../packages/media_core
   finepost_platforms:
     path: ../../packages/platforms
   finepost_storage:
@@ -24,6 +27,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: any
+  path: ^1.9.0
 
 dev_dependencies:
   flutter_lints: ^6.0.0

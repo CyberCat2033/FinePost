@@ -1,7 +1,7 @@
 /// Local SQLite and encrypted SecretVault adapters for FinePost.
 ///
 /// Stage 1 workspace boundary skeleton; concrete implementations land in Stage 3.
-library finepost_storage;
+library;
 
 export 'package:finepost_domain/finepost_domain.dart';
 

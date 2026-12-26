@@ -11,12 +11,34 @@ extension FpL10nContext on BuildContext {
 }
 
 Color seedColorForGroup(PostGroup group) {
-  return switch (group.paletteSeed) {
-    'autumn' => FpPaletteSeeds.autumn,
-    'neon' => FpPaletteSeeds.neon,
-    'alpine' => FpPaletteSeeds.alpine,
-    _ => FpPaletteSeeds.defaultSeed,
-  };
+  return FpPaletteSeeds.resolve(group.paletteSeed);
+}
+
+String formatExifSummary(ExifSummary exif) {
+  final parts = <String>[];
+  final camera = exif.cameraModel?.trim();
+  if (camera != null && camera.isNotEmpty) {
+    parts.add(camera);
+  }
+  final focal = exif.focalLengthMm;
+  if (focal != null && focal > 0) {
+    final focalText = focal == focal.roundToDouble()
+        ? '${focal.round()}mm'
+        : '${focal.toStringAsFixed(1)}mm';
+    parts.add(focalText);
+  }
+  final aperture = exif.aperture;
+  if (aperture != null && aperture > 0) {
+    final apText = aperture == aperture.roundToDouble()
+        ? 'f/${aperture.round()}'
+        : 'f/${aperture.toStringAsFixed(1)}';
+    parts.add(apText);
+  }
+  final iso = exif.iso;
+  if (iso != null && iso > 0) {
+    parts.add('ISO $iso');
+  }
+  return parts.join(' · ');
 }
 
 String platformLabel(AppLocalizations l10n, PlatformKind platform) {
@@ -138,6 +160,36 @@ String formatNoticeMessage(AppLocalizations l10n, StudioNotice notice) {
     StudioNoticeKind.noPending => l10n.noticeNoPending,
     StudioNoticeKind.publishPartial => l10n.noticePublishPartial,
     StudioNoticeKind.publishSuccess => l10n.noticePublishSuccess,
+    StudioNoticeKind.importedBatch => l10n.noticeImportedBatch(
+      int.tryParse(notice.arg1 ?? '') ?? 0,
+      int.tryParse(notice.arg2 ?? '') ?? 0,
+    ),
+    StudioNoticeKind.importedBatchWithSkipped =>
+      l10n.noticeImportedBatchWithSkipped(
+        int.tryParse(notice.arg1 ?? '') ?? 0,
+        int.tryParse(notice.arg2 ?? '') ?? 0,
+      ),
+    StudioNoticeKind.importUnsupportedOnly => l10n.noticeImportUnsupportedOnly(
+      int.tryParse(notice.arg1 ?? '') ?? 0,
+    ),
+    StudioNoticeKind.importNoneFound => l10n.noticeImportNoneFound,
+    StudioNoticeKind.importCancelled => l10n.noticeImportCancelled,
+    StudioNoticeKind.importFailed => l10n.noticeImportFailed,
+    StudioNoticeKind.mediaCoreUnavailable => l10n.noticeMediaCoreUnavailable,
+    StudioNoticeKind.groupSplit => l10n.noticeGroupSplit(notice.arg1 ?? ''),
+    StudioNoticeKind.groupMerged => l10n.noticeGroupMerged(
+      notice.arg1 ?? '',
+      notice.arg2 ?? '',
+    ),
+    StudioNoticeKind.groupsUnlocked => l10n.noticeGroupsUnlocked(
+      int.tryParse(notice.arg1 ?? '') ?? 0,
+    ),
+    StudioNoticeKind.siglipReady => l10n.noticeSiglipReady,
+    StudioNoticeKind.siglipDownloadCancelled =>
+      l10n.noticeSiglipDownloadCancelled,
+    StudioNoticeKind.siglipReembedded => l10n.noticeSiglipReembedded(
+      int.tryParse(notice.arg1 ?? '') ?? 0,
+    ),
   };
 }
 

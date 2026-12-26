@@ -134,6 +134,30 @@ abstract class AppLocalizations {
   /// **'+ Import Photos'**
   String get actionImportPhotos;
 
+  /// No description provided for @actionImportFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Import Files…'**
+  String get actionImportFiles;
+
+  /// No description provided for @actionImportFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Import Folder…'**
+  String get actionImportFolder;
+
+  /// No description provided for @actionCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get actionCancel;
+
+  /// No description provided for @importProgressLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Importing photos ({done} / {total})…'**
+  String importProgressLabel(int done, int total);
+
   /// No description provided for @actionTextPost.
   ///
   /// In en, this message translates to:
@@ -206,6 +230,18 @@ abstract class AppLocalizations {
   /// **'Try clearing the filter or create a new post.'**
   String get noMatchesSubtitle;
 
+  /// No description provided for @emptyWorkspaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No photos yet'**
+  String get emptyWorkspaceTitle;
+
+  /// No description provided for @emptyWorkspaceSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import photos or a folder, or create a text-only post to get started.'**
+  String get emptyWorkspaceSubtitle;
+
   /// No description provided for @actionClearFilter.
   ///
   /// In en, this message translates to:
@@ -269,7 +305,7 @@ abstract class AppLocalizations {
   /// No description provided for @photoDragTooltip.
   ///
   /// In en, this message translates to:
-  /// **'{fileName} · Drag to another group'**
+  /// **'{fileName} · Drag to reorder or move to another group'**
   String photoDragTooltip(String fileName);
 
   /// No description provided for @actionCover.
@@ -283,6 +319,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set cover'**
   String get actionSetCover;
+
+  /// No description provided for @actionReorderLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Move photo left'**
+  String get actionReorderLeft;
+
+  /// No description provided for @actionReorderRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Move photo right'**
+  String get actionReorderRight;
+
+  /// No description provided for @actionSplitGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Split'**
+  String get actionSplitGroup;
+
+  /// No description provided for @tooltipSplitGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Split group at selected photo'**
+  String get tooltipSplitGroup;
+
+  /// No description provided for @actionMergeGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge…'**
+  String get actionMergeGroup;
+
+  /// No description provided for @tooltipMergeGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge another group into this post'**
+  String get tooltipMergeGroup;
+
+  /// No description provided for @actionUnlockGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock auto-group'**
+  String get actionUnlockGroups;
+
+  /// No description provided for @tooltipUnlockGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock manual groups and re-cluster automatically'**
+  String get tooltipUnlockGroups;
+
+  /// No description provided for @groupLockedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get groupLockedBadge;
+
+  /// No description provided for @exifGpsStripped.
+  ///
+  /// In en, this message translates to:
+  /// **'GPS stripped'**
+  String get exifGpsStripped;
+
+  /// No description provided for @exifGpsKept.
+  ///
+  /// In en, this message translates to:
+  /// **'GPS kept'**
+  String get exifGpsKept;
 
   /// No description provided for @moveToPlaceholder.
   ///
@@ -908,6 +1010,78 @@ abstract class AppLocalizations {
   /// **'Temporary files are removed immediately in finally + backed by 24h bucket lifecycle rule.'**
   String get settingsStagingFootNote;
 
+  /// No description provided for @settingsSiglipTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local Visual Grouping (SigLIP ONNX CPU)'**
+  String get settingsSiglipTitle;
+
+  /// No description provided for @settingsSiglipEngineCpu.
+  ///
+  /// In en, this message translates to:
+  /// **'CPU-only native core'**
+  String get settingsSiglipEngineCpu;
+
+  /// No description provided for @settingsSiglipEngineUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Native core unavailable'**
+  String get settingsSiglipEngineUnavailable;
+
+  /// No description provided for @settingsSiglipStatusReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Model ready'**
+  String get settingsSiglipStatusReady;
+
+  /// No description provided for @settingsSiglipStatusDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading…'**
+  String get settingsSiglipStatusDownloading;
+
+  /// No description provided for @settingsSiglipStatusNotDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Not downloaded — using fast visual fallback'**
+  String get settingsSiglipStatusNotDownloaded;
+
+  /// No description provided for @settingsSiglipStatusError.
+  ///
+  /// In en, this message translates to:
+  /// **'Model error'**
+  String get settingsSiglipStatusError;
+
+  /// No description provided for @settingsSiglipDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Computes quantized SigLIP visual embeddings strictly on CPU without waking dGPU. Until downloaded, grouping uses a fast local histogram fallback.'**
+  String get settingsSiglipDesc;
+
+  /// No description provided for @actionDownloadSiglip.
+  ///
+  /// In en, this message translates to:
+  /// **'Download SigLIP (~95 MB)'**
+  String get actionDownloadSiglip;
+
+  /// No description provided for @actionReembedWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-embed workspace'**
+  String get actionReembedWorkspace;
+
+  /// No description provided for @siglipReembeddingProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-embedding ({done} / {total})…'**
+  String siglipReembeddingProgress(int done, int total);
+
+  /// No description provided for @siglipDownloadProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{downloaded} / {total} MB'**
+  String siglipDownloadProgress(String downloaded, String total);
+
   /// No description provided for @shortcutsTitle.
   ///
   /// In en, this message translates to:
@@ -1075,6 +1249,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Published cleanly to all selected platforms!'**
   String get noticePublishSuccess;
+
+  /// No description provided for @noticeImportedBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported {count} photos into {groups} groups'**
+  String noticeImportedBatch(int count, int groups);
+
+  /// No description provided for @noticeImportedBatchWithSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported {count} photos ({skipped} unsupported skipped)'**
+  String noticeImportedBatchWithSkipped(int count, int skipped);
+
+  /// No description provided for @noticeImportUnsupportedOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'No supported photos found ({skipped} unsupported skipped; JPEG/PNG/WebP only)'**
+  String noticeImportUnsupportedOnly(int skipped);
+
+  /// No description provided for @noticeImportNoneFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No images found in selection'**
+  String get noticeImportNoneFound;
+
+  /// No description provided for @noticeImportCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo import cancelled'**
+  String get noticeImportCancelled;
+
+  /// No description provided for @noticeImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to import selected images'**
+  String get noticeImportFailed;
+
+  /// No description provided for @noticeMediaCoreUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Native media core is unavailable'**
+  String get noticeMediaCoreUnavailable;
+
+  /// No description provided for @noticeGroupSplit.
+  ///
+  /// In en, this message translates to:
+  /// **'Split into new group: {groupTitle}'**
+  String noticeGroupSplit(String groupTitle);
+
+  /// No description provided for @noticeGroupMerged.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged {sourceTitle} into {targetTitle}'**
+  String noticeGroupMerged(String sourceTitle, String targetTitle);
+
+  /// No description provided for @noticeGroupsUnlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked manual groups and re-clustered into {count} groups'**
+  String noticeGroupsUnlocked(int count);
+
+  /// No description provided for @noticeSiglipReady.
+  ///
+  /// In en, this message translates to:
+  /// **'SigLIP ONNX model is ready for CPU visual grouping'**
+  String get noticeSiglipReady;
+
+  /// No description provided for @noticeSiglipDownloadCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'SigLIP model download cancelled'**
+  String get noticeSiglipDownloadCancelled;
+
+  /// No description provided for @noticeSiglipReembedded.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated visual embeddings for {count} photos'**
+  String noticeSiglipReembedded(int count);
 }
 
 class _AppLocalizationsDelegate

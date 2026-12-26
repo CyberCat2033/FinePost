@@ -30,6 +30,20 @@ class AppLocalizationsRu extends AppLocalizations {
   String get actionImportPhotos => '+ Импорт фото';
 
   @override
+  String get actionImportFiles => 'Импорт файлов…';
+
+  @override
+  String get actionImportFolder => 'Импорт папки…';
+
+  @override
+  String get actionCancel => 'Отмена';
+
+  @override
+  String importProgressLabel(int done, int total) {
+    return 'Импорт фото ($done / $total)…';
+  }
+
+  @override
   String get actionTextPost => '+ Текстовый пост';
 
   @override
@@ -65,6 +79,13 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get noMatchesSubtitle => 'Очистите фильтр или создайте новый пост.';
+
+  @override
+  String get emptyWorkspaceTitle => 'Пока нет фото';
+
+  @override
+  String get emptyWorkspaceSubtitle =>
+      'Импортируйте фото или папку, либо создайте текстовый пост.';
 
   @override
   String get actionClearFilter => 'Сбросить фильтр';
@@ -104,7 +125,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String photoDragTooltip(String fileName) {
-    return '$fileName · Перетащите в другую группу';
+    return '$fileName · Перетащите для порядка или в другую группу';
   }
 
   @override
@@ -112,6 +133,40 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get actionSetCover => 'Сделать обложкой';
+
+  @override
+  String get actionReorderLeft => 'Сдвинуть фото влево';
+
+  @override
+  String get actionReorderRight => 'Сдвинуть фото вправо';
+
+  @override
+  String get actionSplitGroup => 'Разделить';
+
+  @override
+  String get tooltipSplitGroup => 'Разделить группу с выбранного фото';
+
+  @override
+  String get actionMergeGroup => 'Объединить…';
+
+  @override
+  String get tooltipMergeGroup => 'Объединить другую группу с этим постом';
+
+  @override
+  String get actionUnlockGroups => 'Сбросить ручные группы';
+
+  @override
+  String get tooltipUnlockGroups =>
+      'Разблокировать ручные группы и перегруппировать автоматически';
+
+  @override
+  String get groupLockedBadge => 'Зафиксировано';
+
+  @override
+  String get exifGpsStripped => 'GPS будет удалён';
+
+  @override
+  String get exifGpsKept => 'GPS сохранится';
 
   @override
   String get moveToPlaceholder => 'Переместить в…';
@@ -466,6 +521,49 @@ class AppLocalizationsRu extends AppLocalizations {
       'Временные файлы удаляются сразу в finally и дополнительно защищены 24-часовым правилом очистки бакета.';
 
   @override
+  String get settingsSiglipTitle =>
+      'Локальная визуальная группировка (SigLIP ONNX CPU)';
+
+  @override
+  String get settingsSiglipEngineCpu => 'Нативное CPU-ядро';
+
+  @override
+  String get settingsSiglipEngineUnavailable => 'Нативное ядро недоступно';
+
+  @override
+  String get settingsSiglipStatusReady => 'Модель готова';
+
+  @override
+  String get settingsSiglipStatusDownloading => 'Загрузка…';
+
+  @override
+  String get settingsSiglipStatusNotDownloaded =>
+      'Не загружена — быстрый визуальный фолбэк';
+
+  @override
+  String get settingsSiglipStatusError => 'Ошибка модели';
+
+  @override
+  String get settingsSiglipDesc =>
+      'Вычисляет квантованные эмбеддинги SigLIP строго на CPU без пробуждения dGPU. До загрузки используется быстрый локальный фолбэк.';
+
+  @override
+  String get actionDownloadSiglip => 'Скачать SigLIP (~95 МБ)';
+
+  @override
+  String get actionReembedWorkspace => 'Пересчитать эмбеддинги';
+
+  @override
+  String siglipReembeddingProgress(int done, int total) {
+    return 'Пересчёт ($done / $total)…';
+  }
+
+  @override
+  String siglipDownloadProgress(String downloaded, String total) {
+    return '$downloaded / $total МБ';
+  }
+
+  @override
   String get shortcutsTitle => 'Горячие клавиши';
 
   @override
@@ -563,4 +661,59 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get noticePublishSuccess =>
       'Успешно опубликовано на все выбранные площадки!';
+
+  @override
+  String noticeImportedBatch(int count, int groups) {
+    return 'Импортировано $count фото в $groups групп';
+  }
+
+  @override
+  String noticeImportedBatchWithSkipped(int count, int skipped) {
+    return 'Импортировано $count фото (пропущено неподдерживаемых: $skipped)';
+  }
+
+  @override
+  String noticeImportUnsupportedOnly(int skipped) {
+    return 'Поддерживаемые фото не найдены (пропущено: $skipped; только JPEG/PNG/WebP)';
+  }
+
+  @override
+  String get noticeImportNoneFound => 'В выборе не найдено изображений';
+
+  @override
+  String get noticeImportCancelled => 'Импорт фото отменён';
+
+  @override
+  String get noticeImportFailed =>
+      'Не удалось импортировать выбранные изображения';
+
+  @override
+  String get noticeMediaCoreUnavailable => 'Нативное медиаядро недоступно';
+
+  @override
+  String noticeGroupSplit(String groupTitle) {
+    return 'Разделено в новую группу: $groupTitle';
+  }
+
+  @override
+  String noticeGroupMerged(String sourceTitle, String targetTitle) {
+    return 'Группа «$sourceTitle» объединена с «$targetTitle»';
+  }
+
+  @override
+  String noticeGroupsUnlocked(int count) {
+    return 'Ручные группы сняты — перегруппировано в $count групп';
+  }
+
+  @override
+  String get noticeSiglipReady =>
+      'Модель SigLIP ONNX готова для визуальной группировки на CPU';
+
+  @override
+  String get noticeSiglipDownloadCancelled => 'Загрузка модели SigLIP отменена';
+
+  @override
+  String noticeSiglipReembedded(int count) {
+    return 'Обновлены визуальные эмбеддинги для $count фото';
+  }
 }

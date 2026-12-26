@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:finepost_domain/finepost_domain.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 enum AppSection { studio, history, settings }
 
@@ -31,6 +33,19 @@ enum StudioNoticeKind {
   noPending,
   publishPartial,
   publishSuccess,
+  importedBatch,
+  importedBatchWithSkipped,
+  importUnsupportedOnly,
+  importNoneFound,
+  importCancelled,
+  importFailed,
+  mediaCoreUnavailable,
+  groupSplit,
+  groupMerged,
+  groupsUnlocked,
+  siglipReady,
+  siglipDownloadCancelled,
+  siglipReembedded,
 }
 
 @immutable
@@ -73,10 +88,28 @@ final class PublishHistoryEntry {
 
 /// Desktop Studio MVVM state backed strictly by `finepost_domain` models.
 class StudioViewModel extends ChangeNotifier {
-  StudioViewModel({AppSettings? initialSettings})
-    : _settings = initialSettings ?? const AppSettings() {
-    _seedDemoData();
+  StudioViewModel({
+    AppSettings? initialSettings,
+    MediaCoreClient? mediaCore,
+    String? thumbnailCacheDir,
+    List<PublishedHashRecord>? publishedHashes,
+    bool loadDemoData = true,
+  }) : _settings = initialSettings ?? const AppSettings(),
+       _mediaCore = mediaCore,
+       _thumbnailCacheDir = thumbnailCacheDir,
+       _publishedHashes = List<PublishedHashRecord>.unmodifiable(
+         publishedHashes ?? const <PublishedHashRecord>[],
+       ) {
+    if (loadDemoData) {
+      _seedDemoData();
+      _isDemoDataOnly = true;
+    } else {
+      _selectedGroupId = '';
+      _selectedPhotoId = null;
+    }
   }
+
+  static final PostGroup _emptyGroup = PostGroup(id: '');
 
   static const Duration defaultAiDelay = Duration(milliseconds: 600);
   static const Duration defaultPublishDelay = Duration(milliseconds: 650);
@@ -111,6 +144,10 @@ class StudioViewModel extends ChangeNotifier {
   ];
 
   AppSettings _settings;
+  final MediaCoreClient? _mediaCore;
+  final String? _thumbnailCacheDir;
+  final List<PublishedHashRecord> _publishedHashes;
+
   AppSection _section = AppSection.studio;
   PreviewDeviceMode _previewDevice = PreviewDeviceMode.phone;
   PlatformKind _previewChannel = PlatformKind.instagram;
@@ -119,11 +156,24 @@ class StudioViewModel extends ChangeNotifier {
   bool _simulateIgError = true;
   bool _aiLoading = false;
   bool _disposed = false;
+  bool _isDemoDataOnly = false;
+
+  bool _isImporting = false;
+  int _importDone = 0;
+  int _importTotal = 0;
+  CancelToken? _importCancelToken;
+
+  SiglipModelStatus? _siglipStatus;
+  CancelToken? _siglipDownloadCancelToken;
+  bool _isReembedding = false;
+  int _reembedDone = 0;
+  int _reembedTotal = 0;
 
   int _noticeSeq = 0;
   int _runSeq = 0;
   int _importSeq = 0;
   int _textPostSeq = 0;
+  int _manualGroupSeq = 0;
   StudioNotice? _latestNotice;
 
   final List<MediaItem> _mediaOrder = <MediaItem>[];
@@ -146,6 +196,22 @@ class StudioViewModel extends ChangeNotifier {
   bool get simulateIgError => _simulateIgError;
   bool get aiLoading => _aiLoading;
   StudioNotice? get latestNotice => _latestNotice;
+  bool get hasGroups => _groups.isNotEmpty;
+  bool get hasMedia => _mediaOrder.isNotEmpty;
+  bool get isDemoWorkspace => _isDemoDataOnly;
+  bool get isMediaCoreAvailable => _mediaCore?.isNativeAvailable ?? false;
+  String? get mediaCoreVersion => _mediaCore?.engineVersion;
+  bool get isImporting => _isImporting;
+  int get importDone => _importDone;
+  int get importTotal => _importTotal;
+  SiglipModelStatus? get siglipStatus => _siglipStatus;
+  bool get isSiglipDownloading =>
+      _siglipStatus?.state == SiglipModelState.downloading;
+  bool get isReembedding => _isReembedding;
+  int get reembedDone => _reembedDone;
+  int get reembedTotal => _reembedTotal;
+  bool get hasManualLockedPhotoGroups =>
+      _groups.any((g) => g.isManualLocked && g.mediaIds.isNotEmpty);
 
   List<PinterestBoard> get boards => defaultBoards;
   List<PostGroup> get groups => List<PostGroup>.unmodifiable(_groups);
@@ -161,6 +227,7 @@ class StudioViewModel extends ChangeNotifier {
   }
 
   PostGroup get activeGroup {
+    if (_groups.isEmpty) return _emptyGroup;
     for (final group in _groups) {
       if (group.id == _selectedGroupId) return group;
     }
@@ -186,18 +253,13 @@ class StudioViewModel extends ChangeNotifier {
     return _mediaById[group.mediaIds.first];
   }
 
-  /// Cover first, then remaining media in group order.
+  /// Photos in manual/group filmstrip order.
   List<MediaItem> orderedPhotosOf(PostGroup group) {
     if (group.mediaIds.isEmpty) return const <MediaItem>[];
-    final cover = coverPhotoOf(group);
-    final result = <MediaItem>[];
-    if (cover != null) result.add(cover);
-    for (final id in group.mediaIds) {
-      if (cover != null && id == cover.id) continue;
-      final item = _mediaById[id];
-      if (item != null) result.add(item);
-    }
-    return result;
+    return <MediaItem>[
+      for (final id in group.mediaIds)
+        if (_mediaById[id] != null) _mediaById[id]!,
+    ];
   }
 
   MediaItem? activePhotoOf(PostGroup group) {
@@ -323,8 +385,187 @@ class StudioViewModel extends ChangeNotifier {
     final group = activeGroup;
     final photo = activePhotoOf(group);
     if (photo == null || group.coverMediaId == photo.id) return;
-    _replaceGroup(group.copyWith(coverMediaId: photo.id));
+    _replaceGroup(
+      group.copyWith(
+        coverMediaId: photo.id,
+        paletteSeed: photo.dominantColorHex ?? group.paletteSeed,
+      ),
+    );
     _emitNotice(StudioNoticeKind.coverSet, arg1: photo.fileName);
+    notifyListeners();
+  }
+
+  void reorderPhoto(String groupId, String draggedPhotoId, int targetIndex) {
+    final groupIdx = _groups.indexWhere((g) => g.id == groupId);
+    if (groupIdx == -1) return;
+    final group = _groups[groupIdx];
+    final currentIndex = group.mediaIds.indexOf(draggedPhotoId);
+    if (currentIndex == -1) return;
+    final clampedTarget = targetIndex.clamp(0, group.mediaIds.length - 1);
+    if (currentIndex == clampedTarget) return;
+
+    final nextIds = List<String>.of(group.mediaIds);
+    final moved = nextIds.removeAt(currentIndex);
+    nextIds.insert(clampedTarget, moved);
+
+    _replaceGroup(group.copyWith(mediaIds: nextIds, isManualLocked: true));
+    _selectedGroupId = groupId;
+    _selectedPhotoId = draggedPhotoId;
+    notifyListeners();
+  }
+
+  void nudgeActivePhoto(int delta) {
+    if (_groups.isEmpty) return;
+    final group = activeGroup;
+    final photo = activePhotoOf(group);
+    if (photo == null || group.mediaIds.length < 2) return;
+    final currentIndex = group.mediaIds.indexOf(photo.id);
+    if (currentIndex == -1) return;
+    final nextIndex = currentIndex + delta;
+    if (nextIndex < 0 || nextIndex >= group.mediaIds.length) return;
+    reorderPhoto(group.id, photo.id, nextIndex);
+  }
+
+  void splitGroupAtActivePhoto() {
+    if (_groups.isEmpty) return;
+    final group = activeGroup;
+    if (group.mediaIds.length < 2) return;
+    final groupIdx = _groups.indexWhere((g) => g.id == group.id);
+    if (groupIdx == -1) return;
+
+    final active = activePhotoOf(group);
+    final idx = active == null ? 0 : group.mediaIds.indexOf(active.id);
+    final splitIndex = idx > 0 ? idx : 1;
+
+    final leftIds = group.mediaIds.sublist(0, splitIndex);
+    final rightIds = group.mediaIds.sublist(splitIndex);
+
+    final leftCover =
+        group.coverMediaId != null && leftIds.contains(group.coverMediaId)
+        ? group.coverMediaId
+        : leftIds.first;
+    final rightCover =
+        group.coverMediaId != null && rightIds.contains(group.coverMediaId)
+        ? group.coverMediaId
+        : rightIds.first;
+
+    final leftGroup = group.copyWith(
+      mediaIds: leftIds,
+      coverMediaId: leftCover,
+      paletteSeed: _mediaById[leftCover]?.dominantColorHex ?? group.paletteSeed,
+      isManualLocked: true,
+    );
+
+    final rightId = 'g_manual_${++_manualGroupSeq}';
+    final rightTitle = '${group.title} (2)';
+    final rightDrafts = <PlatformKind, PlatformDraft>{
+      for (final platform in PlatformKind.values)
+        platform: PlatformDraft(
+          platform: platform,
+          enabled: group.drafts[platform]?.enabled ?? true,
+          boardId: platform == PlatformKind.pinterest
+              ? (group.drafts[PlatformKind.pinterest]?.boardId ??
+                    defaultBoards.first.id)
+              : null,
+          pinterestAllPhotos: platform == PlatformKind.pinterest
+              ? (group.drafts[PlatformKind.pinterest]?.pinterestAllPhotos ??
+                    _settings.pinterestDefaultAllPhotos)
+              : false,
+        ),
+    };
+
+    final rightGroup = PostGroup(
+      id: rightId,
+      title: rightTitle,
+      mediaIds: rightIds,
+      coverMediaId: rightCover,
+      isManualLocked: true,
+      sortOrder: groupIdx + 1,
+      capturedAt: _mediaById[rightIds.first]?.capturedAt ?? group.capturedAt,
+      stylePreset: group.stylePreset,
+      tgAttachOriginals: group.tgAttachOriginals,
+      igCropMode: group.igCropMode,
+      stripGps: group.stripGps,
+      includeExifInAi: group.includeExifInAi,
+      paletteSeed:
+          _mediaById[rightCover]?.dominantColorHex ?? group.paletteSeed,
+      drafts: rightDrafts,
+    );
+
+    final nextGroups = List<PostGroup>.of(_groups);
+    nextGroups[groupIdx] = leftGroup;
+    nextGroups.insert(groupIdx + 1, rightGroup);
+    _groups = <PostGroup>[
+      for (var i = 0; i < nextGroups.length; i++)
+        nextGroups[i].copyWith(sortOrder: i),
+    ];
+    _rememberTemplate(leftGroup);
+    _rememberTemplate(rightGroup);
+    _selectedGroupId = rightGroup.id;
+    _selectedPhotoId = rightIds.first;
+    _emitNotice(StudioNoticeKind.groupSplit, arg1: rightGroup.title);
+    notifyListeners();
+  }
+
+  void mergeActiveGroupWith(String targetGroupId) {
+    if (_groups.length < 2) return;
+    final activeIdx = _groups.indexWhere((g) => g.id == activeGroup.id);
+    final targetIdx = _groups.indexWhere((g) => g.id == targetGroupId);
+    if (activeIdx == -1 || targetIdx == -1 || activeIdx == targetIdx) return;
+
+    final current = _groups[activeIdx];
+    final target = _groups[targetIdx];
+
+    final mergedIds = <String>[
+      ...current.mediaIds,
+      for (final id in target.mediaIds)
+        if (!current.mediaIds.contains(id)) id,
+    ];
+    final nextCover =
+        current.coverMediaId != null && mergedIds.contains(current.coverMediaId)
+        ? current.coverMediaId
+        : (mergedIds.isNotEmpty ? mergedIds.first : null);
+    final nextPaletteSeed =
+        current.paletteSeed ??
+        (nextCover != null ? _mediaById[nextCover]?.dominantColorHex : null) ??
+        target.paletteSeed;
+
+    final merged = current.copyWith(
+      mediaIds: mergedIds,
+      coverMediaId: nextCover,
+      paletteSeed: nextPaletteSeed,
+      isManualLocked: true,
+    );
+
+    final nextGroups = List<PostGroup>.of(_groups);
+    nextGroups[activeIdx] = merged;
+    nextGroups.removeAt(targetIdx);
+    _groups = <PostGroup>[
+      for (var i = 0; i < nextGroups.length; i++)
+        nextGroups[i].copyWith(sortOrder: i),
+    ];
+    _publishRuns.remove(target.id);
+    _rememberTemplate(merged);
+    _selectedGroupId = merged.id;
+    _selectedPhotoId ??= nextCover;
+    _emitNotice(
+      StudioNoticeKind.groupMerged,
+      arg1: target.title,
+      arg2: merged.title,
+    );
+    notifyListeners();
+  }
+
+  void unlockManualGroupsAndRecluster() {
+    if (_groups.isEmpty) return;
+    _groups = <PostGroup>[
+      for (final group in _groups)
+        group.mediaIds.isEmpty
+            ? group.copyWith(isManualLocked: true)
+            : group.copyWith(isManualLocked: false),
+    ];
+    _reclusterWithCurrentSensitivity(emitClusterNotice: false);
+    _emitNotice(StudioNoticeKind.groupsUnlocked, arg1: '${_groups.length}');
     notifyListeners();
   }
 
@@ -409,11 +650,15 @@ class StudioViewModel extends ChangeNotifier {
     final clamped = value.clamp(0.50, 0.95);
     if ((_settings.clusteringSensitivity - clamped).abs() < 0.0005) return;
     _settings = _settings.copyWith(clusteringSensitivity: clamped);
+    _reclusterWithCurrentSensitivity(emitClusterNotice: true);
+    notifyListeners();
+  }
 
+  void _reclusterWithCurrentSensitivity({required bool emitClusterNotice}) {
     final previousCount = _groups.length;
     final clustered = PhotoClusterer.cluster(
       _mediaOrder,
-      sensitivity: clamped,
+      sensitivity: _settings.clusteringSensitivity,
       existingGroups: _groups,
     );
 
@@ -432,27 +677,50 @@ class StudioViewModel extends ChangeNotifier {
                 cluster.mediaIds.contains(template.coverMediaId)
             ? template.coverMediaId
             : cluster.coverMediaId;
+        final coverColor = preservedCover != null
+            ? _mediaById[preservedCover]?.dominantColorHex
+            : null;
         restored.add(
           template.copyWith(
             mediaIds: cluster.mediaIds,
             coverMediaId: preservedCover,
+            isManualLocked: false,
             capturedAt: cluster.capturedAt ?? template.capturedAt,
+            paletteSeed: template.paletteSeed ?? coverColor,
             sortOrder: i,
           ),
         );
       } else {
-        restored.add(
-          cluster.copyWith(
-            title: 'Auto Group ${i + 1}',
-            sortOrder: i,
-            igCropMode: InstagramCropMode.crop4x5,
-            drafts: _defaultPhotoDrafts(),
+        final coverId =
+            cluster.coverMediaId ?? (leadId.isNotEmpty ? leadId : null);
+        final coverColor = coverId != null
+            ? _mediaById[coverId]?.dominantColorHex
+            : null;
+        final created = cluster.copyWith(
+          title: 'Auto Group ${i + 1}',
+          sortOrder: i,
+          isManualLocked: false,
+          igCropMode: InstagramCropMode.crop4x5,
+          stripGps: _settings.defaultStripGps,
+          includeExifInAi: _settings.defaultIncludeExifInAi,
+          tgAttachOriginals: _settings.defaultTgAttachOriginals,
+          paletteSeed: coverColor,
+          drafts: _defaultPhotoDrafts(
+            pinterestAllPhotos: _settings.pinterestDefaultAllPhotos,
           ),
         );
+        _rememberTemplate(created);
+        restored.add(created);
       }
     }
 
     _groups = restored;
+
+    if (_groups.isEmpty) {
+      _selectedGroupId = '';
+      _selectedPhotoId = null;
+      return;
+    }
 
     // Keep selection anchored on the active photo or active group cleanly.
     if (!_groups.any((g) => g.id == _selectedGroupId)) {
@@ -486,21 +754,432 @@ class StudioViewModel extends ChangeNotifier {
       }
     }
 
-    if (_groups.length > previousCount) {
-      _emitNotice(StudioNoticeKind.clusterSplit);
-    } else if (_groups.length < previousCount) {
-      _emitNotice(StudioNoticeKind.clusterMerged);
+    if (emitClusterNotice) {
+      if (_groups.length > previousCount) {
+        _emitNotice(StudioNoticeKind.clusterSplit);
+      } else if (_groups.length < previousCount) {
+        _emitNotice(StudioNoticeKind.clusterMerged);
+      }
+    }
+  }
+
+  // --- Real Photo & Folder Import + SigLIP ONNX management ---
+
+  void cancelImport() {
+    _importCancelToken?.cancel();
+  }
+
+  Future<void> importPaths(List<String> paths) async {
+    if (_isImporting || paths.isEmpty || _disposed) return;
+
+    final scan = await _scanInputPaths(paths);
+    if (_disposed) return;
+
+    if (scan.supported.isEmpty) {
+      if (scan.skippedUnsupported > 0) {
+        _emitNotice(
+          StudioNoticeKind.importUnsupportedOnly,
+          arg1: '${scan.skippedUnsupported}',
+        );
+      } else {
+        _emitNotice(StudioNoticeKind.importNoneFound);
+      }
+      notifyListeners();
+      return;
+    }
+
+    final core = _mediaCore;
+    if (core == null || !core.isNativeAvailable) {
+      _emitNotice(StudioNoticeKind.mediaCoreUnavailable);
+      notifyListeners();
+      return;
+    }
+
+    if (_siglipStatus == null) {
+      await refreshSiglipStatus();
+      if (_disposed) return;
+    }
+
+    final token = CancelToken();
+    _importCancelToken = token;
+    _isImporting = true;
+    _importDone = 0;
+    _importTotal = scan.supported.length;
+    notifyListeners();
+
+    List<MediaProbeResult> results;
+    try {
+      final cacheDir =
+          _thumbnailCacheDir ??
+          p.join(Directory.systemTemp.path, 'finepost_thumbs');
+      final modelPath = _siglipStatus?.state == SiglipModelState.ready
+          ? _siglipStatus!.modelPath
+          : null;
+      results = await core.importBatch(
+        MediaImportRequest(
+          sourcePaths: scan.supported,
+          thumbnailCacheDir: cacheDir,
+          siglipModelPath: modelPath,
+        ),
+        cancelToken: token,
+        onProgress: (done, total) {
+          if (_disposed) return;
+          _importDone = done;
+          _importTotal = total;
+          notifyListeners();
+        },
+      );
+    } catch (_) {
+      if (_disposed) return;
+      _emitNotice(
+        token.isCancelled
+            ? StudioNoticeKind.importCancelled
+            : StudioNoticeKind.importFailed,
+      );
+      return;
+    } finally {
+      _isImporting = false;
+      _importCancelToken = null;
+      notifyListeners();
+    }
+
+    if (_disposed) return;
+    if (token.isCancelled) {
+      _emitNotice(StudioNoticeKind.importCancelled);
+      notifyListeners();
+      return;
+    }
+
+    final okResults = results.where((r) => r.ok).toList();
+    if (okResults.isEmpty) {
+      _emitNotice(StudioNoticeKind.importFailed);
+      notifyListeners();
+      return;
+    }
+
+    if (_isDemoDataOnly) {
+      _mediaOrder.clear();
+      _mediaById.clear();
+      _groups = <PostGroup>[];
+      _templatesByLeadMedia.clear();
+      _publishRuns.clear();
+      _selectedGroupId = '';
+      _selectedPhotoId = null;
+      _isDemoDataOnly = false;
+    }
+
+    final existingItems = List<MediaItem>.of(_mediaOrder);
+    final importedIds = <String>[];
+
+    for (final probe in okResults) {
+      final id = 'm_${++_importSeq}';
+      var item = MediaItem(
+        id: id,
+        sourcePath: probe.sourcePath,
+        fileName: probe.fileName,
+        fileSizeBytes: probe.fileSizeBytes,
+        width: probe.width,
+        height: probe.height,
+        capturedAt: probe.capturedAt,
+        exif: probe.exif,
+        sha256: probe.sha256,
+        pHash: probe.pHash,
+        thumbnailPath: probe.thumbnailPath,
+        embedding: probe.embedding,
+        embeddingModel: probe.embeddingModel,
+        dominantColorHex: probe.dominantColorHex,
+      );
+
+      final dupMatch = DuplicateDetector.checkItem(
+        item,
+        published: _publishedHashes,
+        workspaceItems: existingItems,
+      );
+      if (dupMatch != null) {
+        final note = dupMatch.reason == DuplicateReason.exactSha256
+            ? 'Exact match (SHA-256): ${dupMatch.matchedLabel}'
+            : 'Near match (pHash d=${dupMatch.hammingDistance}): ${dupMatch.matchedLabel}';
+        item = item.copyWith(isDuplicate: true, duplicateNote: note);
+      }
+
+      existingItems.add(item);
+      _mediaOrder.add(item);
+      _mediaById[id] = item;
+      importedIds.add(id);
+    }
+
+    _reclusterWithCurrentSensitivity(emitClusterNotice: false);
+
+    if (importedIds.isNotEmpty) {
+      final firstImportedId = importedIds.first;
+      for (final group in _groups) {
+        if (group.mediaIds.contains(firstImportedId)) {
+          _selectedGroupId = group.id;
+          _selectedPhotoId = coverPhotoOf(group)?.id ?? firstImportedId;
+          break;
+        }
+      }
+    }
+
+    _searchQuery = '';
+    _section = AppSection.studio;
+    if (scan.skippedUnsupported > 0) {
+      _emitNotice(
+        StudioNoticeKind.importedBatchWithSkipped,
+        arg1: '${okResults.length}',
+        arg2: '${scan.skippedUnsupported}',
+      );
+    } else {
+      _emitNotice(
+        StudioNoticeKind.importedBatch,
+        arg1: '${okResults.length}',
+        arg2: '${_groups.length}',
+      );
     }
     notifyListeners();
+  }
+
+  Future<({List<String> supported, int skippedUnsupported})> _scanInputPaths(
+    List<String> inputPaths,
+  ) async {
+    final seen = <String>{};
+    final supported = <String>[];
+    var skippedUnsupported = 0;
+
+    bool hasHiddenRelativeSegment(String relativePath) => p
+        .split(relativePath)
+        .any((part) => part.startsWith('.') && part != '.' && part != '..');
+
+    void classifyFile(String filePath, {String? relativeTo}) {
+      final normalized = p.normalize(filePath);
+      final rel = relativeTo == null
+          ? p.basename(normalized)
+          : p.relative(normalized, from: relativeTo);
+      if (hasHiddenRelativeSegment(rel) || !seen.add(normalized)) return;
+      final ext = p.extension(normalized).toLowerCase();
+      final cleanExt = ext.startsWith('.') ? ext.substring(1) : ext;
+      if (supportedImageExtensions.contains(cleanExt)) {
+        supported.add(normalized);
+      } else {
+        skippedUnsupported++;
+      }
+    }
+
+    for (final rawPath in inputPaths) {
+      if (rawPath.trim().isEmpty) continue;
+      try {
+        final entityType = await FileSystemEntity.type(
+          rawPath,
+          followLinks: false,
+        );
+        if (entityType == FileSystemEntityType.file) {
+          classifyFile(rawPath);
+        } else if (entityType == FileSystemEntityType.directory) {
+          final dir = Directory(rawPath);
+          await for (final entity in dir.list(
+            recursive: true,
+            followLinks: false,
+          )) {
+            if (entity is File) {
+              classifyFile(entity.path, relativeTo: rawPath);
+            }
+          }
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+
+    supported.sort();
+    return (supported: supported, skippedUnsupported: skippedUnsupported);
+  }
+
+  Future<void> refreshSiglipStatus() async {
+    final core = _mediaCore;
+    if (core == null || !core.isNativeAvailable) {
+      _siglipStatus = null;
+      notifyListeners();
+      return;
+    }
+    try {
+      final status = await core.getSiglipStatus();
+      if (_disposed) return;
+      _siglipStatus = status;
+    } catch (error) {
+      if (_disposed) return;
+      _siglipStatus = SiglipModelStatus(
+        state: SiglipModelState.error,
+        modelId: _siglipStatus?.modelId ?? 'siglip-base-patch16-224-int8',
+        errorMessage: '$error',
+      );
+    }
+    notifyListeners();
+  }
+
+  Future<void> downloadSiglipModel() async {
+    final core = _mediaCore;
+    if (core == null || !core.isNativeAvailable || isSiglipDownloading) return;
+
+    final modelId = _siglipStatus?.modelId ?? 'siglip-base-patch16-224-int8';
+    final token = CancelToken();
+    _siglipDownloadCancelToken = token;
+    _siglipStatus = SiglipModelStatus(
+      state: SiglipModelState.downloading,
+      modelId: modelId,
+      bytesDownloaded: 0,
+      totalBytes: _siglipStatus?.totalBytes,
+    );
+    notifyListeners();
+
+    try {
+      final result = await core.downloadSiglipModel(
+        cancelToken: token,
+        onProgress: (downloaded, total) {
+          if (_disposed) return;
+          _siglipStatus = SiglipModelStatus(
+            state: SiglipModelState.downloading,
+            modelId: modelId,
+            bytesDownloaded: downloaded,
+            totalBytes: total,
+          );
+          notifyListeners();
+        },
+      );
+      if (_disposed) return;
+      _siglipStatus = result;
+      if (result.state == SiglipModelState.ready) {
+        _emitNotice(StudioNoticeKind.siglipReady);
+      } else if (token.isCancelled) {
+        _emitNotice(StudioNoticeKind.siglipDownloadCancelled);
+      }
+    } catch (error) {
+      if (_disposed) return;
+      if (token.isCancelled) {
+        _siglipStatus = SiglipModelStatus(
+          state: SiglipModelState.notDownloaded,
+          modelId: modelId,
+        );
+        _emitNotice(StudioNoticeKind.siglipDownloadCancelled);
+      } else {
+        _siglipStatus = SiglipModelStatus(
+          state: SiglipModelState.error,
+          modelId: modelId,
+          errorMessage: '$error',
+        );
+      }
+    } finally {
+      _siglipDownloadCancelToken = null;
+      notifyListeners();
+    }
+  }
+
+  void cancelSiglipDownload() {
+    _siglipDownloadCancelToken?.cancel();
+  }
+
+  Future<void> recomputeEmbeddingsWithSiglip() async {
+    final core = _mediaCore;
+    if (core == null ||
+        !core.isNativeAvailable ||
+        _isReembedding ||
+        _isDemoDataOnly ||
+        _mediaOrder.isEmpty) {
+      return;
+    }
+
+    if (_siglipStatus == null) {
+      await refreshSiglipStatus();
+      if (_disposed) return;
+    }
+
+    final modelPath = _siglipStatus?.state == SiglipModelState.ready
+        ? _siglipStatus!.modelPath
+        : null;
+    final modelId = _siglipStatus?.modelId ?? 'siglip-onnx';
+
+    _isReembedding = true;
+    _reembedDone = 0;
+    _reembedTotal = _mediaOrder.length;
+    notifyListeners();
+
+    try {
+      for (var i = 0; i < _mediaOrder.length; i++) {
+        final item = _mediaOrder[i];
+        final embedding = await core.computeEmbedding(
+          item.sourcePath,
+          siglipModelPath: modelPath,
+        );
+        if (_disposed) return;
+        if (embedding != null && embedding.isNotEmpty) {
+          final updated = item.copyWith(
+            embedding: embedding,
+            embeddingModel: modelPath != null ? modelId : item.embeddingModel,
+          );
+          _mediaOrder[i] = updated;
+          _mediaById[updated.id] = updated;
+        }
+        _reembedDone = i + 1;
+        notifyListeners();
+      }
+      _reclusterWithCurrentSensitivity(emitClusterNotice: false);
+      _emitNotice(
+        StudioNoticeKind.siglipReembedded,
+        arg1: '${_mediaOrder.length}',
+      );
+    } finally {
+      _isReembedding = false;
+      notifyListeners();
+    }
   }
 
   // --- Demo import & text post ---
 
   void simulateImportPhoto() {
-    final group = activeGroup;
     final seq = ++_importSeq;
     final id = 'p_imp_$seq';
     final fileNumber = 4600 + seq * 7;
+    if (_groups.isEmpty) {
+      final item = MediaItem(
+        id: id,
+        sourcePath: '/demo/DSCF$fileNumber.JPG',
+        fileName: 'DSCF$fileNumber.JPG',
+        fileSizeBytes: (15.4 * 1024 * 1024).round(),
+        width: 800,
+        height: 600,
+        capturedAt: DateTime(2026, 10, 20, 12, 0).add(Duration(minutes: seq)),
+        exif: const ExifSummary(
+          cameraModel: 'Fujifilm X-T5',
+          lensModel: '35mm f/1.4',
+          focalLengthMm: 35,
+          aperture: 1.4,
+          iso: 160,
+          hasGps: true,
+        ),
+        embedding: const <double>[1.0, 0.0, 0.0, 0.0],
+        artAssetPath: 'assets/demo/autumn1.png',
+      );
+      _mediaOrder.add(item);
+      _mediaById[id] = item;
+      final created = PostGroup(
+        id: 'g_demo_$seq',
+        title: 'Auto Group 1',
+        mediaIds: <String>[id],
+        coverMediaId: id,
+        capturedAt: item.capturedAt,
+        igCropMode: InstagramCropMode.crop4x5,
+        paletteSeed: 'autumn',
+        drafts: _defaultPhotoDrafts(),
+      );
+      _groups = <PostGroup>[created];
+      _rememberTemplate(created);
+      _selectedGroupId = created.id;
+      _selectedPhotoId = id;
+      _section = AppSection.studio;
+      _emitNotice(StudioNoticeKind.importedPhoto);
+      notifyListeners();
+      return;
+    }
+    final group = activeGroup;
     final seed = group.paletteSeed ?? 'autumn';
     final asset = switch (seed) {
       'neon' => 'assets/demo/neon1.png',
@@ -822,7 +1501,8 @@ class StudioViewModel extends ChangeNotifier {
     final origPart = current.tgAttachOriginals && current.mediaIds.isNotEmpty
         ? ' Originals attached below in comments.'
         : '';
-    final seedTag = current.paletteSeed ?? 'studio';
+    final rawSeed = current.paletteSeed ?? 'studio';
+    final seedTag = rawSeed.startsWith('#') ? 'studio' : rawSeed;
 
     final tgDraft =
         current.drafts[PlatformKind.telegram] ??
@@ -1157,22 +1837,24 @@ class StudioViewModel extends ChangeNotifier {
     return false;
   }
 
-  static Map<PlatformKind, PlatformDraft> _defaultPhotoDrafts() =>
-      <PlatformKind, PlatformDraft>{
-        PlatformKind.telegram: PlatformDraft(
-          platform: PlatformKind.telegram,
-          enabled: true,
-        ),
-        PlatformKind.instagram: PlatformDraft(
-          platform: PlatformKind.instagram,
-          enabled: true,
-        ),
-        PlatformKind.pinterest: PlatformDraft(
-          platform: PlatformKind.pinterest,
-          enabled: true,
-          boardId: defaultBoards.first.id,
-        ),
-      };
+  static Map<PlatformKind, PlatformDraft> _defaultPhotoDrafts({
+    bool pinterestAllPhotos = false,
+  }) => <PlatformKind, PlatformDraft>{
+    PlatformKind.telegram: PlatformDraft(
+      platform: PlatformKind.telegram,
+      enabled: true,
+    ),
+    PlatformKind.instagram: PlatformDraft(
+      platform: PlatformKind.instagram,
+      enabled: true,
+    ),
+    PlatformKind.pinterest: PlatformDraft(
+      platform: PlatformKind.pinterest,
+      enabled: true,
+      boardId: defaultBoards.first.id,
+      pinterestAllPhotos: pinterestAllPhotos,
+    ),
+  };
 
   static String _presetEnglishName(CaptionStylePreset preset) =>
       switch (preset) {
@@ -1556,6 +2238,8 @@ class StudioViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _importCancelToken?.cancel();
+    _siglipDownloadCancelToken?.cancel();
     super.dispose();
   }
 }

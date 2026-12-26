@@ -78,6 +78,37 @@ import 'stub.dart' if (dart.library.io) 'package:http/http.dart';
             errors.append(f"{path}:3: {package} cannot depend on {dep}")
         self.check(*errors)
 
+    def test_media_core_boundaries(self):
+        errors = []
+        blocked = {name: ["finepost_media_core"]
+                   for name in ("domain", "design_system", "storage", "ai_client")}
+        blocked["domain"].append("ffi")
+        blocked["media_core"] = [
+            "flutter", "finepost_desktop", "finepost_design_system",
+            "finepost_storage", "finepost_ai_client", "finepost_platforms",
+        ]
+        for package, deps in blocked.items():
+            root = f"packages/{package}"
+            self.write(f"{root}/pubspec.yaml", "dependencies:\n" +
+                       "".join(f"  {dep}: any\n" for dep in deps))
+            self.write(f"{root}/lib/test.dart",
+                       "".join(f"import 'package:{dep}/file.dart';\n" for dep in deps))
+            for line, dep in enumerate(deps, 1):
+                errors.append(f"{root}/pubspec.yaml:{line + 1}: {package} cannot depend on {dep}")
+                errors.append(f"{root}/lib/test.dart:{line}: forbidden {package} import package:{dep}")
+        self.check(*errors)
+
+    def test_media_core_allowed_edges(self):
+        for root in ("packages/platforms", "apps/desktop"):
+            self.write(f"{root}/pubspec.yaml", "dependencies: {finepost_media_core: any}")
+            self.write(f"{root}/lib/main.dart", "import 'package:finepost_media_core/core.dart';")
+        self.write("packages/media_core/pubspec.yaml", "dependencies: {finepost_domain: any, ffi: any}")
+        self.write("packages/media_core/lib/core.dart",
+                   "import 'dart:ffi'; import 'package:ffi/ffi.dart';")
+        self.check()
+        self.write(DOMAIN, "export 'package:finepost_media_core/core.dart';")
+        self.check(f"{DOMAIN}:1: forbidden domain import package:finepost_media_core")
+
     def test_inline_dependencies(self):
         path = "packages/domain/pubspec.yaml"
         self.write(path, "dev_dependencies: {meta: any, http: any} # flutter: any")

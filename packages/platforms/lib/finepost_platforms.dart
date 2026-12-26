@@ -1,7 +1,7 @@
 /// Platform publisher and media staging adapters for FinePost.
 ///
 /// Stage 1 workspace boundary skeleton; concrete implementations land in Stage 5.
-library finepost_platforms;
+library;
 
 export 'package:finepost_domain/finepost_domain.dart';
 

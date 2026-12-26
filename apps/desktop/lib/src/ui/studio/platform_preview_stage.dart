@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../state/studio_view_model.dart';
 import '../l10n_helpers.dart';
+import 'media_thumbnail_image.dart';
 
 class PlatformPreviewStage extends StatelessWidget {
   const PlatformPreviewStage({super.key, required this.viewModel});
@@ -552,7 +553,11 @@ class _TelegramAlbumGrid extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            _MediaArtImage(media: photo, fit: BoxFit.cover),
+            MediaThumbnailImage(
+              media: photo,
+              fit: BoxFit.cover,
+              preferFullRes: true,
+            ),
             if (isSelected)
               IgnorePointer(
                 child: DecoratedBox(
@@ -766,8 +771,11 @@ class _InstagramFramedArtwork extends StatelessWidget {
   Widget build(BuildContext context) {
     final semantic = context.semanticColors;
 
+    final originalAspect = media.width > 0 && media.height > 0
+        ? (media.width / media.height).clamp(0.5, 2.2)
+        : 4 / 3;
     final double aspect = switch (cropMode) {
-      InstagramCropMode.original => 4 / 3,
+      InstagramCropMode.original => originalAspect,
       InstagramCropMode.crop4x5 => 4 / 5,
       InstagramCropMode.crop1x1 ||
       InstagramCropMode.fitWhite ||
@@ -781,7 +789,11 @@ class _InstagramFramedArtwork extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Center(
-            child: _MediaArtImage(media: media, fit: BoxFit.contain),
+            child: MediaThumbnailImage(
+              media: media,
+              fit: BoxFit.contain,
+              preferFullRes: true,
+            ),
           ),
         ),
       );
@@ -794,20 +806,32 @@ class _InstagramFramedArtwork extends StatelessWidget {
               imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
               child: Transform.scale(
                 scale: 1.16,
-                child: _MediaArtImage(media: media, fit: BoxFit.cover),
+                child: MediaThumbnailImage(
+                  media: media,
+                  fit: BoxFit.cover,
+                  preferFullRes: true,
+                ),
               ),
             ),
             Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                child: _MediaArtImage(media: media, fit: BoxFit.contain),
+                child: MediaThumbnailImage(
+                  media: media,
+                  fit: BoxFit.contain,
+                  preferFullRes: true,
+                ),
               ),
             ),
           ],
         ),
       );
     } else {
-      frameBody = _MediaArtImage(media: media, fit: BoxFit.cover);
+      frameBody = MediaThumbnailImage(
+        media: media,
+        fit: BoxFit.cover,
+        preferFullRes: true,
+      );
     }
 
     return AspectRatio(
@@ -918,8 +942,14 @@ class _PinterestProof extends StatelessWidget {
           ClipRRect(
             borderRadius: AppRadii.lgBorder,
             child: AspectRatio(
-              aspectRatio: 4 / 3,
-              child: _MediaArtImage(media: displayPhoto, fit: BoxFit.cover),
+              aspectRatio: displayPhoto.width > 0 && displayPhoto.height > 0
+                  ? (displayPhoto.width / displayPhoto.height).clamp(0.6, 1.8)
+                  : 4 / 3,
+              child: MediaThumbnailImage(
+                media: displayPhoto,
+                fit: BoxFit.cover,
+                preferFullRes: true,
+              ),
             ),
           ),
           if (allPhotos && photos.length > 1) ...<Widget>[
@@ -1057,29 +1087,5 @@ class _PhotoPager extends StatelessWidget {
         ),
       ],
     );
-  }
-}
-
-class _MediaArtImage extends StatelessWidget {
-  const _MediaArtImage({required this.media, required this.fit});
-
-  final MediaItem media;
-  final BoxFit fit;
-
-  @override
-  Widget build(BuildContext context) {
-    final path = media.artAssetPath;
-    if (path == null) {
-      return ColoredBox(
-        color: context.colorScheme.surfaceContainerHigh,
-        child: Center(
-          child: Icon(
-            Icons.photo_outlined,
-            color: context.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      );
-    }
-    return Image.asset(path, fit: fit);
   }
 }

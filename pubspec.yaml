@@ -9,6 +9,7 @@ workspace:
   - apps/desktop
   - packages/domain
   - packages/design_system
+  - packages/media_core
   - packages/storage
   - packages/ai_client
   - packages/platforms

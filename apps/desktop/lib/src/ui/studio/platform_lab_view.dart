@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../state/studio_view_model.dart';
 import '../l10n_helpers.dart';
+import 'media_thumbnail_image.dart';
 import 'platform_preview_stage.dart';
 
 class PlatformLabView extends StatefulWidget {
@@ -113,7 +114,16 @@ class _PlatformLabViewState extends State<PlatformLabView> {
                 // Zone 2: Center Editor Column
                 SizedBox(
                   width: editorWidth,
-                  child: visibleGroups.isEmpty
+                  child: !vm.hasGroups
+                      ? ColoredBox(
+                          color: context.colorScheme.surfaceContainerLow,
+                          child: FpEmptyState(
+                            icon: Icons.photo_library_outlined,
+                            title: context.l10n.emptyWorkspaceTitle,
+                            subtitle: context.l10n.emptyWorkspaceSubtitle,
+                          ),
+                        )
+                      : visibleGroups.isEmpty
                       ? ColoredBox(
                           color: context.colorScheme.surfaceContainerLow,
                           child: FpEmptyState(
@@ -234,10 +244,12 @@ class _GroupReel extends StatelessWidget {
                                   children: <Widget>[
                                     ClipRRect(
                                       borderRadius: AppRadii.smBorder,
-                                      child: cover?.artAssetPath != null
-                                          ? Image.asset(
-                                              cover!.artAssetPath!,
+                                      child: cover != null
+                                          ? MediaThumbnailImage(
+                                              media: cover,
                                               fit: BoxFit.cover,
+                                              preferFullRes: false,
+                                              cacheWidth: 160,
                                             )
                                           : ColoredBox(
                                               color:
@@ -364,12 +376,21 @@ class _CenterEditorColumn extends StatelessWidget {
         .where((g) => g.id != group.id)
         .toList();
     final pinDraft = group.drafts[PlatformKind.pinterest];
+    final activeIndex = activePhoto == null ? -1 : photos.indexOf(activePhoto);
+    final exifText = activePhoto == null
+        ? ''
+        : formatExifSummary(activePhoto.exif);
+    final showExifStrip =
+        activePhoto != null &&
+        (exifText.isNotEmpty ||
+            activePhoto.exif.hasGps ||
+            (activePhoto.isDuplicate && activePhoto.duplicateNote != null));
 
     return ColoredBox(
       color: scheme.surfaceContainerLow,
       child: Column(
         children: <Widget>[
-          // Header: timestamp + group title + status badge
+          // Header: timestamp + group title + locked/status badges
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
             child: Row(
@@ -398,6 +419,38 @@ class _CenterEditorColumn extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (group.isManualLocked && hasMedia) ...<Widget>[
+                  const SizedBox(width: 6),
+                  FpSelectableTile(
+                    key: const Key('btn_unlock_groups'),
+                    borderRadius: AppRadii.pillBorder,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    tooltip: l10n.tooltipUnlockGroups,
+                    semanticLabel: l10n.tooltipUnlockGroups,
+                    onTap: viewModel.unlockManualGroupsAndRecluster,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.lock_outline_rounded,
+                          size: 13,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          l10n.groupLockedBadge,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 8),
                 FpStatusBadge(label: statusText, tone: statusTone),
               ],
@@ -406,393 +459,350 @@ class _CenterEditorColumn extends StatelessWidget {
 
           // Scrollable editor body
           Expanded(
-            child: ListView(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 2, 16, 18),
-              children: <Widget>[
-                // Sensitivity slider row
-                Row(
-                  children: <Widget>[
-                    Text(
-                      l10n.autoGroupLabel,
-                      style: textTheme.labelMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FpStatusBadge(
-                      label: l10n.autoGroupPercent(
-                        (viewModel.settings.clusteringSensitivity * 100)
-                            .round(),
-                      ),
-                      showDot: false,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Semantics(
-                        label: l10n.autoGroupSliderSemantics,
-                        child: Slider(
-                          key: const Key('sensitivity_slider'),
-                          min: 0.50,
-                          max: 0.95,
-                          divisions: 45,
-                          value: viewModel.settings.clusteringSensitivity,
-                          onChanged: viewModel.setSensitivity,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                // Filmstrip + photo tools + IG frame controls (when group has media)
-                if (hasMedia && activePhoto != null) ...<Widget>[
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 82,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: photos.length,
-                      separatorBuilder: (context, _) =>
-                          const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final photo = photos[index];
-                        final isSelected = photo.id == activePhoto.id;
-                        final isCover =
-                            photo.id == viewModel.coverPhotoOf(group)?.id;
-
-                        Widget buildThumb({required bool isFeedback}) {
-                          return SizedBox(
-                            width: 102,
-                            height: 74,
-                            child: ClipRRect(
-                              borderRadius: AppRadii.smBorder,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: <Widget>[
-                                  if (photo.artAssetPath != null)
-                                    Image.asset(
-                                      photo.artAssetPath!,
-                                      fit: BoxFit.cover,
-                                    )
-                                  else
-                                    ColoredBox(
-                                      color: scheme.surfaceContainerHigh,
-                                    ),
-                                  if (isCover)
-                                    Positioned(
-                                      top: 4,
-                                      left: 4,
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: scheme.scrim.withValues(
-                                            alpha: 0.72,
-                                          ),
-                                          borderRadius: AppRadii.pillBorder,
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 5,
-                                            vertical: 1,
-                                          ),
-                                          child: Text(
-                                            '★',
-                                            style: textTheme.labelSmall
-                                                ?.copyWith(
-                                                  color: semantic.photoPaper,
-                                                ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  if (photo.isDuplicate && !isFeedback)
-                                    Positioned(
-                                      left: 4,
-                                      bottom: 4,
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: semantic.warning,
-                                          borderRadius: AppRadii.xsBorder,
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 5,
-                                            vertical: 1,
-                                          ),
-                                          child: Text(
-                                            l10n.duplicateBadgeShort,
-                                            style: textTheme.labelSmall
-                                                ?.copyWith(
-                                                  color: scheme.onPrimary,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }
-
-                        final tile = FpSelectableTile(
-                          key: Key('filmstrip_photo_${photo.id}'),
-                          selected: isSelected,
-                          borderRadius: AppRadii.smBorder,
-                          padding: const EdgeInsets.all(2),
-                          tooltip: l10n.photoDragTooltip(photo.fileName),
-                          semanticLabel: photo.fileName,
-                          onTap: () =>
-                              viewModel.selectPhoto(group.id, photo.id),
-                          child: buildThumb(isFeedback: false),
-                        );
-
-                        return Draggable<String>(
-                          data: photo.id,
-                          feedback: Material(
-                            elevation: 6,
-                            color: Colors.transparent,
-                            borderRadius: AppRadii.smBorder,
-                            clipBehavior: Clip.antiAlias,
-                            child: buildThumb(isFeedback: true),
-                          ),
-                          childWhenDragging: Opacity(
-                            opacity: 0.35,
-                            child: tile,
-                          ),
-                          child: tile,
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  // Photo tools row: filename, Duplicate badge, Set Cover, Move to...
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  // Sensitivity slider row
+                  Row(
                     children: <Widget>[
                       Text(
-                        activePhoto.fileName,
-                        style: textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
+                        l10n.autoGroupLabel,
+                        style: textTheme.labelMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      if (activePhoto.isDuplicate)
-                        FpStatusBadge(
-                          label: l10n.duplicateBadge,
-                          tone: FpStatusTone.warning,
-                          showDot: false,
+                      const SizedBox(width: 8),
+                      FpStatusBadge(
+                        label: l10n.autoGroupPercent(
+                          (viewModel.settings.clusteringSensitivity * 100)
+                              .round(),
                         ),
-                      TextButton.icon(
-                        key: const Key('btn_set_cover'),
-                        onPressed:
-                            activePhoto.id == viewModel.coverPhotoOf(group)?.id
-                            ? null
-                            : viewModel.setActivePhotoAsCover,
-                        icon: const Icon(Icons.star_rounded, size: 16),
-                        label: Text(
-                          activePhoto.id == viewModel.coverPhotoOf(group)?.id
-                              ? l10n.actionCover
-                              : l10n.actionSetCover,
+                        showDot: false,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Semantics(
+                          label: l10n.autoGroupSliderSemantics,
+                          child: Slider(
+                            key: const Key('sensitivity_slider'),
+                            min: 0.50,
+                            max: 0.95,
+                            divisions: 45,
+                            value: viewModel.settings.clusteringSensitivity,
+                            onChanged: viewModel.setSensitivity,
+                          ),
                         ),
                       ),
-                      if (otherGroups.isNotEmpty)
-                        Semantics(
-                          label: l10n.moveToSemantics,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 170),
-                            child: InputDecorator(
-                              decoration: const InputDecoration(
-                                contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  key: const Key('dropdown_move_photo'),
-                                  value: null,
-                                  isDense: true,
-                                  isExpanded: true,
-                                  hint: Text(
-                                    l10n.moveToPlaceholder,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.labelMedium?.copyWith(
-                                      color: scheme.onSurfaceVariant,
+                    ],
+                  ),
+
+                  // Filmstrip + photo tools + IG frame controls (when group has media)
+                  if (hasMedia && activePhoto != null) ...<Widget>[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 82,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: photos.length,
+                        separatorBuilder: (context, _) =>
+                            const SizedBox(width: 8),
+                        itemBuilder: (context, index) {
+                          final photo = photos[index];
+                          final isSelected = photo.id == activePhoto.id;
+                          final isCover =
+                              photo.id == viewModel.coverPhotoOf(group)?.id;
+
+                          Widget buildThumb({required bool isFeedback}) {
+                            return SizedBox(
+                              width: 102,
+                              height: 74,
+                              child: ClipRRect(
+                                borderRadius: AppRadii.smBorder,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: <Widget>[
+                                    MediaThumbnailImage(
+                                      media: photo,
+                                      fit: BoxFit.cover,
+                                      preferFullRes: false,
+                                      cacheWidth: 240,
                                     ),
-                                  ),
-                                  onChanged: (targetId) {
-                                    if (targetId != null) {
-                                      viewModel.movePhotoToGroup(
-                                        activePhoto.id,
-                                        targetId,
-                                      );
-                                    }
-                                  },
-                                  items: <DropdownMenuItem<String>>[
-                                    for (final target in otherGroups)
-                                      DropdownMenuItem<String>(
-                                        value: target.id,
-                                        child: Text(
-                                          target.title,
-                                          overflow: TextOverflow.ellipsis,
+                                    if (isCover)
+                                      Positioned(
+                                        top: 4,
+                                        left: 4,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: scheme.scrim.withValues(
+                                              alpha: 0.72,
+                                            ),
+                                            borderRadius: AppRadii.pillBorder,
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 5,
+                                              vertical: 1,
+                                            ),
+                                            child: Text(
+                                              '★',
+                                              style: textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color: semantic.photoPaper,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    if (photo.isDuplicate && !isFeedback)
+                                      Positioned(
+                                        left: 4,
+                                        bottom: 4,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: semantic.warning,
+                                            borderRadius: AppRadii.xsBorder,
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 5,
+                                              vertical: 1,
+                                            ),
+                                            child: Text(
+                                              l10n.duplicateBadgeShort,
+                                              style: textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color: scheme.onPrimary,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                   ],
                                 ),
                               ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  // Instagram frame crop chips + rule-of-thirds grid toggle
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: <Widget>[
-                      Text(
-                        l10n.igFrameShort,
-                        style: textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      for (final mode in InstagramCropMode.values)
-                        FpFilterChip(
-                          key: Key('crop_chip_${mode.name}'),
-                          label: cropModeLabel(l10n, mode),
-                          selected: group.igCropMode == mode,
-                          onSelected: (_) => viewModel.setCropMode(mode),
-                        ),
-                      FpSelectableTile(
-                        key: const Key('crop_grid_toggle'),
-                        selected: viewModel.showCropGrid,
-                        borderRadius: AppRadii.pillBorder,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        tooltip: l10n.cropGridTooltip,
-                        semanticLabel: l10n.cropGridTooltip,
-                        onTap: viewModel.toggleCropGrid,
-                        child: Icon(
-                          Icons.grid_on_rounded,
-                          size: 16,
-                          color: viewModel.showCropGrid
-                              ? scheme.onPrimaryContainer
-                              : scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  const Divider(height: 1),
-                ],
+                            );
+                          }
 
-                // Publish to section
-                const SizedBox(height: 14),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        l10n.publishToLabel,
-                        style: textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                    ),
-                    _InlineCheckbox(
-                      key: const Key('checkbox_demo_ig_error'),
-                      label: l10n.demoIgError,
-                      value: viewModel.simulateIgError,
-                      onChanged: viewModel.setSimulateIgError,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: <Widget>[
-                    for (final platform in PlatformKind.values)
-                      Builder(
-                        builder: (context) {
-                          final eligible = PlatformRules.isPlatformEligible(
-                            platform,
-                            hasMedia: hasMedia,
-                          );
-                          final selected =
-                              eligible &&
-                              group.drafts[platform]?.enabled == true;
-                          return FpFilterChip(
-                            key: Key('platform_chip_${platform.name}'),
-                            label: platformLabel(l10n, platform),
-                            icon: selected
-                                ? Icons.check_rounded
-                                : Icons.add_rounded,
-                            selected: selected,
-                            enabled: eligible,
-                            tooltip: eligible
-                                ? null
-                                : l10n.platformDisabledNoPhoto,
-                            onSelected: eligible
-                                ? (_) => viewModel.togglePlatform(platform)
-                                : null,
+                          return DragTarget<String>(
+                            onWillAcceptWithDetails: (details) =>
+                                details.data != photo.id &&
+                                group.mediaIds.contains(details.data),
+                            onAcceptWithDetails: (details) => viewModel
+                                .reorderPhoto(group.id, details.data, index),
+                            builder: (context, candidateData, rejectedData) {
+                              final tile = FpSelectableTile(
+                                key: Key('filmstrip_photo_${photo.id}'),
+                                selected: isSelected,
+                                isDragTargetActive: candidateData.isNotEmpty,
+                                borderRadius: AppRadii.smBorder,
+                                padding: const EdgeInsets.all(2),
+                                tooltip: l10n.photoDragTooltip(photo.fileName),
+                                semanticLabel: photo.fileName,
+                                onTap: () =>
+                                    viewModel.selectPhoto(group.id, photo.id),
+                                child: buildThumb(isFeedback: false),
+                              );
+
+                              return Draggable<String>(
+                                data: photo.id,
+                                feedback: Material(
+                                  elevation: 6,
+                                  color: Colors.transparent,
+                                  borderRadius: AppRadii.smBorder,
+                                  clipBehavior: Clip.antiAlias,
+                                  child: buildThumb(isFeedback: true),
+                                ),
+                                childWhenDragging: Opacity(
+                                  opacity: 0.35,
+                                  child: tile,
+                                ),
+                                child: tile,
+                              );
+                            },
                           );
                         },
                       ),
-                  ],
-                ),
-                if (hasMedia) ...<Widget>[
-                  const SizedBox(height: 8),
-                  _InlineCheckbox(
-                    key: const Key('checkbox_tg_originals'),
-                    label: l10n.optionTgOriginals,
-                    value: group.tgAttachOriginals,
-                    onChanged: viewModel.setTgOriginals,
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 14,
-                    runSpacing: 4,
-                    children: <Widget>[
-                      _InlineCheckbox(
-                        key: const Key('checkbox_strip_gps'),
-                        label: l10n.optionStripGps,
-                        value: group.stripGps,
-                        onChanged: viewModel.setStripGps,
-                      ),
-                      _InlineCheckbox(
-                        key: const Key('checkbox_exif_to_ai'),
-                        label: l10n.optionExifToAi,
-                        value: group.includeExifInAi,
-                        onChanged: viewModel.setIncludeExifInAi,
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 14),
-                const Divider(height: 1),
-
-                // Local AI Card
-                const SizedBox(height: 14),
-                FpSurfaceCard(
-                  tone: FpSurfaceCardTone.wash,
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Semantics(
-                              label: l10n.aiStyleSemantics,
+                    ),
+                    const SizedBox(height: 10),
+                    // Photo tools row: filename, Duplicate badge, Reorder, Set Cover, Split/Merge, Move to...
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        Text(
+                          activePhoto.fileName,
+                          style: textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        if (activePhoto.isDuplicate)
+                          Tooltip(
+                            message:
+                                activePhoto.duplicateNote ??
+                                l10n.duplicatePhotoTooltip,
+                            child: FpStatusBadge(
+                              label: l10n.duplicateBadge,
+                              tone: FpStatusTone.warning,
+                              showDot: false,
+                            ),
+                          ),
+                        TextButton.icon(
+                          key: const Key('btn_set_cover'),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            minimumSize: const Size(0, 30),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed:
+                              activePhoto.id ==
+                                  viewModel.coverPhotoOf(group)?.id
+                              ? null
+                              : viewModel.setActivePhotoAsCover,
+                          icon: const Icon(Icons.star_rounded, size: 15),
+                          label: Text(
+                            activePhoto.id == viewModel.coverPhotoOf(group)?.id
+                                ? l10n.actionCover
+                                : l10n.actionSetCover,
+                          ),
+                        ),
+                        if (photos.length > 1) ...<Widget>[
+                          IconButton(
+                            key: const Key('btn_reorder_left'),
+                            tooltip: l10n.actionReorderLeft,
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 28,
+                              minHeight: 28,
+                            ),
+                            onPressed: activeIndex > 0
+                                ? () => viewModel.nudgeActivePhoto(-1)
+                                : null,
+                            icon: const Icon(
+                              Icons.chevron_left_rounded,
+                              size: 18,
+                            ),
+                          ),
+                          IconButton(
+                            key: const Key('btn_reorder_right'),
+                            tooltip: l10n.actionReorderRight,
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 28,
+                              minHeight: 28,
+                            ),
+                            onPressed:
+                                activeIndex >= 0 &&
+                                    activeIndex < photos.length - 1
+                                ? () => viewModel.nudgeActivePhoto(1)
+                                : null,
+                            icon: const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                            ),
+                          ),
+                        ],
+                        if (photos.length >= 2)
+                          Tooltip(
+                            message: l10n.tooltipSplitGroup,
+                            child: TextButton.icon(
+                              key: const Key('btn_split_group'),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                minimumSize: const Size(0, 30),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
+                              onPressed: viewModel.splitGroupAtActivePhoto,
+                              icon: const Icon(
+                                Icons.call_split_rounded,
+                                size: 15,
+                              ),
+                              label: Text(l10n.actionSplitGroup),
+                            ),
+                          ),
+                        if (otherGroups.isNotEmpty)
+                          Tooltip(
+                            message: l10n.tooltipMergeGroup,
+                            child: MenuAnchor(
+                              menuChildren: <Widget>[
+                                for (final target in otherGroups)
+                                  MenuItemButton(
+                                    key: Key('merge_target_${target.id}'),
+                                    onPressed: () => viewModel
+                                        .mergeActiveGroupWith(target.id),
+                                    child: Text(
+                                      target.title,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              builder: (context, controller, child) {
+                                return TextButton.icon(
+                                  key: const Key('btn_merge_group'),
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    minimumSize: const Size(0, 30),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                  ),
+                                  onPressed: () {
+                                    if (controller.isOpen) {
+                                      controller.close();
+                                    } else {
+                                      controller.open();
+                                    }
+                                  },
+                                  icon: const Icon(
+                                    Icons.call_merge_rounded,
+                                    size: 15,
+                                  ),
+                                  label: Text(l10n.actionMergeGroup),
+                                );
+                              },
+                            ),
+                          ),
+                        if (!group.isManualLocked &&
+                            viewModel.hasManualLockedPhotoGroups)
+                          Tooltip(
+                            message: l10n.tooltipUnlockGroups,
+                            child: TextButton.icon(
+                              key: const Key('btn_unlock_groups'),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                minimumSize: const Size(0, 30),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
+                              onPressed:
+                                  viewModel.unlockManualGroupsAndRecluster,
+                              icon: const Icon(
+                                Icons.lock_open_rounded,
+                                size: 15,
+                              ),
+                              label: Text(l10n.actionUnlockGroups),
+                            ),
+                          ),
+                        if (otherGroups.isNotEmpty)
+                          Semantics(
+                            label: l10n.moveToSemantics,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 170),
                               child: InputDecorator(
                                 decoration: const InputDecoration(
                                   contentPadding: EdgeInsets.symmetric(
@@ -801,249 +811,486 @@ class _CenterEditorColumn extends StatelessWidget {
                                   ),
                                 ),
                                 child: DropdownButtonHideUnderline(
-                                  child: DropdownButton<CaptionStylePreset>(
-                                    key: const Key('dropdown_ai_style'),
-                                    value: group.stylePreset,
+                                  child: DropdownButton<String>(
+                                    key: const Key('dropdown_move_photo'),
+                                    value: null,
                                     isDense: true,
                                     isExpanded: true,
-                                    style: textTheme.bodyMedium?.copyWith(
-                                      color: scheme.onSurface,
+                                    hint: Text(
+                                      l10n.moveToPlaceholder,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.labelMedium?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
                                     ),
-                                    onChanged: (preset) {
-                                      if (preset != null) {
-                                        viewModel.setStylePreset(preset);
+                                    onChanged: (targetId) {
+                                      if (targetId != null) {
+                                        viewModel.movePhotoToGroup(
+                                          activePhoto.id,
+                                          targetId,
+                                        );
                                       }
                                     },
-                                    items:
-                                        <DropdownMenuItem<CaptionStylePreset>>[
-                                          for (final preset
-                                              in CaptionStylePreset.values)
-                                            DropdownMenuItem<
-                                              CaptionStylePreset
-                                            >(
-                                              value: preset,
-                                              child: Text(
-                                                stylePresetLabel(l10n, preset),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                        ],
+                                    items: <DropdownMenuItem<String>>[
+                                      for (final target in otherGroups)
+                                        DropdownMenuItem<String>(
+                                          value: target.id,
+                                          child: Text(
+                                            target.title,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          FilledButton.tonalIcon(
-                            key: const Key('btn_generate_ai'),
-                            onPressed: viewModel.aiLoading
-                                ? null
-                                : () =>
-                                      unawaited(viewModel.generateAiCaptions()),
-                            icon: viewModel.aiLoading
-                                ? SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: scheme.onSecondaryContainer,
-                                    ),
-                                  )
-                                : const Icon(
-                                    Icons.auto_awesome_rounded,
-                                    size: 16,
-                                  ),
-                            label: Text(
-                              viewModel.aiLoading
-                                  ? l10n.actionGeneratingAi
-                                  : l10n.actionGenerateAi,
+                      ],
+                    ),
+                    if (showExifStrip) ...<Widget>[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        key: const Key('active_photo_exif_strip'),
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          if (exifText.isNotEmpty)
+                            Text(
+                              exifText,
+                              style: textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
+                          if (activePhoto.exif.hasGps)
+                            FpStatusBadge(
+                              label: group.stripGps
+                                  ? l10n.exifGpsStripped
+                                  : l10n.exifGpsKept,
+                              tone: group.stripGps
+                                  ? FpStatusTone.ok
+                                  : FpStatusTone.warning,
+                              showDot: false,
+                              icon: Icons.location_off_outlined,
+                            ),
+                          if (activePhoto.isDuplicate &&
+                              activePhoto.duplicateNote != null)
+                            Text(
+                              activePhoto.duplicateNote!,
+                              style: textTheme.labelSmall?.copyWith(
+                                color: semantic.warning,
+                              ),
+                            ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        key: const Key('input_ai_context'),
-                        controller: contextHintController,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurface,
+                    ],
+                    const SizedBox(height: 10),
+                    // Instagram frame crop chips + rule-of-thirds grid toggle
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        Text(
+                          l10n.igFrameShort,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                        onChanged: viewModel.setContextHint,
-                        decoration: InputDecoration(
-                          hintText: l10n.aiContextHintPlaceholder,
+                        for (final mode in InstagramCropMode.values)
+                          FpFilterChip(
+                            key: Key('crop_chip_${mode.name}'),
+                            label: cropModeLabel(l10n, mode),
+                            selected: group.igCropMode == mode,
+                            onSelected: (_) => viewModel.setCropMode(mode),
+                          ),
+                        FpSelectableTile(
+                          key: const Key('crop_grid_toggle'),
+                          selected: viewModel.showCropGrid,
+                          borderRadius: AppRadii.pillBorder,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          tooltip: l10n.cropGridTooltip,
+                          semanticLabel: l10n.cropGridTooltip,
+                          onTap: viewModel.toggleCropGrid,
+                          child: Icon(
+                            Icons.grid_on_rounded,
+                            size: 16,
+                            color: viewModel.showCropGrid
+                                ? scheme.onPrimaryContainer
+                                : scheme.onSurfaceVariant,
+                          ),
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    const Divider(height: 1),
+                  ],
+
+                  // Publish to section
+                  const SizedBox(height: 14),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          l10n.publishToLabel,
+                          style: textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      _InlineCheckbox(
+                        key: const Key('checkbox_demo_ig_error'),
+                        label: l10n.demoIgError,
+                        value: viewModel.simulateIgError,
+                        onChanged: viewModel.setSimulateIgError,
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 14),
-                const Divider(height: 1),
-
-                // Channel Editor Section
-                const SizedBox(height: 14),
-                FpSegmentedPill<PlatformKind>(
-                  key: const Key('channel_switcher_editor'),
-                  expand: true,
-                  compact: true,
-                  selected: channel,
-                  onSelected: viewModel.setPreviewChannel,
-                  items: <FpSegmentItem<PlatformKind>>[
-                    for (final platform in PlatformKind.values)
-                      FpSegmentItem<PlatformKind>(
-                        value: platform,
-                        label: platformLabel(l10n, platform),
-                        enabled: PlatformRules.isPlatformEligible(
-                          platform,
-                          hasMedia: hasMedia,
-                        ),
-                        tooltip:
-                            PlatformRules.isPlatformEligible(
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: <Widget>[
+                      for (final platform in PlatformKind.values)
+                        Builder(
+                          builder: (context) {
+                            final eligible = PlatformRules.isPlatformEligible(
                               platform,
                               hasMedia: hasMedia,
-                            )
-                            ? null
-                            : l10n.platformDisabledNoPhoto,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                if (channel == PlatformKind.telegram)
-                  TextField(
-                    key: const Key('input_telegram_caption'),
-                    controller: tgCaptionController,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurface,
-                    ),
-                    minLines: 3,
-                    maxLines: 5,
-                    onChanged: (value) => viewModel.updateDraftCaption(
-                      PlatformKind.telegram,
-                      value,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: l10n.telegramCaptionLabel,
-                      alignLabelWithHint: true,
-                    ),
-                  )
-                else if (channel == PlatformKind.instagram)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      TextField(
-                        key: const Key('input_instagram_caption'),
-                        controller: igCaptionController,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurface,
+                            );
+                            final selected =
+                                eligible &&
+                                group.drafts[platform]?.enabled == true;
+                            return FpFilterChip(
+                              key: Key('platform_chip_${platform.name}'),
+                              label: platformLabel(l10n, platform),
+                              icon: selected
+                                  ? Icons.check_rounded
+                                  : Icons.add_rounded,
+                              selected: selected,
+                              enabled: eligible,
+                              tooltip: eligible
+                                  ? null
+                                  : l10n.platformDisabledNoPhoto,
+                              onSelected: eligible
+                                  ? (_) => viewModel.togglePlatform(platform)
+                                  : null,
+                            );
+                          },
                         ),
-                        minLines: 2,
-                        maxLines: 4,
-                        onChanged: (value) => viewModel.updateDraftCaption(
-                          PlatformKind.instagram,
-                          value,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: l10n.instagramCaptionLabel,
-                          alignLabelWithHint: true,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        key: const Key('input_instagram_hashtags'),
-                        controller: igTagsController,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurface,
-                        ),
-                        onChanged: (value) => viewModel.updateDraftHashtags(
-                          PlatformKind.instagram,
-                          value,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: l10n.hashtagsLabel,
-                        ),
-                      ),
                     ],
-                  )
-                else
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      TextField(
-                        key: const Key('input_pin_title'),
-                        controller: pinTitleController,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurface,
+                  ),
+                  if (hasMedia) ...<Widget>[
+                    const SizedBox(height: 8),
+                    _InlineCheckbox(
+                      key: const Key('checkbox_tg_originals'),
+                      label: l10n.optionTgOriginals,
+                      value: group.tgAttachOriginals,
+                      onChanged: viewModel.setTgOriginals,
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 14,
+                      runSpacing: 4,
+                      children: <Widget>[
+                        _InlineCheckbox(
+                          key: const Key('checkbox_strip_gps'),
+                          label: l10n.optionStripGps,
+                          value: group.stripGps,
+                          onChanged: viewModel.setStripGps,
                         ),
-                        onChanged: (value) => viewModel.updateDraftTitle(
-                          PlatformKind.pinterest,
-                          value,
+                        _InlineCheckbox(
+                          key: const Key('checkbox_exif_to_ai'),
+                          label: l10n.optionExifToAi,
+                          value: group.includeExifInAi,
+                          onChanged: viewModel.setIncludeExifInAi,
                         ),
-                        decoration: InputDecoration(
-                          labelText: l10n.pinTitleLabel,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        key: const Key('input_pin_description'),
-                        controller: pinDescController,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurface,
-                        ),
-                        minLines: 2,
-                        maxLines: 4,
-                        onChanged: (value) => viewModel.updateDraftCaption(
-                          PlatformKind.pinterest,
-                          value,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: l10n.pinDescriptionLabel,
-                          alignLabelWithHint: true,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Semantics(
-                        label: l10n.pinBoardSemantics,
-                        child: InputDecorator(
-                          decoration: InputDecoration(
-                            labelText: l10n.pinBoardSemantics,
-                          ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              key: const Key('dropdown_pin_board'),
-                              value: viewModel.boardById(pinDraft?.boardId).id,
-                              isDense: true,
-                              isExpanded: true,
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: scheme.onSurface,
-                              ),
-                              onChanged: (boardId) {
-                                if (boardId != null) {
-                                  viewModel.updateDraftBoard(boardId);
-                                }
-                              },
-                              items: <DropdownMenuItem<String>>[
-                                for (final board in viewModel.boards)
-                                  DropdownMenuItem<String>(
-                                    value: board.id,
-                                    child: Text(
-                                      board.name,
-                                      overflow: TextOverflow.ellipsis,
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  const Divider(height: 1),
+
+                  // Local AI Card
+                  const SizedBox(height: 14),
+                  FpSurfaceCard(
+                    tone: FpSurfaceCardTone.wash,
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Semantics(
+                                label: l10n.aiStyleSemantics,
+                                child: InputDecorator(
+                                  decoration: const InputDecoration(
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
                                     ),
                                   ),
-                              ],
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<CaptionStylePreset>(
+                                      key: const Key('dropdown_ai_style'),
+                                      value: group.stylePreset,
+                                      isDense: true,
+                                      isExpanded: true,
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        color: scheme.onSurface,
+                                      ),
+                                      onChanged: (preset) {
+                                        if (preset != null) {
+                                          viewModel.setStylePreset(preset);
+                                        }
+                                      },
+                                      items:
+                                          <
+                                            DropdownMenuItem<CaptionStylePreset>
+                                          >[
+                                            for (final preset
+                                                in CaptionStylePreset.values)
+                                              DropdownMenuItem<
+                                                CaptionStylePreset
+                                              >(
+                                                value: preset,
+                                                child: Text(
+                                                  stylePresetLabel(
+                                                    l10n,
+                                                    preset,
+                                                  ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                          ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton.tonalIcon(
+                              key: const Key('btn_generate_ai'),
+                              onPressed: viewModel.aiLoading
+                                  ? null
+                                  : () => unawaited(
+                                      viewModel.generateAiCaptions(),
+                                    ),
+                              icon: viewModel.aiLoading
+                                  ? SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: scheme.onSecondaryContainer,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.auto_awesome_rounded,
+                                      size: 16,
+                                    ),
+                              label: Text(
+                                viewModel.aiLoading
+                                    ? l10n.actionGeneratingAi
+                                    : l10n.actionGenerateAi,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          key: const Key('input_ai_context'),
+                          controller: contextHintController,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurface,
+                          ),
+                          onChanged: viewModel.setContextHint,
+                          decoration: InputDecoration(
+                            hintText: l10n.aiContextHintPlaceholder,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Divider(height: 1),
+
+                  // Channel Editor Section
+                  const SizedBox(height: 14),
+                  FpSegmentedPill<PlatformKind>(
+                    key: const Key('channel_switcher_editor'),
+                    expand: true,
+                    compact: true,
+                    selected: channel,
+                    onSelected: viewModel.setPreviewChannel,
+                    items: <FpSegmentItem<PlatformKind>>[
+                      for (final platform in PlatformKind.values)
+                        FpSegmentItem<PlatformKind>(
+                          value: platform,
+                          label: platformLabel(l10n, platform),
+                          enabled: PlatformRules.isPlatformEligible(
+                            platform,
+                            hasMedia: hasMedia,
+                          ),
+                          tooltip:
+                              PlatformRules.isPlatformEligible(
+                                platform,
+                                hasMedia: hasMedia,
+                              )
+                              ? null
+                              : l10n.platformDisabledNoPhoto,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (channel == PlatformKind.telegram)
+                    TextField(
+                      key: const Key('input_telegram_caption'),
+                      controller: tgCaptionController,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                      minLines: 3,
+                      maxLines: 5,
+                      onChanged: (value) => viewModel.updateDraftCaption(
+                        PlatformKind.telegram,
+                        value,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: l10n.telegramCaptionLabel,
+                        alignLabelWithHint: true,
+                      ),
+                    )
+                  else if (channel == PlatformKind.instagram)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        TextField(
+                          key: const Key('input_instagram_caption'),
+                          controller: igCaptionController,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurface,
+                          ),
+                          minLines: 2,
+                          maxLines: 4,
+                          onChanged: (value) => viewModel.updateDraftCaption(
+                            PlatformKind.instagram,
+                            value,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: l10n.instagramCaptionLabel,
+                            alignLabelWithHint: true,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          key: const Key('input_instagram_hashtags'),
+                          controller: igTagsController,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurface,
+                          ),
+                          onChanged: (value) => viewModel.updateDraftHashtags(
+                            PlatformKind.instagram,
+                            value,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: l10n.hashtagsLabel,
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        TextField(
+                          key: const Key('input_pin_title'),
+                          controller: pinTitleController,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurface,
+                          ),
+                          onChanged: (value) => viewModel.updateDraftTitle(
+                            PlatformKind.pinterest,
+                            value,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: l10n.pinTitleLabel,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          key: const Key('input_pin_description'),
+                          controller: pinDescController,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurface,
+                          ),
+                          minLines: 2,
+                          maxLines: 4,
+                          onChanged: (value) => viewModel.updateDraftCaption(
+                            PlatformKind.pinterest,
+                            value,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: l10n.pinDescriptionLabel,
+                            alignLabelWithHint: true,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Semantics(
+                          label: l10n.pinBoardSemantics,
+                          child: InputDecorator(
+                            decoration: InputDecoration(
+                              labelText: l10n.pinBoardSemantics,
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                key: const Key('dropdown_pin_board'),
+                                value: viewModel
+                                    .boardById(pinDraft?.boardId)
+                                    .id,
+                                isDense: true,
+                                isExpanded: true,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurface,
+                                ),
+                                onChanged: (boardId) {
+                                  if (boardId != null) {
+                                    viewModel.updateDraftBoard(boardId);
+                                  }
+                                },
+                                items: <DropdownMenuItem<String>>[
+                                  for (final board in viewModel.boards)
+                                    DropdownMenuItem<String>(
+                                      value: board.id,
+                                      child: Text(
+                                        board.name,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      _InlineCheckbox(
-                        key: const Key('checkbox_pinterest_all'),
-                        label: l10n.optionPinterestAll,
-                        value: pinDraft?.pinterestAllPhotos == true,
-                        onChanged: viewModel.setPinterestAllPhotos,
-                      ),
-                    ],
-                  ),
-              ],
+                        const SizedBox(height: 6),
+                        _InlineCheckbox(
+                          key: const Key('checkbox_pinterest_all'),
+                          label: l10n.optionPinterestAll,
+                          value: pinDraft?.pinterestAllPhotos == true,
+                          onChanged: viewModel.setPinterestAllPhotos,
+                        ),
+                      ],
+                    ),
+                ],
+              ),
             ),
           ),
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:finepost_design_system/finepost_design_system.dart';
 import 'package:finepost_domain/finepost_domain.dart';
 import 'package:flutter/material.dart';
@@ -13,9 +14,16 @@ import '../pages/settings_page.dart';
 import '../studio/platform_lab_view.dart';
 
 class DesktopShell extends StatefulWidget {
-  const DesktopShell({super.key, required this.viewModel});
+  const DesktopShell({
+    super.key,
+    required this.viewModel,
+    this.onPickFiles,
+    this.onPickFolder,
+  });
 
   final StudioViewModel viewModel;
+  final Future<List<String>> Function()? onPickFiles;
+  final Future<String?> Function()? onPickFolder;
 
   @override
   State<DesktopShell> createState() => _DesktopShellState();
@@ -111,6 +119,34 @@ class _DesktopShellState extends State<DesktopShell> {
     if (mounted) {
       _shellFocusNode.requestFocus();
     }
+  }
+
+  Future<void> _handleImportFiles() async {
+    final paths = widget.onPickFiles != null
+        ? await widget.onPickFiles!()
+        : (await openFiles(
+            acceptedTypeGroups: <XTypeGroup>[
+              XTypeGroup(
+                label: 'Images',
+                extensions: supportedImageExtensions.toList(growable: false),
+                mimeTypes: const <String>[
+                  'image/jpeg',
+                  'image/png',
+                  'image/webp',
+                ],
+              ),
+            ],
+          )).map((file) => file.path).toList(growable: false);
+    if (!mounted || paths.isEmpty) return;
+    await widget.viewModel.importPaths(paths);
+  }
+
+  Future<void> _handleImportFolder() async {
+    final directory = widget.onPickFolder != null
+        ? await widget.onPickFolder!()
+        : await getDirectoryPath();
+    if (!mounted || directory == null || directory.isEmpty) return;
+    await widget.viewModel.importPaths(<String>[directory]);
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
@@ -415,17 +451,51 @@ class _DesktopShellState extends State<DesktopShell> {
                                 ),
                                 const SizedBox(width: 10),
                               ],
-                              FilledButton.tonal(
-                                key: const Key('btn_import_photos'),
-                                onPressed: vm.simulateImportPhoto,
-                                style: compactButtons
-                                    ? FilledButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                        ),
-                                      )
-                                    : null,
-                                child: Text(l10n.actionImportPhotos),
+                              MenuAnchor(
+                                menuChildren: <Widget>[
+                                  MenuItemButton(
+                                    key: const Key('menu_import_files'),
+                                    leadingIcon: const Icon(
+                                      Icons.photo_library_outlined,
+                                      size: 18,
+                                    ),
+                                    onPressed: () =>
+                                        unawaited(_handleImportFiles()),
+                                    child: Text(l10n.actionImportFiles),
+                                  ),
+                                  MenuItemButton(
+                                    key: const Key('menu_import_folder'),
+                                    leadingIcon: const Icon(
+                                      Icons.create_new_folder_outlined,
+                                      size: 18,
+                                    ),
+                                    onPressed: () =>
+                                        unawaited(_handleImportFolder()),
+                                    child: Text(l10n.actionImportFolder),
+                                  ),
+                                ],
+                                builder: (context, controller, child) {
+                                  return FilledButton.tonal(
+                                    key: const Key('btn_import_photos'),
+                                    onPressed: vm.isImporting
+                                        ? null
+                                        : () {
+                                            if (controller.isOpen) {
+                                              controller.close();
+                                            } else {
+                                              controller.open();
+                                            }
+                                          },
+                                    style: compactButtons
+                                        ? FilledButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                            ),
+                                          )
+                                        : null,
+                                    child: Text(l10n.actionImportPhotos),
+                                  );
+                                },
                               ),
                               const SizedBox(width: 8),
                               OutlinedButton(
@@ -466,6 +536,67 @@ class _DesktopShellState extends State<DesktopShell> {
                     ),
                   ),
                 ),
+
+                if (vm.isImporting)
+                  DecoratedBox(
+                    key: const Key('import_progress_banner'),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainer,
+                      border: Border(
+                        bottom: BorderSide(color: scheme.outlineVariant),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: scheme.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            l10n.importProgressLabel(
+                              vm.importDone,
+                              vm.importTotal,
+                            ),
+                            style: textTheme.labelMedium?.copyWith(
+                              color: scheme.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: AppRadii.pillBorder,
+                              child: LinearProgressIndicator(
+                                minHeight: 6,
+                                value: vm.importTotal > 0
+                                    ? (vm.importDone / vm.importTotal).clamp(
+                                        0.0,
+                                        1.0,
+                                      )
+                                    : null,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          TextButton(
+                            key: const Key('btn_cancel_import'),
+                            onPressed: vm.cancelImport,
+                            child: Text(l10n.actionCancel),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
 
                 // Main Workspace Body: NavigationRail + Active Section
                 Expanded(

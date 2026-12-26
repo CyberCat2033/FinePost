@@ -7,11 +7,10 @@ from pathlib import Path
 import re
 import sys
 
-ADAPTERS = {"finepost_storage", "finepost_ai_client", "finepost_platforms"}
+ADAPTERS = {"finepost_storage", "finepost_ai_client", "finepost_platforms", "finepost_media_core"}
 DOMAIN_BLOCKED = ADAPTERS | {
     "flutter", "finepost_design_system", "http", "dio", "sqflite", "sqlite3", "drift",
 }
-BLOCKED_PREFIXES = tuple("package:" + name for name in DOMAIN_BLOCKED)
 FORBIDDEN = {
     "domain": DOMAIN_BLOCKED | {"ffi"},
     "design_system": ADAPTERS | {"finepost_desktop", "finepost_domain"},
@@ -20,6 +19,9 @@ for adapter in ADAPTERS:
     FORBIDDEN[adapter[len("finepost_"):]] = (
         ADAPTERS - {adapter} | {"finepost_desktop", "finepost_design_system"}
     )
+FORBIDDEN["platforms"].remove("finepost_media_core")
+FORBIDDEN["media_core"].add("flutter")
+BLOCKED_PREFIXES = tuple("package:" + name for name in DOMAIN_BLOCKED)
 
 UI_RULES = {
     r"\bColor\s*\(\s*0[xX]|\bColor\s*\.\s*from(?:ARGB|RGBO)\s*\(": "use ColorScheme instead of Color",
@@ -72,21 +74,21 @@ def dependencies(source):
 
 
 DART_TOKEN = re.compile(
-    r"//[^\n]*|/\*|\bimport\b|;|"
+    r"//[^\n]*|/\*|\b(?:import|export)\b|;|"
     r"""r?("{3}|'{3}|'|")(?:\\.|(?!\1)[^\\])*\1""",
     re.S,
 )
 
 
-def dart_code(source, path, domain, report):
+def dart_code(source, path, package, report):
     """Mask comments and literals without moving line numbers. Check import URIs first."""
     code = list(source)
     importing = False
     pos = 0
     while match := DART_TOKEN.search(source, pos):
         pos = match.end()
-        if match[0] in ("import", ";"):
-            importing = match[0] == "import"
+        if match[0] in ("import", "export", ";"):
+            importing = match[0] != ";"
             continue
         if match[0] == "/*":
             depth = 1
@@ -97,11 +99,16 @@ def dart_code(source, path, domain, report):
                     break
             else:
                 pos = len(source)
-        elif domain and importing and match[1]:
+        elif importing and match[1]:
             uri = match[0].lstrip("r").strip("'\"")
-            if uri in {"dart:io", "dart:ui", "dart:ffi"} or uri.startswith(BLOCKED_PREFIXES):
+            prefix = uri.partition("/")[0]
+            domain_blocked = package == "domain" and (
+                uri in {"dart:io", "dart:ui", "dart:ffi"} or uri.startswith(BLOCKED_PREFIXES)
+            )
+            dependency = prefix.removeprefix("package:") if prefix.startswith("package:") else None
+            if domain_blocked or dependency in FORBIDDEN.get(package, ()):
                 line = source.count("\n", 0, match.start()) + 1
-                report(path, line, "forbidden domain import " + uri.split("/")[0])
+                report(path, line, f"forbidden {package} import {prefix}")
         code[match.start():pos] = re.sub(r"[^\n]", " ", source[match.start():pos])
     return "".join(code)
 
@@ -181,9 +188,10 @@ def check_file(root, file, report):
     for rule, label in SECRETS.items():
         for hit in re.finditer(rule, raw):
             report(path, raw.count(b"\n", 0, hit.start()) + 1, "possible " + label)
-    domain = path.parts[:3] == ("packages", "domain", "lib")
+    package = path.parts[1]
     desktop = path.parts[:3] == ("apps", "desktop", "lib")
-    if file.suffix != ".dart" or not (domain or desktop):
+    library = path.parts[0] == "packages" and path.parts[2] == "lib" and package in FORBIDDEN
+    if file.suffix != ".dart" or not (desktop or library):
         return
     if path.parent == L10N and path.match("app_localizations*.dart"):
         return
@@ -192,7 +200,7 @@ def check_file(root, file, report):
     except UnicodeError:
         report(path, 1, "invalid UTF-8 Dart file")
         return
-    code = dart_code(source, path, domain, report)
+    code = dart_code(source, path, package, report)
     if desktop:
         for rule, message in UI_RULES.items():
             for hit in re.finditer(rule, code):

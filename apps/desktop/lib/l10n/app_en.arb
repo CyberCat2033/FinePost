@@ -16,6 +16,20 @@
   },
   "aiStatusTooltip": "Local Ollama OpenAI-compatible server",
   "actionImportPhotos": "+ Import Photos",
+  "actionImportFiles": "Import Files…",
+  "actionImportFolder": "Import Folder…",
+  "actionCancel": "Cancel",
+  "importProgressLabel": "Importing photos ({done} / {total})…",
+  "@importProgressLabel": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "actionTextPost": "+ Text Post",
   "tooltipToggleCanvas": "Toggle Neutral Canvas / Dynamic Material You (M)",
   "tooltipShortcuts": "Keyboard shortcuts (?)",
@@ -28,6 +42,8 @@
   "groupsLabel": "Groups",
   "noMatches": "No matches",
   "noMatchesSubtitle": "Try clearing the filter or create a new post.",
+  "emptyWorkspaceTitle": "No photos yet",
+  "emptyWorkspaceSubtitle": "Import photos or a folder, or create a text-only post to get started.",
   "actionClearFilter": "Clear filter",
   "groupTextShort": "Text",
   "groupTooltip": "{title} · {count} photos",
@@ -62,7 +78,7 @@
     }
   },
   "autoGroupSliderSemantics": "Auto-group sensitivity",
-  "photoDragTooltip": "{fileName} · Drag to another group",
+  "photoDragTooltip": "{fileName} · Drag to reorder or move to another group",
   "@photoDragTooltip": {
     "placeholders": {
       "fileName": {
@@ -72,6 +88,17 @@
   },
   "actionCover": "Cover",
   "actionSetCover": "Set cover",
+  "actionReorderLeft": "Move photo left",
+  "actionReorderRight": "Move photo right",
+  "actionSplitGroup": "Split",
+  "tooltipSplitGroup": "Split group at selected photo",
+  "actionMergeGroup": "Merge…",
+  "tooltipMergeGroup": "Merge another group into this post",
+  "actionUnlockGroups": "Unlock auto-group",
+  "tooltipUnlockGroups": "Unlock manual groups and re-cluster automatically",
+  "groupLockedBadge": "Locked",
+  "exifGpsStripped": "GPS stripped",
+  "exifGpsKept": "GPS kept",
   "moveToPlaceholder": "Move to…",
   "moveToSemantics": "Move active photo to another group",
   "igFrameShort": "IG",
@@ -269,6 +296,38 @@
   "settingsStagingR2": "Cloudflare R2 (Primary · Auto-delete after publish)",
   "settingsStagingTunnel": "cloudflared Quick Tunnel (Local Fallback)",
   "settingsStagingFootNote": "Temporary files are removed immediately in finally + backed by 24h bucket lifecycle rule.",
+  "settingsSiglipTitle": "Local Visual Grouping (SigLIP ONNX CPU)",
+  "settingsSiglipEngineCpu": "CPU-only native core",
+  "settingsSiglipEngineUnavailable": "Native core unavailable",
+  "settingsSiglipStatusReady": "Model ready",
+  "settingsSiglipStatusDownloading": "Downloading…",
+  "settingsSiglipStatusNotDownloaded": "Not downloaded — using fast visual fallback",
+  "settingsSiglipStatusError": "Model error",
+  "settingsSiglipDesc": "Computes quantized SigLIP visual embeddings strictly on CPU without waking dGPU. Until downloaded, grouping uses a fast local histogram fallback.",
+  "actionDownloadSiglip": "Download SigLIP (~95 MB)",
+  "actionReembedWorkspace": "Re-embed workspace",
+  "siglipReembeddingProgress": "Re-embedding ({done} / {total})…",
+  "@siglipReembeddingProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "siglipDownloadProgress": "{downloaded} / {total} MB",
+  "@siglipDownloadProgress": {
+    "placeholders": {
+      "downloaded": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
   "shortcutsTitle": "Keyboard Shortcuts",
   "shortcutsSubtitle": "Keyboard-first navigation with full mouse parity",
   "actionClose": "Close",
@@ -323,5 +382,76 @@
   "noticeNoTargets": "Select at least one platform",
   "noticeNoPending": "No pending destinations",
   "noticePublishPartial": "Partially published — click Retry Failed Only (no duplicates!)",
-  "noticePublishSuccess": "Published cleanly to all selected platforms!"
+  "noticePublishSuccess": "Published cleanly to all selected platforms!",
+  "noticeImportedBatch": "Imported {count} photos into {groups} groups",
+  "@noticeImportedBatch": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "groups": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeImportedBatchWithSkipped": "Imported {count} photos ({skipped} unsupported skipped)",
+  "@noticeImportedBatchWithSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeImportUnsupportedOnly": "No supported photos found ({skipped} unsupported skipped; JPEG/PNG/WebP only)",
+  "@noticeImportUnsupportedOnly": {
+    "placeholders": {
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeImportNoneFound": "No images found in selection",
+  "noticeImportCancelled": "Photo import cancelled",
+  "noticeImportFailed": "Failed to import selected images",
+  "noticeMediaCoreUnavailable": "Native media core is unavailable",
+  "noticeGroupSplit": "Split into new group: {groupTitle}",
+  "@noticeGroupSplit": {
+    "placeholders": {
+      "groupTitle": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeGroupMerged": "Merged {sourceTitle} into {targetTitle}",
+  "@noticeGroupMerged": {
+    "placeholders": {
+      "sourceTitle": {
+        "type": "String"
+      },
+      "targetTitle": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeGroupsUnlocked": "Unlocked manual groups and re-clustered into {count} groups",
+  "@noticeGroupsUnlocked": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeSiglipReady": "SigLIP ONNX model is ready for CPU visual grouping",
+  "noticeSiglipDownloadCancelled": "SigLIP model download cancelled",
+  "noticeSiglipReembedded": "Updated visual embeddings for {count} photos",
+  "@noticeSiglipReembedded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -70,6 +70,38 @@ pub(crate) fn contain(image: &impl IntoImageView, max_edge: u32) -> Result<RgbIm
     resize(image, scale(w), scale(h))
 }
 
+/// Measure at a fixed maximum resolution, independent of the thumbnail cache.
+pub(crate) fn sharpness_score(image: &RgbImage) -> Result<f64> {
+    let gray = if image.width().max(image.height()) > 512 {
+        let small = contain(image, 512)?;
+        image::imageops::grayscale(&small)
+    } else {
+        image::imageops::grayscale(image)
+    };
+    let (w, h) = gray.dimensions();
+    if w < 3 || h < 3 {
+        return Ok(0.0);
+    }
+
+    // Exclude the border so padding cannot create artificial edges. Integer
+    // moments are exact for at most 512² samples in the range -1020..=1020.
+    let mut sum = 0i64;
+    let mut squares = 0i64;
+    let luma = |x, y| i64::from(gray.get_pixel(x, y)[0]);
+    for y in 1..h - 1 {
+        for x in 1..w - 1 {
+            let lap =
+                luma(x - 1, y) + luma(x + 1, y) + luma(x, y - 1) + luma(x, y + 1) - 4 * luma(x, y);
+            sum += lap;
+            squares += lap * lap;
+        }
+    }
+    let n = f64::from((w - 2) * (h - 2));
+    let variance = (squares as f64 / n - (sum as f64 / n).powi(2)).max(0.0);
+    // A Laplacian RMS deviation of ten luma levels scores 50.
+    Ok(100.0 * variance / (variance + 100.0))
+}
+
 pub(crate) fn encode(image: &RgbImage, quality: u8, exif: Option<Vec<u8>>) -> Result<Vec<u8>> {
     if !(1..=100).contains(&quality) {
         return Err("jpeg_quality must be 1..100".into());

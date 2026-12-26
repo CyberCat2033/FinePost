@@ -15,11 +15,73 @@
     }
   },
   "aiStatusTooltip": "Local Ollama OpenAI-compatible server",
-  "actionImportPhotos": "+ Import Photos",
+  "actionImportVideo": "Import Video…",
+  "videoFiles": "Video files",
+  "videoMediaFiles": "Photos and videos",
+  "videoUnavailable": "Couldn’t read the video. Check FFmpeg and FFprobe in Settings → Video & FFmpeg.",
+  "videoBlocked": "Resolve the video warnings or deselect the affected platforms before publishing.",
+  "videoInspector": "Frame & Export Inspector",
+  "videoShortcut": "Studio · Toggle Frame & Export Inspector for a video",
+  "videoGpsPresent": "GPS present",
+  "videoGpsAbsent": "No GPS",
+  "videoFps": "{fps} FPS",
+  "videoDuration": "Video · {duration}",
+  "videoTg": "TG",
+  "videoReels": "IG Reels",
+  "videoPin": "Pinterest Video",
+  "videoStreaming": "Streaming",
+  "videoTooLarge": "TG > 50 MB",
+  "videoTranscoding": "TG · Auto-transcode",
+  "videoSizeHelp": "Telegram accepts up to 50 MB. Enable auto-transcoding or skip Telegram.",
+  "videoSkipTg": "Skip Telegram",
+  "videoSingle": "Select one video without other media.",
+  "videoReview": "Review video",
+  "videoInvalidReel": "Choose one MP4 or MOV video between 3 seconds and 15 minutes for Reels.",
+  "videoInvalidPin": "Choose one video between 4 seconds and 15 minutes with a cover for Pinterest.",
+  "videoPinFailed": "Pinterest couldn’t upload or process this video.",
+  "videoPinTimeout": "Pinterest hasn’t confirmed video processing. Check the upload before retrying.",
+  "videoReelFormat": "Reels require an MP4 or MOV file.",
+  "videoNoMetadata": "Video metadata is missing or invalid. Check the duration and reimport the video.",
+  "videoEditFailed": "Couldn’t save the video changes. Apply them again before publishing or scheduling.",
+  "videoTooShortIg": "Reels must be at least 3 seconds long.",
+  "videoTooShortPin": "Video Pins must be at least 4 seconds long.",
+  "videoTooLong": "The video must be 15 minutes or shorter.",
+  "videoMissingPoster": "Choose a cover frame for the Video Pin.",
+  "videoExportFailed": "Video export failed. Check the source and FFmpeg settings.",
+  "videoCover": "Cover frame",
+  "videoStepBack": "−1s",
+  "videoStepForward": "+1s",
+  "videoApplyCover": "Apply Cover Frame",
+  "videoKeyframes": "VLM keyframes",
+  "videoExtract": "Re-extract keyframes",
+  "videoFrameNote": "CPU-extracted ≤768 px frames for local AI",
+  "videoNoFrames": "Re-extract keyframes to generate captions.",
+  "videoGuide": "Show Reels 9:16 safe-zone guide",
+  "videoGuideHint": "Shaded areas may be covered by the Reels header, caption and buttons.",
+  "videoProfile": "Export profile",
+  "videoCpu": "CPU libx264 (default)",
+  "videoHardware": "Hardware encoding (opt-in)",
+  "videoAuto": "Auto-transcode for Telegram ≤ 50 MB",
+  "videoStrip": "Strip video GPS & metadata",
+  "videoSettings": "Video & FFmpeg",
+  "videoFfmpegPath": "FFmpeg path",
+  "videoFfprobePath": "FFprobe path",
+  "videoPathNote": "Leave paths blank to use the system PATH. Probing and frame extraction use the CPU.",
+  "videoCheck": "Check tools",
+  "videoToolsMissing": "FFmpeg or FFprobe is unavailable. Check the installation and paths.",
+  "videoVersions": "FFmpeg {ffmpeg} · FFprobe {ffprobe}",
+  "videoSettingsStrip": "Strip video GPS & container metadata",
+  "videoSettingsAuto": "Auto-transcode videos over 50 MB for Telegram",
+  "videoSettingsHardware": "Enable hardware video encoding (NVENC / VAAPI)",
+  "videoHardwareWarning": "Hardware detection and encoding may wake a discrete GPU on hybrid laptops.",
+  "videoDetect": "Detect hardware encoders",
+  "videoNoHardware": "No hardware encoders detected. CPU encoding is available.",
+  "videoEncoders": "Detected encoders · {encoders}",
+  "actionImportPhotos": "+ Import",
   "actionImportFiles": "Import Files…",
   "actionImportFolder": "Import Folder…",
   "actionCancel": "Cancel",
-  "importProgressLabel": "Importing photos ({done} / {total})…",
+  "importProgressLabel": "Importing media ({done} / {total})…",
   "@importProgressLabel": {
     "placeholders": {
       "done": {
@@ -42,8 +104,8 @@
   "groupsLabel": "Groups",
   "noMatches": "No matches",
   "noMatchesSubtitle": "Try clearing the filter or create a new post.",
-  "emptyWorkspaceTitle": "No photos yet",
-  "emptyWorkspaceSubtitle": "Import photos or a folder, or create a text-only post to get started.",
+  "emptyWorkspaceTitle": "No media yet",
+  "emptyWorkspaceSubtitle": "Import photos, videos or a folder, or create a text-only post.",
   "actionClearFilter": "Clear filter",
   "groupTextShort": "Text",
   "groupTooltip": "{title} · {count} photos",
@@ -135,7 +197,7 @@
   },
   "actionRegenerateHashtags": "Regenerate hashtags",
   "actionDismiss": "Dismiss",
-  "aiProgressPreparing": "Preparing photos ({done} / {total})…",
+  "aiProgressPreparing": "Preparing frames ({done} / {total})…",
   "@aiProgressPreparing": {
     "placeholders": {
       "done": {
@@ -201,7 +263,7 @@
   "deliveryUploading": "Uploading...",
   "deliveryIgTimeout": "IG container timeout (R2 temp file deleted)",
   "deliveryTgPosted": "Posted to Telegram",
-  "deliveryTgPostedWithOriginals": "Posted + {count} originals in comments",
+  "deliveryTgPostedWithOriginals": "{count, plural, =1{Posted + 1 original in comments} other{Posted + {count} originals in comments}}",
   "@deliveryTgPostedWithOriginals": {
     "placeholders": {
       "count": {
@@ -550,6 +612,8 @@
   "shortcutPublish": "Publish / retry active post",
   "shortcutToggleCanvas": "Neutral / Dynamic theme",
   "shortcutSetCover": "Set active photo as cover",
+  "shortcutWatermarkStudio": "Open Watermark Studio",
+  "shortcutReviewCulls": "Open Review Culls",
   "shortcutToggleHelp": "Toggle shortcuts overlay",
   "shortcutEscape": "Close dialog / clear focus",
   "shortcutOr": "or",
@@ -619,7 +683,7 @@
   "noticeNoPending": "No pending destinations",
   "noticePublishPartial": "Partially published — click Retry Failed Only (no duplicates!)",
   "noticePublishSuccess": "Published cleanly to all selected platforms!",
-  "noticeImportedBatch": "Imported {count} photos into {groups} groups",
+  "noticeImportedBatch": "Imported {count} files into {groups} groups",
   "@noticeImportedBatch": {
     "placeholders": {
       "count": {
@@ -630,7 +694,7 @@
       }
     }
   },
-  "noticeImportedBatchWithSkipped": "Imported {count} photos ({skipped} unsupported skipped)",
+  "noticeImportedBatchWithSkipped": "Imported {count} files ({skipped} unsupported skipped)",
   "@noticeImportedBatchWithSkipped": {
     "placeholders": {
       "count": {
@@ -641,7 +705,7 @@
       }
     }
   },
-  "noticeImportUnsupportedOnly": "No supported photos found ({skipped} unsupported skipped; JPEG/PNG/WebP only)",
+  "noticeImportUnsupportedOnly": "No supported photos or videos found ({skipped} skipped)",
   "@noticeImportUnsupportedOnly": {
     "placeholders": {
       "skipped": {
@@ -649,9 +713,9 @@
       }
     }
   },
-  "noticeImportNoneFound": "No images found in selection",
-  "noticeImportCancelled": "Photo import cancelled",
-  "noticeImportFailed": "Failed to import selected images",
+  "noticeImportNoneFound": "No photos or videos found in selection",
+  "noticeImportCancelled": "Import cancelled",
+  "noticeImportFailed": "Failed to import selected files",
   "noticeMediaCoreUnavailable": "Native media core is unavailable",
   "noticeGroupSplit": "Split into new group: {groupTitle}",
   "@noticeGroupSplit": {
@@ -900,5 +964,250 @@
         "type": "String"
       }
     }
-  }
+  },
+  "navSchedule": "Schedule",
+  "scheduleQueue": "Schedule queue",
+  "scheduleAgenda": "Agenda",
+  "schedulePost": "Schedule post",
+  "scheduleOffline": "Keep the app open to publish on time. Missed posts wait for your review.",
+  "scheduleMissed": "Missed",
+  "scheduleReview": "Check the destination before sending again. A previous attempt may have succeeded.",
+  "scheduleScheduled": "Scheduled",
+  "scheduleCancelled": "Cancelled",
+  "scheduleNow": "Publish now",
+  "scheduleReschedule": "Reschedule",
+  "scheduleOpenHistory": "Open in History",
+  "scheduleAllDays": "All days",
+  "scheduleEmpty": "No posts in this view",
+  "scheduleStudio": "Go to Studio",
+  "scheduleHour": "In 1 hour",
+  "scheduleMorning": "Tomorrow 09:00",
+  "scheduleEvening": "Tomorrow 18:00",
+  "scheduleTargets": "Saved destinations",
+  "schedulePast": "Choose a time in the future.",
+  "scheduleInvalid": "Check the enabled accounts, channel, board and post content in Studio.",
+  "scheduleMedia": "An original is missing or has changed. Import it again in Studio.",
+  "scheduleBusy": "This post is already being processed.",
+  "scheduleUnavailable": "Schedule unavailable. Check local storage and close other instances of the app.",
+  "scheduleSaved": "Post scheduled",
+  "scheduleShortcut": "Open Schedule",
+  "scheduleMove": "Schedule · Select next or previous post",
+  "scheduleEnter": "Schedule · Reschedule or open in History",
+  "scheduleClear": "Schedule · Clear filters",
+  "scheduleCounts": "Scheduled {scheduled}, missed {missed}",
+  "@scheduleCounts": {
+    "placeholders": {
+      "scheduled": {
+        "type": "int"
+      },
+      "missed": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaToolsTitle": "Media Tools & Caption Languages",
+  "mediaTools": "Media tools",
+  "reviewCulls": "Review Culls",
+  "watermarkStudio": "Watermark Studio",
+  "cullingLabel": "Culling",
+  "sharpStatus": "Sharp",
+  "cullUnscored": "Unscored",
+  "cullSummary": "{flagged} flagged · {culled} culled",
+  "@cullSummary": {
+    "placeholders": {
+      "flagged": {
+        "type": "int"
+      },
+      "culled": {
+        "type": "int"
+      }
+    }
+  },
+  "cullKept": "{kept} of {total} kept",
+  "@cullKept": {
+    "placeholders": {
+      "kept": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "allCulled": "Restore at least one photo to continue.",
+  "cullSafety": "Excluded frames stay on disk. You can restore them at any time.",
+  "cullApply": "Apply recommended",
+  "cullRestore": "Restore all",
+  "cullAction": "Cull",
+  "keepAction": "Keep",
+  "culledBadge": "Culled",
+  "cullBlur": "Below blur threshold",
+  "cullBest": "Best",
+  "cullDuplicate": "Burst duplicate",
+  "cullBurst": "Burst {number}",
+  "@cullBurst": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "cullOther": "Other frames",
+  "sharpnessLabel": "Sharpness",
+  "cullDefaults": "Auto-culling thresholds",
+  "blurThreshold": "Blur score threshold",
+  "burstThreshold": "Burst similarity threshold",
+  "thresholdHelp": "Flag scores below the sharpness threshold. A higher Hamming distance groups more similar frames into bursts.",
+  "watermarkLabel": "Watermark",
+  "watermarkDefault": "Default watermark",
+  "useSettingsDefault": "Use Settings default",
+  "watermarkInherit": "Editing creates an override for this post.",
+  "watermarkText": "Watermark text",
+  "watermarkPng": "PNG",
+  "choosePng": "Choose PNG",
+  "invalidWatermark": "Complete the watermark or switch it off.",
+  "watermarkInvalid": "Check the watermark settings and PNG logo file.",
+  "watermarkUnavailable": "The media engine is unavailable. The watermark could not be applied.",
+  "watermarkLogoTampered": "The PNG logo has changed. Restore the original file before retrying.",
+  "watermarkCorrupt": "The saved watermark settings are damaged. Create a new post to publish safely.",
+  "watermarkNeedText": "Enter watermark text.",
+  "watermarkNeedLogo": "Choose a PNG logo.",
+  "watermarkMissingLogo": "Cannot open this PNG. Choose another file.",
+  "watermarkAnchor": "Anchor",
+  "anchorTopLeft": "Top left",
+  "anchorTopCenter": "Top center",
+  "anchorTopRight": "Top right",
+  "anchorCenterLeft": "Center left",
+  "anchorCenter": "Center",
+  "anchorCenterRight": "Center right",
+  "anchorBottomLeft": "Bottom left",
+  "anchorBottomCenter": "Bottom center",
+  "anchorBottomRight": "Bottom right",
+  "watermarkOpacity": "Opacity",
+  "watermarkScale": "Scale",
+  "watermarkMargin": "Margin",
+  "watermarkOriginals": "Apply to Telegram original files in comments",
+  "watermarkOriginalsHelp": "Originals are sent without a watermark by default. This option also marks the attached copies.",
+  "captionLanguages": "Caption languages",
+  "captionDefaults": "Default caption languages",
+  "languageSummary": "TG {tg} · IG {ig} · PIN {pin}",
+  "@languageSummary": {
+    "placeholders": {
+      "tg": {
+        "type": "String"
+      },
+      "ig": {
+        "type": "String"
+      },
+      "pin": {
+        "type": "String"
+      }
+    }
+  },
+  "captionPrimary": "Primary language",
+  "captionSecondary": "Second language",
+  "captionNone": "None",
+  "captionSaved": "Saved variants",
+  "captionHelp": "Caption languages are independent of the app language.",
+  "appUpdateTitle": "App Updates",
+  "appUpdateVersion": "Version {version}",
+  "@appUpdateVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateLinux": "Linux tarball",
+  "appUpdateInstaller": "Windows installer",
+  "appUpdatePortable": "Windows portable",
+  "appUpdateMac": "macOS bundle",
+  "appUpdateManual": "Manual build",
+  "appUpdateCheck": "Check now",
+  "appUpdateChecking": "Checking…",
+  "appUpdateCurrent": "You’re up to date",
+  "appUpdateLastCheck": "Last checked {date}",
+  "@appUpdateLastCheck": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateAvailable": "{appName} {version} is available",
+  "@appUpdateAvailable": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateVersions": "{installed} -> {version}",
+  "@appUpdateVersions": {
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateReleased": "Released {date}",
+  "@appUpdateReleased": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateSigned": "Signed (Ed25519)",
+  "appUpdateVerified": "Ed25519 verified",
+  "appUpdateDownloading": "Downloading {version} · {percent}%",
+  "@appUpdateDownloading": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "appUpdateBytes": "{received} of {total} bytes",
+  "@appUpdateBytes": {
+    "placeholders": {
+      "received": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateVerifying": "Verifying the download…",
+  "appUpdateReady": "Archive verified and ready",
+  "appUpdateRestarting": "Applying update and restarting…",
+  "appUpdateInstalling": "Installing and relaunching…",
+  "appUpdateRestart": "Download & restart",
+  "appUpdateInstall": "Download & install",
+  "appUpdateArchive": "Download archive",
+  "appUpdateReveal": "Reveal file",
+  "appUpdateRelease": "Open release page",
+  "appUpdateLater": "Later",
+  "appUpdateChanges": "What''s new",
+  "appUpdateAutomatic": "Check for updates automatically",
+  "appUpdateNotify": "Show update notifications",
+  "appUpdateNetworkError": "Couldn’t reach GitHub. Check your connection and try again.",
+  "appUpdateVerificationError": "Update verification failed. Nothing was installed.",
+  "appUpdateReplayError": "This release is older than a build already seen. Check again later.",
+  "appUpdateBusyError": "Wait for active work to finish, then try again.",
+  "appUpdateStorageError": "Couldn’t access update data. Check free space and permissions.",
+  "appUpdateInstallError": "Couldn’t install the update. Try again or open the release page.",
+  "appUpdateOpenError": "Couldn’t open the release page.",
+  "appUpdateStartupError": "The updated version didn’t start. The previous version is running.",
+  "appUpdateUnavailable": "Updates are unavailable for this build."
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:finepost_desktop/src/state/studio_view_model.dart';
 import 'package:finepost_platforms/finepost_platforms.dart';
 import 'package:finepost_storage/finepost_storage.dart';
@@ -44,6 +45,7 @@ Future<StudioViewModel> _workspace(
       MediaItem(
         id: 'photo',
         sourcePath: photo?.path ?? 'frame.jpg',
+        sha256: sha256.convert(_jpeg).toString(),
         fileName: 'frame.jpg',
         width: 16,
         height: 16,
@@ -435,11 +437,20 @@ void main() {
       final telegram = _telegram(_base(server));
       final repo = SqliteWorkspaceRepository.inMemory();
       addTearDown(repo.close);
-      final vm = StudioViewModel(
-        repository: repo,
-        loadDemoData: false,
-        publishEngine: PublishEngine(publishers: {_tg: telegram}),
-      )..createTextPost();
+      // The publisher awaits queued writes. Create that queue in the same
+      // real async zone as the loopback request, outside the fake widget clock.
+      final vm = (await tester.runAsync(() async {
+        final model = StudioViewModel(
+          repository: repo,
+          loadDemoData: false,
+          publishEngine: PublishEngine(publishers: {_tg: telegram}),
+        )..createTextPost();
+        model.setDefaultWatermark(
+          const WatermarkConfig(mode: WatermarkMode.text),
+        );
+        await model.flushPersistence();
+        return model;
+      }))!;
       addTearDown(vm.dispose);
       await mount(tester, viewModel: vm);
       late Future<void> publishing;

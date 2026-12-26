@@ -125,12 +125,12 @@ final class TelegramPublisher implements PlatformPublisher {
   Future<PlatformPublishResult> publish(
     PublishJob job,
     CancelToken cancelToken, {
-    PublishProgressCallback? onProgress,
+    LegacyPublishProgressCallback? onProgress,
   }) async {
     final existingTarget = job.targets[kind];
     final group = job.group;
     final draft = group.drafts[kind];
-    final items = job.mediaItems;
+    final items = activeMediaItems(job.mediaItems);
     var postIds = existingTarget?.effectiveRemotePostIds ?? const <String>[];
     var postId = postIds.firstOrNull;
     String? destination;
@@ -152,6 +152,13 @@ final class TelegramPublisher implements PlatformPublisher {
     }
 
     try {
+      if (items.isEmpty &&
+          (job.hadMediaBeforeCulling ||
+              group.mediaIds.isNotEmpty ||
+              group.coverMediaId != null ||
+              existingTarget?.commentStatus == CommentDeliveryStatus.pending)) {
+        throw const _Failure('tg_photo_required', 'Select a photo to publish');
+      }
       final legacy = existingTarget?.legacyTelegramAddress;
       final saved = existingTarget?.destinationAddress?.trim() ?? '';
       final address = saved.isNotEmpty ? saved : legacy;
@@ -170,6 +177,7 @@ final class TelegramPublisher implements PlatformPublisher {
                 },
               ),
               mediaItems: items,
+              hadMediaBeforeCulling: job.hadMediaBeforeCulling,
               targets: {
                 ...job.targets,
                 kind: existingTarget!.copyWith(
@@ -211,9 +219,14 @@ final class TelegramPublisher implements PlatformPublisher {
       }
 
       final eligible = <PreparedMediaFile>[];
-      if (items.isNotEmpty && group.tgAttachOriginals) {
+      final photoItems = items.where((item) => !item.isVideo).toList();
+      if (photoItems.isNotEmpty && group.tgAttachOriginals) {
+        if (postId == null) {
+          await mediaPreparer.validateWatermark(group.watermarkOverride);
+        }
         originals = await mediaPreparer.prepareForTelegramOriginals(
-          items,
+          photoItems,
+          watermark: group.watermarkOverride,
           stripGps: group.stripGps,
           cancelToken: cancelToken,
         );
@@ -239,6 +252,7 @@ final class TelegramPublisher implements PlatformPublisher {
           progress(PublishTargetStatus.preparingMedia, 'preparing_media');
           photos = await mediaPreparer.prepareForTelegramPhotos(
             items,
+            watermark: group.watermarkOverride,
             stripGps: group.stripGps,
             cancelToken: cancelToken,
           );
@@ -255,6 +269,7 @@ final class TelegramPublisher implements PlatformPublisher {
                       cancelToken: cancelToken,
                       timeout: requestTimeout,
                     ),
+                    finalSubmit: true,
                   ),
                 ]
               : await _upload(
@@ -264,21 +279,19 @@ final class TelegramPublisher implements PlatformPublisher {
                   cancelToken,
                   caption: caption,
                 );
-        } on PlatformHttpException catch (error) {
-          if (error.isCancelled ||
-              error.code == PlatformHttpErrorCode.timeout ||
-              error.code == PlatformHttpErrorCode.unreachable) {
-            throw const _Failure(
-              'outcome_unknown',
-              'Connection interrupted while confirming Telegram post — check channel before retrying',
-            );
-          }
+          // Validate the entire album before committing even the first ID.
+          postIds = List.unmodifiable(
+            messages.map((m) => config._safe('${_messageId(m)}')),
+          );
+          postId = postIds.first;
+        } on PlatformHttpException {
+          throw _outcomeUnknown;
+        } on FormatException {
+          throw _outcomeUnknown;
+        } on _Failure catch (error) {
+          if (error == _invalidResponse) throw _outcomeUnknown;
           rethrow;
         }
-        postId = _messageId(messages.first).toString();
-        postIds = List.unmodifiable(
-          messages.map((m) => config._safe('${_messageId(m)}')),
-        );
         if (messages.first['chat'] case final JsonMap chat) {
           channelId = _id(chat['id']) ?? channelId;
           url = _postUrl(chat['username'], postId);
@@ -394,23 +407,58 @@ final class TelegramPublisher implements PlatformPublisher {
     int? replyTo,
   }) async {
     final album = files.length > 1;
-    final (type, prefix, singleMethod) = replyTo == null
-        ? ('photo', 'photo', 'sendPhoto')
-        : ('document', 'doc', 'sendDocument');
-    final method = album ? 'sendMediaGroup' : singleMethod;
-    String field(int index) => album ? '$prefix$index' : type;
+    for (final file in files) {
+      if (file.fileSizeBytes > PlatformRules.telegramMaxFileBytes) {
+        throw _Failure(
+          file.media.isVideo
+              ? 'telegram_video_too_large'
+              : 'tg_original_too_large',
+          'Telegram files must be 50 MiB or smaller',
+        );
+      }
+    }
+    String type(int index) => replyTo != null
+        ? 'document'
+        : files[index].media.isVideo
+        ? 'video'
+        : 'photo';
+    final method = album
+        ? 'sendMediaGroup'
+        : switch (type(0)) {
+            'document' => 'sendDocument',
+            'video' => 'sendVideo',
+            _ => 'sendPhoto',
+          };
+    String field(int index) => !album
+        ? type(index)
+        : replyTo != null
+        ? 'doc$index'
+        : '${type(index)}$index';
+    Map<String, Object> videoFields(PreparedMediaFile file) => {
+      'supports_streaming': true,
+      'duration': math.max(1, (file.durationMs! / 1000).round()),
+      if (file.width > 0) 'width': file.width,
+      if (file.height > 0) 'height': file.height,
+    };
     final response = await httpClient.postMultipart(
       uri: appendUriSegments(base, [method]),
       fields: {
         'chat_id': chat,
         if (replyTo != null)
           'reply_parameters': jsonEncode({'message_id': replyTo}),
+        if (!album && type(0) == 'video')
+          ...videoFields(
+            files.single,
+          ).map((key, value) => MapEntry(key, value.toString())),
         if (!album && caption.isNotEmpty) 'caption': caption,
         if (album)
           'media': jsonEncode([
             for (var i = 0; i < files.length; i++)
               {
-                'type': type,
+                'type': type(i),
+                if (type(i) == 'video') ...videoFields(files[i]),
+                if (files[i].posterPath != null)
+                  'thumbnail': 'attach://thumb$i',
                 'media': 'attach://${field(i)}',
                 if (i == 0 && caption.isNotEmpty) 'caption': caption,
               },
@@ -424,14 +472,25 @@ final class TelegramPublisher implements PlatformPublisher {
             fileName: file.fileName,
             contentType: file.contentType,
           ),
+        for (final (i, file) in files.indexed)
+          if (file.posterPath case final poster?)
+            MultipartFilePart(
+              fieldName: album ? 'thumb$i' : 'thumbnail',
+              filePath: poster,
+              fileName: 'cover.jpg',
+              contentType: 'image/jpeg',
+            ),
       ],
       cancelToken: cancelToken,
       timeout: uploadTimeout,
     );
-    final messages = album
-        ? _result<List<Object?>>(response).cast<JsonMap>()
-        : [_result<JsonMap>(response)];
-    if (messages.isEmpty) throw _invalidResponse;
+    final results = album
+        ? _result<List<Object?>>(response, finalSubmit: replyTo == null)
+        : [_result<JsonMap>(response, finalSubmit: replyTo == null)];
+    if (results.length != files.length || results.any((r) => r is! JsonMap)) {
+      throw _invalidResponse;
+    }
+    final messages = results.cast<JsonMap>();
     if (replyTo != null) {
       for (final message in messages) {
         _messageId(message);
@@ -627,7 +686,8 @@ String? _postUrl(Object? username, String id) =>
     ? 'https://t.me/$username/$id'
     : null;
 
-T _result<T>(PlatformHttpResponse response) {
+T _result<T>(PlatformHttpResponse response, {bool finalSubmit = false}) {
+  if (finalSubmit && response.isServerError) throw _outcomeUnknown;
   if (!response.isSuccess) {
     throw _Failure(
       'tg_http_${response.statusCode}',
@@ -636,6 +696,7 @@ T _result<T>(PlatformHttpResponse response) {
   }
   final body = response.decodeJsonObject();
   if (body['ok'] != true) {
+    if (finalSubmit) throw _outcomeUnknown;
     throw const _Failure('tg_api_error', 'Telegram rejected the request');
   }
   final result = body['result'];
@@ -653,6 +714,10 @@ final class _Failure implements Exception {
 const _invalidResponse = _Failure(
   'tg_invalid_response',
   'Invalid Telegram response',
+);
+const _outcomeUnknown = _Failure(
+  'outcome_unknown',
+  'Could not confirm the Telegram post. Check the channel before retrying',
 );
 const _cancelled = _Failure('cancelled', 'Publish cancelled');
 const _forwardTimeout = _Failure(

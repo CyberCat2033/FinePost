@@ -446,13 +446,26 @@ class HistoryPageState extends State<HistoryPage> {
   }
 }
 
-class _ArchiveCard extends StatelessWidget {
+class _ArchiveCard extends StatefulWidget {
   const _ArchiveCard({super.key, required this.run, required this.history});
   final PublishRun run;
   final HistoryController history;
 
   @override
+  State<_ArchiveCard> createState() => _ArchiveCardState();
+}
+
+class _ArchiveCardState extends State<_ArchiveCard> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.run.photoCount > 0) widget.history.loadSnapshot(widget.run.id);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final history = widget.history;
+    final run = widget.run;
     final l = context.l10n;
     final scheme = context.colorScheme;
     final text = context.textTheme;
@@ -466,9 +479,7 @@ class _ArchiveCard extends StatelessWidget {
             )..maximumFractionDigits = 1).format(views),
           );
     final date = historyDate(l, run.createdAt);
-    final count = run.photoCount == 0
-        ? l.historyText
-        : l.historyPhotos(run.photoCount);
+    final count = historyMediaLabel(l, run, history.snapshotFor(run.id));
     final selected = history.selectedRunId == run.id;
     final status = historyStatus(l, run);
     final destinations = [

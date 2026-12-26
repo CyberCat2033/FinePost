@@ -1,8 +1,8 @@
 use exif::{Field, In, Rational, Reader, Tag, Value, experimental::Writer};
 use finepost_media_core::{
     CropMode::*,
-    ExportRequest, ImportItem, ImportRequest, compute_crop_rect, compute_embedding,
-    export_for_platform,
+    ExportRequest, ImportItem, ImportRequest, WatermarkMode, WatermarkSpec, compute_crop_rect,
+    compute_embedding, export_for_platform,
     hash::{dhash, sha256},
     prepare_vlm_image, probe_and_import_batch,
 };
@@ -103,6 +103,11 @@ fn reads_real_app1_and_strips_by_default_or_preserves_without_double_rotation() 
             crop_mode: Original,
             max_edge: 200,
             jpeg_quality: 92,
+            watermark: Some(WatermarkSpec {
+                mode: WatermarkMode::Text,
+                text: Some("©".into()),
+                ..Default::default()
+            }),
         })
         .unwrap();
         assert_eq!(result.gps_stripped, strip_gps);
@@ -239,6 +244,7 @@ fn crop_rects_and_exports_match_all_modes() {
             strip_gps: true,
             max_edge: 200,
             jpeg_quality: 95,
+            watermark: None,
         })
         .unwrap();
         assert_eq!((result.width, result.height), dimensions);
@@ -300,10 +306,59 @@ fn blur_softens_only_the_background() {
         strip_gps: true,
         max_edge: 200,
         jpeg_quality: 98,
+        watermark: None,
     })
     .unwrap();
     let rgb = image::open(output_path).unwrap().to_rgb8();
     assert!((50..150).contains(&rgb.get_pixel(98, 10)[0]));
     assert!(rgb.get_pixel(98, 100)[0] < 10);
     assert!(rgb.get_pixel(102, 100)[0] > 245);
+}
+
+#[test]
+fn sharpness_separates_blur_and_is_stable_across_resolutions() {
+    let dir = tempdir().unwrap();
+    let pattern = |scale: u32| {
+        RgbImage::from_fn(512 * scale, 256 * scale, |x, y| {
+            let square = 32 * scale;
+            let white = (x / square + y / square).is_multiple_of(2);
+            Rgb([if white { 255 } else { 0 }; 3])
+        })
+    };
+    let measure = |name: &str, image: &RgbImage| {
+        let path = dir.path().join(name);
+        image.save(&path).unwrap();
+        let score = probe(&path).sharpness_score.unwrap();
+        assert!((0.0..=100.0).contains(&score));
+        score
+    };
+    let source = pattern(1);
+    let sharp = measure("sharp.png", &source);
+    let large = measure("large.png", &pattern(2));
+    let soft = measure("soft.png", &image::imageops::blur(&source, 6.0));
+    assert!(sharp > 55.0 && soft < 20.0, "sharp={sharp}, soft={soft}");
+    assert!((sharp - large).abs() < 5.0, "{sharp} vs {large}");
+    assert_eq!(measure("again.png", &source), sharp);
+    assert_eq!(measure("tiny.png", &RgbImage::new(1, 1)), 0.0);
+    let step = RgbImage::from_fn(512, 96, |x, _| Rgb([if x < 256 { 0 } else { 255 }; 3]));
+    assert!(measure("step.png", &step) > 55.0);
+}
+
+#[test]
+fn only_decode_failure_omits_sharpness() {
+    let dir = tempdir().unwrap();
+    let good = dir.path().join("good.png");
+    let bad = dir.path().join("corrupt.png");
+    RgbImage::new(32, 32).save(&good).unwrap();
+    fs::write(&bad, b"corrupt").unwrap();
+    let items = probe_and_import_batch(&ImportRequest {
+        source_paths: vec![good, bad],
+        thumbnail_cache_dir: dir.path().to_owned(),
+        thumbnail_max_edge: 0,
+        siglip_model_path: None,
+    })
+    .unwrap();
+    assert!(items.iter().all(|item| item.error.is_some()));
+    assert_eq!(items[0].sharpness_score, Some(0.0));
+    assert_eq!(items[1].sharpness_score, None);
 }

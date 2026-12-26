@@ -1,7 +1,12 @@
 import 'dart:async';
 
+import 'burst_culler.dart';
 import 'duplicate_detector.dart';
 import 'models.dart';
+import 'multilingual.dart';
+import 'scheduling.dart';
+import 'video.dart';
+import 'watermark.dart';
 
 abstract interface class CancelToken {
   factory CancelToken() = _CancelToken;
@@ -76,31 +81,66 @@ abstract interface class ServiceConnectionTester {
 final class PublishJob {
   PublishJob({
     required this.runId,
-    required this.group,
+    required PostGroup group,
     required List<MediaItem> mediaItems,
     required Map<PlatformKind, PublishTargetState> targets,
     this.skipOversizedTelegramOriginals = false,
-  }) : mediaItems = List.unmodifiable(mediaItems),
+    bool hadMediaBeforeCulling = false,
+  }) : hadMediaBeforeCulling = hadMediaBeforeCulling || mediaItems.isNotEmpty,
+       group = _activeGroup(group, mediaItems),
+       mediaItems = List.unmodifiable(activeMediaItems(mediaItems)),
        targets = Map.unmodifiable({
          for (final entry in targets.entries)
            if (entry.value.status == PublishTargetStatus.queued)
              entry.key: entry.value,
        });
 
+  // Keep the publisher's cover and membership consistent without changing the draft.
+  static PostGroup _activeGroup(PostGroup group, List<MediaItem> items) {
+    final excluded = {
+      for (final item in items)
+        if (item.isCulled) item.id,
+    };
+    if (excluded.isEmpty) return group;
+    final ids = group.mediaIds.where((id) => !excluded.contains(id)).toList();
+    return group.copyWith(
+      mediaIds: ids,
+      coverMediaId: excluded.contains(group.coverMediaId)
+          ? ids.firstOrNull
+          : group.coverMediaId,
+    );
+  }
+
   final String runId;
   final PostGroup group;
   final List<MediaItem> mediaItems;
+  final bool hadMediaBeforeCulling;
   final bool skipOversizedTelegramOriginals;
 
   /// Only queued targets are dispatched. A remotePostId means post-actions only.
   final Map<PlatformKind, PublishTargetState> targets;
 }
 
+/// Original callback shape, accepted by adapters for existing listeners.
+typedef LegacyPublishProgressCallback =
+    void Function(
+      PublishTargetStatus status, {
+      String? detail,
+      String? destinationId,
+      String? remotePostId,
+      List<String>? remotePostIds,
+      bool? isSandbox,
+      String? remoteUrl,
+      CommentDeliveryStatus? commentStatus,
+    });
+
 typedef PublishProgressCallback =
     void Function(
       PublishTargetStatus status, {
       String? detail,
       String? destinationId,
+      String? intermediateUploadId,
+      bool clearIntermediateUploadId,
       String? remotePostId,
       List<String>? remotePostIds,
       bool? isSandbox,
@@ -113,6 +153,7 @@ final class PlatformPublishResult {
     required this.platform,
     required this.status,
     this.destinationId,
+    this.intermediateUploadId,
     this.remotePostId,
     this.isSandbox,
     this.remotePostIds = const <String>[],
@@ -126,6 +167,7 @@ final class PlatformPublishResult {
   final PlatformKind platform;
   final PublishTargetStatus status;
   final String? destinationId;
+  final String? intermediateUploadId;
   final String? remotePostId;
   final bool? isSandbox;
   final List<String> remotePostIds;
@@ -142,7 +184,7 @@ abstract interface class PlatformPublisher {
   Future<PlatformPublishResult> publish(
     PublishJob job,
     CancelToken cancelToken, {
-    PublishProgressCallback? onProgress,
+    covariant LegacyPublishProgressCallback? onProgress,
   });
 }
 
@@ -254,11 +296,14 @@ abstract final class VlmFrameSelector {
   }
 }
 
+typedef CaptionGenerationRequest = VlmGenerationRequest;
+
 final class VlmGenerationRequest {
   VlmGenerationRequest({
     required this.group,
     required List<List<int>> images,
     this.localeCode = 'en',
+    Map<PlatformKind, PlatformLanguageConfig> platformLanguages = const {},
     List<ExifSummary> exif = const [],
     List<PinterestBoard> boards = const [],
     this.target = VlmGenerationTarget.allPlatforms,
@@ -274,6 +319,7 @@ final class VlmGenerationRequest {
          'Telegram does not use a separate hashtags field',
        ),
        images = List.unmodifiable(images.map(List<int>.unmodifiable)),
+       platformLanguages = Map.unmodifiable(platformLanguages),
        exif = group.includeExifInAi ? List.unmodifiable(exif) : const [],
        boards = List.unmodifiable(boards);
 
@@ -282,6 +328,7 @@ final class VlmGenerationRequest {
   /// In-memory JPEG previews prepared by the media adapter (long edge ≤768 px).
   final List<List<int>> images;
   final String localeCode;
+  final Map<PlatformKind, PlatformLanguageConfig> platformLanguages;
   final List<ExifSummary> exif;
   final List<PinterestBoard> boards;
   final VlmGenerationTarget target;
@@ -434,18 +481,32 @@ abstract interface class WorkspaceRepository {
   Future<void> saveAccountPreset(AccountPreset preset);
   Future<void> deleteAccountPreset(String presetId);
   Future<List<ScheduledPost>> loadScheduledPosts();
+
+  /// Unconditional upsert. For edits and recovery use [updateScheduledPostIfUnchanged].
   Future<void> saveScheduledPost(ScheduledPost post);
 
+  /// Returns false if the row disappeared or its status, revision or owner changed.
+  Future<bool> updateScheduledPostIfUnchanged(
+    ScheduledPost updated, {
+    required ScheduledPostStatus expectedStatus,
+    required DateTime expectedUpdatedAtUtc,
+    String? expectedClaimedBy,
+  });
+
+  /// Automatic timers must supply the deadline they were armed for.
   /// Only the caller that successfully claims a post may dispatch it.
   Future<bool> claimScheduledPost(
     String scheduleId, {
     required String instanceId,
     required DateTime claimedAtUtc,
+    DateTime? expectedScheduledAtUtc,
+    Duration graceWindow = SchedulePlanner.defaultGraceWindow,
     bool allowMissed = false,
   });
   Future<void> deleteScheduledPost(String scheduleId);
 
   Future<List<PublishRun>> loadPublishHistory();
+  Future<PublishRun?> findLatestPublishRunByScheduleId(String scheduleId);
 
   /// Inserts the run, targets and optional snapshot atomically. IDs must be new.
   Future<void> createPublishRun(
@@ -498,6 +559,8 @@ final class MediaProbeResult {
   MediaProbeResult({
     required this.sourcePath,
     required this.fileName,
+    this.kind = MediaKind.photo,
+    this.video,
     this.fileSizeBytes = 0,
     this.width = 0,
     this.height = 0,
@@ -505,6 +568,7 @@ final class MediaProbeResult {
     this.exif = const ExifSummary(),
     this.sha256,
     this.pHash,
+    this.sharpnessScore,
     this.thumbnailPath,
     List<double>? embedding,
     this.embeddingModel,
@@ -514,6 +578,8 @@ final class MediaProbeResult {
 
   final String sourcePath;
   final String fileName;
+  final MediaKind kind;
+  final VideoMetadata? video;
   final int fileSizeBytes;
   final int width;
   final int height;
@@ -521,6 +587,7 @@ final class MediaProbeResult {
   final ExifSummary exif;
   final String? sha256;
   final String? pHash;
+  final double? sharpnessScore;
   final String? thumbnailPath;
   final List<double>? embedding;
   final String? embeddingModel;
@@ -528,6 +595,45 @@ final class MediaProbeResult {
   final String? error;
 
   bool get ok => error == null;
+}
+
+abstract interface class VideoMediaClient {
+  /// Never probe hardware unless explicitly requested.
+  Future<VideoToolStatus> detectTools({
+    String? ffmpegPath,
+    String? ffprobePath,
+    bool probeHardware = false,
+  });
+
+  Future<MediaProbeResult> probeVideo(
+    String sourcePath, {
+    required String thumbnailCacheDir,
+    int coverTimestampMs = 0,
+    int maxKeyframeEdge = 768,
+    int keyframeCount = 4,
+    CancelToken? cancelToken,
+  });
+
+  Future<String> extractPosterFrame(
+    String sourcePath, {
+    required String outputPath,
+    required int timestampMs,
+    int maxEdge = 1080,
+    CancelToken? cancelToken,
+  });
+
+  Future<List<String>> extractKeyframes(
+    String sourcePath, {
+    required String outputDir,
+    int maxFrames = 4,
+    int maxEdge = 768,
+    CancelToken? cancelToken,
+  });
+
+  Future<VideoTranscodeResult> transcodeForPlatform(
+    VideoTranscodeRequest request, {
+    CancelToken? cancelToken,
+  });
 }
 
 enum MediaExportCropMode {
@@ -556,6 +662,7 @@ final class MediaExportRequest {
     this.stripGps = true,
     this.maxEdge = 1440,
     this.jpegQuality = 90,
+    this.watermark,
   });
 
   final String sourcePath;
@@ -564,6 +671,7 @@ final class MediaExportRequest {
   final bool stripGps;
   final int maxEdge;
   final int jpegQuality;
+  final WatermarkConfig? watermark;
 }
 
 final class MediaExportResult {
@@ -619,6 +727,9 @@ final class SiglipModelStatus {
       ? null
       : (bytesDownloaded / totalBytes!).clamp(0.0, 1.0);
 }
+
+/// The exporter could not confirm application of a requested watermark.
+abstract interface class WatermarkUnavailableException implements Exception {}
 
 abstract interface class MediaCoreClient {
   bool get isNativeAvailable;

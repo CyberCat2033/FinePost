@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
+import 'package:crypto/crypto.dart';
 
 import 'package:finepost_domain/finepost_domain.dart';
 
@@ -138,7 +138,7 @@ final class CloudflareR2Staging implements MediaStagingProvider {
     CloudflareR2Config config,
     String method, {
     String? key,
-    Uint8List? bytes,
+    File? file,
     CancelToken? cancelToken,
     Duration? timeoutOverride,
   }) async {
@@ -150,6 +150,21 @@ final class CloudflareR2Staging implements MediaStagingProvider {
           '$account.r2.cloudflarestorage.com',
           key == null ? '/$bucket' : '/$bucket/$key',
         );
+    final hash = file == null
+        ? null
+        : await sha256
+              .bind(
+                file.openRead().map((chunk) {
+                  if (cancelToken?.isCancelled == true) {
+                    throw const StagingException(
+                      'cancelled',
+                      'Staging cancelled',
+                    );
+                  }
+                  return chunk;
+                }),
+              )
+              .first;
     final response = await httpClient.send(
       method: method,
       uri: uri,
@@ -158,12 +173,16 @@ final class CloudflareR2Staging implements MediaStagingProvider {
         uri: uri,
         accessKeyId: config.accessKeyId.trim(),
         secretAccessKey: config.secretAccessKey.trim(),
-        payloadBytes: bytes,
-        contentType: bytes == null ? null : 'image/jpeg',
+        payloadSha256: hash?.toString(),
+        contentType: file == null
+            ? null
+            : key!.endsWith('.mp4')
+            ? 'video/mp4'
+            : 'image/jpeg',
         cacheControl: method == 'PUT' ? 'no-store' : null,
         now: clock(),
       ),
-      bodyBytes: bytes,
+      bodyFile: file,
       cancelToken: cancelToken,
       timeout: timeoutOverride ?? timeout,
     );
@@ -208,11 +227,11 @@ final class CloudflareR2Staging implements MediaStagingProvider {
             'Staged photo not found',
           );
         }
-        final bytes = await file.readAsBytes();
-        if (bytes.isEmpty) {
+        if (await file.length() == 0) {
           throw const StagingException('source_empty', 'Staged photo is empty');
         }
-        final name = '${randomHexToken(16)}.jpg';
+        final ext = path.toLowerCase().endsWith('.mp4') ? 'mp4' : 'jpg';
+        final name = '${randomHexToken(16)}.$ext';
         final key = 'staging/$name';
         _uploadedConfigs[key] = config;
         try {
@@ -220,7 +239,7 @@ final class CloudflareR2Staging implements MediaStagingProvider {
             config,
             'PUT',
             key: key,
-            bytes: bytes,
+            file: file,
             cancelToken: cancelToken,
           );
         } catch (error) {

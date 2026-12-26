@@ -1,0 +1,18 @@
+name: finepost_app_update
+description: Signed GitHub Releases updates and desktop installers for FinePost.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  cryptography: ^2.9.0
+  ffi: ^2.2.0
+  finepost_domain:
+    path: ../domain
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0

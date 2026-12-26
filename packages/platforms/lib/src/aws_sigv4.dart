@@ -18,13 +18,16 @@ abstract final class AwsSigV4Signer {
     String region = 'auto',
     String service = 's3',
     Uint8List? payloadBytes,
+    String? payloadSha256,
     String? contentType,
     String? cacheControl,
     DateTime? now,
   }) {
-    final payloadHash = payloadBytes == null || payloadBytes.isEmpty
-        ? emptyPayloadSha256
-        : sha256.convert(payloadBytes).toString();
+    final payloadHash =
+        payloadSha256 ??
+        (payloadBytes == null || payloadBytes.isEmpty
+            ? emptyPayloadSha256
+            : sha256.convert(payloadBytes).toString());
     final utc = (now ?? DateTime.now()).toUtc();
     final iso = utc.toIso8601String();
     final timestamp =

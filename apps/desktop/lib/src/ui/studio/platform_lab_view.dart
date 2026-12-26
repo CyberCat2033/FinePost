@@ -7,18 +7,26 @@ import 'package:flutter/material.dart';
 
 import '../../state/studio_view_model.dart';
 import '../dialogs/retry_dialog.dart';
+import '../dialogs/schedule_post_dialog.dart';
 import '../l10n_helpers.dart';
+import 'caption_language_pills.dart';
+import 'curation_ribbon.dart';
 import 'media_thumbnail_image.dart';
+import 'media_tools_drawer.dart';
 import 'platform_preview_stage.dart';
+import 'video_card.dart';
+import 'video_inspector_drawer.dart';
 
 class PlatformLabView extends StatefulWidget {
   const PlatformLabView({
     super.key,
     required this.viewModel,
+    this.editorKey,
     this.onMenuStateChanged,
   });
 
   final StudioViewModel viewModel;
+  final GlobalKey? editorKey;
   final void Function(MenuController controller, bool open)? onMenuStateChanged;
 
   @override
@@ -156,6 +164,7 @@ class _PlatformLabViewState extends State<PlatformLabView> {
                           ),
                         )
                       : _CenterEditorColumn(
+                          key: widget.editorKey,
                           viewModel: vm,
                           group: activeGroup,
                           mergeMenuController: _mergeMenuController,
@@ -242,11 +251,13 @@ class _GroupReel extends StatelessWidget {
                       final cover = viewModel.coverPhotoOf(group);
                       final hasDup = viewModel.groupHasDuplicates(group);
                       final isSelected = group.id == activeGroupId;
-                      final tooltip = group.mediaIds.isEmpty
+                      final tooltip = cover?.isVideo == true
+                          ? '${group.title} · ${l10n.videoDuration(videoTime(cover?.video?.durationMs ?? 0))}'
+                          : group.mediaIds.isEmpty
                           ? l10n.groupTooltipTextOnly(group.title)
                           : l10n.groupTooltip(
                               group.title,
-                              group.mediaIds.length,
+                              viewModel.keptPhotosOf(group).length,
                             );
                       final semanticLabel = hasDup
                           ? '$tooltip · ${l10n.duplicatePhotoTooltip}'
@@ -254,6 +265,7 @@ class _GroupReel extends StatelessWidget {
 
                       return DragTarget<String>(
                         onWillAcceptWithDetails: (details) =>
+                            cover?.isVideo != true &&
                             !group.mediaIds.contains(details.data),
                         onAcceptWithDetails: (details) =>
                             viewModel.movePhotoToGroup(details.data, group.id),
@@ -318,7 +330,12 @@ class _GroupReel extends StatelessWidget {
                                           child: Text(
                                             group.mediaIds.isEmpty
                                                 ? l10n.groupTextShort
-                                                : '${group.mediaIds.length}',
+                                                : cover?.isVideo == true
+                                                ? videoTime(
+                                                    cover?.video?.durationMs ??
+                                                        0,
+                                                  )
+                                                : '${viewModel.keptPhotosOf(group).length}',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: textTheme.labelSmall
@@ -385,6 +402,7 @@ class _GroupReel extends StatelessWidget {
 
 class _CenterEditorColumn extends StatelessWidget {
   const _CenterEditorColumn({
+    super.key,
     required this.viewModel,
     required this.group,
     required this.mergeMenuController,
@@ -510,11 +528,12 @@ class _CenterEditorColumn extends StatelessWidget {
     final photos = viewModel.orderedPhotosOf(group);
     final activePhoto = viewModel.activePhotoOf(group);
     final hasMedia = photos.isNotEmpty;
+    final video = viewModel.videoOf(group);
     final status = viewModel.statusOf(group);
     final (statusText, statusTone) = groupStatusPresentation(l10n, status);
     final channel = viewModel.activePreviewChannel;
     final otherGroups = viewModel.groups
-        .where((g) => g.id != group.id)
+        .where((g) => g.id != group.id && viewModel.videoOf(g) == null)
         .toList();
     final pinDraft = group.drafts[PlatformKind.pinterest];
     final pinAccount = viewModel.resolvedAccountOf(
@@ -558,7 +577,7 @@ class _CenterEditorColumn extends StatelessWidget {
     final highScale = textScale > 1.3;
     final filmstripHeight = 82.0 + ((textScale - 1.0).clamp(0.0, 1.0) * 18.0);
 
-    final lockedBadge = (group.isManualLocked && hasMedia)
+    final lockedBadge = (group.isManualLocked && hasMedia && video == null)
         ? FpSelectableTile(
             key: const Key('btn_unlock_groups'),
             borderRadius: AppRadii.pillBorder,
@@ -591,7 +610,11 @@ class _CenterEditorColumn extends StatelessWidget {
           )
         : null;
 
-    final statusBadge = FpStatusBadge(label: statusText, tone: statusTone);
+    final statusBadge =
+        status == GroupStatusKind.ready &&
+            viewModel.hasBlockedVideoTarget(group)
+        ? FpStatusBadge(label: l10n.videoReview, tone: FpStatusTone.warning)
+        : FpStatusBadge(label: statusText, tone: statusTone);
     final sensitivitySlider = Semantics(
       label: l10n.autoGroupSliderSemantics,
       child: Slider(
@@ -691,8 +714,18 @@ class _CenterEditorColumn extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  // Sensitivity slider row
-                  if (highScale)
+                  CurationRibbon(
+                    viewModel: viewModel,
+                    onOpen: (tab) => showMediaTools(context, viewModel, tab),
+                  ),
+                  const SizedBox(height: 6),
+                  if (video != null)
+                    UnifiedVideoCard(
+                      viewModel: viewModel,
+                      media: video,
+                      onInspect: () => showVideoInspector(context, viewModel),
+                    )
+                  else if (highScale)
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
@@ -744,8 +777,18 @@ class _CenterEditorColumn extends StatelessWidget {
                     ),
 
                   // Filmstrip + photo tools + IG frame controls (when group has media)
-                  if (hasMedia && activePhoto != null) ...<Widget>[
+                  if (video == null &&
+                      hasMedia &&
+                      activePhoto != null) ...<Widget>[
                     const SizedBox(height: 8),
+                    if (photos.any((photo) => photo.isCulled))
+                      Text(
+                        l10n.cullKept(
+                          viewModel.keptPhotosOf(group).length,
+                          photos.length,
+                        ),
+                        style: textTheme.labelMedium,
+                      ),
                     SizedBox(
                       height: filmstripHeight,
                       child: ListView.separated(
@@ -766,19 +809,89 @@ class _CenterEditorColumn extends StatelessWidget {
 
                           Widget buildThumb({required bool isFeedback}) {
                             return SizedBox(
-                              width: 102,
+                              width: highScale ? 164 : 102,
                               height: filmstripHeight - 8,
                               child: ClipRRect(
                                 borderRadius: AppRadii.smBorder,
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: <Widget>[
-                                    MediaThumbnailImage(
-                                      media: photo,
-                                      fit: BoxFit.cover,
-                                      preferFullRes: false,
-                                      cacheWidth: 240,
+                                    Opacity(
+                                      opacity: photo.isCulled ? 0.32 : 1,
+                                      child: MediaThumbnailImage(
+                                        media: photo,
+                                        fit: BoxFit.cover,
+                                        cacheWidth: 240,
+                                      ),
                                     ),
+                                    if (photo.sharpnessScore case final score?)
+                                      Positioned(
+                                        top: 4,
+                                        right: 4,
+                                        child: Tooltip(
+                                          message: l10n.sharpnessLabel,
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color:
+                                                  scheme.surfaceContainerHigh,
+                                              borderRadius: AppRadii.pillBorder,
+                                            ),
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                  ),
+                                              child: Text(
+                                                '${score.round()}',
+                                                style: textTheme.labelSmall,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    if (photo.isCulled && !isFeedback)
+                                      Positioned(
+                                        left: 2,
+                                        right: 2,
+                                        bottom: 2,
+                                        child: Tooltip(
+                                          message: l10n.keepAction,
+                                          child: FilledButton.tonal(
+                                            key: Key('keep_${photo.id}'),
+                                            style: FilledButton.styleFrom(
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                              minimumSize: const Size(0, 30),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 4,
+                                                  ),
+                                            ),
+                                            onPressed: () => viewModel
+                                                .toggleMediaCulled(photo.id),
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                const Icon(
+                                                  Icons.restore,
+                                                  size: 15,
+                                                ),
+                                                Flexible(
+                                                  child: Text(
+                                                    l10n.culledBadge,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: textTheme.labelSmall,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     if (isCover)
                                       Positioned(
                                         top: 4,
@@ -809,7 +922,9 @@ class _CenterEditorColumn extends StatelessWidget {
                                           ),
                                         ),
                                       ),
-                                    if (photo.isDuplicate && !isFeedback)
+                                    if (photo.isDuplicate &&
+                                        !isFeedback &&
+                                        !photo.isCulled)
                                       Positioned(
                                         left: 4,
                                         bottom: 4,
@@ -918,8 +1033,9 @@ class _CenterEditorColumn extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                           ),
                           onPressed:
-                              activePhoto.id ==
-                                  viewModel.coverPhotoOf(group)?.id
+                              activePhoto.isCulled ||
+                                  activePhoto.id ==
+                                      viewModel.coverPhotoOf(group)?.id
                               ? null
                               : viewModel.setActivePhotoAsCover,
                           icon: const Icon(Icons.star_rounded, size: 15),
@@ -1301,7 +1417,7 @@ class _CenterEditorColumn extends StatelessWidget {
                       },
                     ),
                   ],
-                  if (hasMedia) ...<Widget>[
+                  if (hasMedia && video == null) ...<Widget>[
                     const SizedBox(height: 8),
                     _InlineCheckbox(
                       key: const Key('checkbox_tg_originals'),
@@ -1495,7 +1611,12 @@ class _CenterEditorColumn extends StatelessWidget {
                             null) ...<Widget>[
                           const SizedBox(height: 10),
                           _AiErrorStrip(
-                            message: viewModel.aiErrorMessage!,
+                            message:
+                                publishErrorMessage(
+                                  l10n,
+                                  viewModel.aiErrorMessage,
+                                ) ??
+                                viewModel.aiErrorMessage!,
                             onDismiss: viewModel.clearAiError,
                           ),
                         ],
@@ -1533,6 +1654,8 @@ class _CenterEditorColumn extends StatelessWidget {
                         ),
                     ],
                   ),
+                  const SizedBox(height: 6),
+                  CaptionLanguagePills(viewModel: viewModel),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
@@ -1767,12 +1890,13 @@ class _CenterEditorColumn extends StatelessWidget {
                           runSpacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
-                            _InlineCheckbox(
-                              key: const Key('checkbox_pinterest_all'),
-                              label: l10n.optionPinterestAll,
-                              value: pinDraft?.pinterestAllPhotos == true,
-                              onChanged: viewModel.setPinterestAllPhotos,
-                            ),
+                            if (video == null)
+                              _InlineCheckbox(
+                                key: const Key('checkbox_pinterest_all'),
+                                label: l10n.optionPinterestAll,
+                                value: pinDraft?.pinterestAllPhotos == true,
+                                onChanged: viewModel.setPinterestAllPhotos,
+                              ),
                             FpStatusBadge(
                               key: const Key('badge_editor_pin_tier'),
                               label: standard
@@ -1990,10 +2114,12 @@ class _PublishSendBar extends StatelessWidget {
     final scheme = context.colorScheme;
     final semantic = context.semanticColors;
     final eligible = PublishStateMachine.eligibleTargets(group);
-    final run = viewModel.publishRunFor(group.id);
+    final run = viewModel.retryRunFor(group);
 
     final isRetry = status == GroupStatusKind.failed;
+    final blocked = viewModel.hasBlockedVideoTarget(group);
     final isDisabled =
+        blocked ||
         status == GroupStatusKind.published ||
         status == GroupStatusKind.sending ||
         status == GroupStatusKind.noTargets;
@@ -2017,7 +2143,7 @@ class _PublishSendBar extends StatelessWidget {
         key: const Key('btn_publish'),
         style: FilledButton.styleFrom(minimumSize: const Size(136, 40)),
         onPressed: null,
-        child: Text(statusLabel),
+        child: Text(blocked ? l10n.actionPublish : statusLabel),
       );
     } else {
       actionButton = FilledButton.icon(
@@ -2073,7 +2199,9 @@ class _PublishSendBar extends StatelessWidget {
         for (final platform in eligible)
           Builder(
             builder: (context) {
-              final targetState = run?.targets[platform];
+              final targetState = viewModel
+                  .targetRunFor(group.id, platform)
+                  ?.targets[platform];
               final targetStatus = targetState?.status;
               final detail = deliveryDetailText(
                 l10n,
@@ -2160,6 +2288,21 @@ class _PublishSendBar extends StatelessWidget {
       ],
     );
 
+    final scheduleButton = OutlinedButton(
+      key: const Key('btn_schedule'),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+      ),
+      onPressed:
+          eligible.isEmpty || blocked || viewModel.isPublishingGroup(group.id)
+          ? null
+          : () => showSchedulePostDialog(
+              context,
+              viewModel.scheduleController,
+              group: group,
+            ),
+      child: Text(l10n.navSchedule),
+    );
     final cancelPublishBtn =
         (status == GroupStatusKind.sending && viewModel.isPublishingActiveGroup)
         ? TextButton(
@@ -2239,7 +2382,11 @@ class _PublishSendBar extends StatelessWidget {
                     spacing: 6,
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
-                    children: <Widget>[?cancelPublishBtn, actionButton],
+                    children: <Widget>[
+                      ?cancelPublishBtn,
+                      scheduleButton,
+                      actionButton,
+                    ],
                   ),
                 ],
               )
@@ -2252,6 +2399,8 @@ class _PublishSendBar extends StatelessWidget {
                     cancelPublishBtn,
                     const SizedBox(width: 6),
                   ],
+                  scheduleButton,
+                  const SizedBox(width: 6),
                   actionButton,
                 ],
               ),

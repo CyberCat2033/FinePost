@@ -117,26 +117,26 @@ void main() {
       expect(vm.navigateBack(), isFalse);
       expect(vm.navigateForward(), isFalse);
       for (var i = 1; i <= 65; i++) {
-        vm.setNavigationPage(AppSection.values[i % 3]);
+        vm.setNavigationPage(AppSection.values[i % AppSection.values.length]);
       }
       for (var i = 64; i > 0; i--) {
         expect(vm.navigateBack(), isTrue);
-        expect(vm.section, AppSection.values[i % 3]);
+        expect(vm.section, AppSection.values[i % AppSection.values.length]);
       }
       expect(vm.canGoBack, isFalse);
       vm.setNavigationPage(vm.section);
       expect(changes, 129);
       expect(vm.navigateForward(), isTrue);
-      expect(vm.section, AppSection.settings);
+      expect(vm.section, AppSection.history);
       expect(vm.canGoForward, isTrue);
       vm.createTextPost();
       expect(vm.canGoForward, isFalse);
       expect(vm.navigateBack(), isTrue);
-      expect(vm.section, AppSection.settings);
+      expect(vm.section, AppSection.history);
       vm.simulateImportPhoto();
       expect(vm.section, AppSection.studio);
       expect(vm.navigateBack(), isTrue);
-      expect(vm.section, AppSection.settings);
+      expect(vm.section, AppSection.history);
     },
   );
 
@@ -156,6 +156,36 @@ void main() {
     expect(vm.activeGroup.mediaIds, ['p1', 'p2', 'p3']);
     expect(vm.activeGroup.drafts[ig]!.caption, 'After split');
   });
+
+  test(
+    'a hidden split template follows default languages without losing variants',
+    () {
+      const ig = PlatformKind.instagram;
+      final german = PlatformLanguageConfig(primaryLanguage: 'de');
+      vm
+        ..selectPhoto('g1', 'p3')
+        ..setSensitivity(0.85)
+        ..updateDraftCaption(ig, 'Sunrise')
+        ..setCaptionLanguage(ig, german)
+        ..updateDraftCaption(ig, 'Morgen')
+        ..setCaptionLanguage(ig, null)
+        ..setSensitivity(0.84);
+      expect(vm.groups.any((g) => g.id == 'g_split'), isFalse);
+      vm
+        ..setDefaultCaptionLanguage(ig, german)
+        ..setSensitivity(0.85)
+        ..selectGroup('g_split');
+      PlatformDraft draft() => vm.activeGroup.drafts[ig]!;
+      expect(draft().languageConfig, isNull);
+      expect(draft().caption, 'Morgen');
+      expect(draft().languageVariants['en']!.caption, 'Sunrise');
+      vm
+        ..updateDraftCaption(ig, 'Sonnenaufgang')
+        ..setDefaultCaptionLanguage(ig, PlatformLanguageConfig());
+      expect(draft().caption, 'Sunrise');
+      expect(draft().languageVariants['de']!.caption, 'Sonnenaufgang');
+    },
+  );
 
   test('moving the cover locks both groups through regrouping', () {
     final destination = vm.groups[1];

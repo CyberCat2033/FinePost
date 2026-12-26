@@ -632,9 +632,55 @@ void main() {
     },
   );
 
-  void checkV4(Database db) {
-    expect(SqliteWorkspaceRepository.schemaVersion, 4);
-    expect(db.userVersion, 4);
+  const v5Columns = {
+    'media_items': {
+      'sharpness_score': 'REAL',
+      'is_culled': 'INTEGER',
+      'cull_reason': 'TEXT',
+      'burst_group_id': 'TEXT',
+    },
+    'post_groups': {'watermark_json': 'TEXT'},
+    'platform_drafts': {
+      'language_config_json': 'TEXT',
+      'language_variants_json': 'TEXT',
+    },
+  };
+
+  const v6Columns = {
+    'media_items': {'media_kind': 'TEXT', 'video_metadata_json': 'TEXT'},
+    'publish_targets': {'intermediate_upload_id': 'TEXT'},
+  };
+
+  void downgradeColumns(Database db, int version) {
+    for (final table in [
+      ...v6Columns.entries,
+      if (version < 5) ...v5Columns.entries,
+    ]) {
+      for (final column in table.value.keys) {
+        db.execute('ALTER TABLE ${table.key} DROP COLUMN $column');
+      }
+    }
+    db.execute("DELETE FROM app_settings WHERE key='videoExport'");
+    db.userVersion = version;
+  }
+
+  void checkV6(Database db) {
+    expect(SqliteWorkspaceRepository.schemaVersion, 6);
+    expect(db.userVersion, 6);
+    for (final table in [...v5Columns.entries, ...v6Columns.entries]) {
+      final columns = db.select('PRAGMA table_info(${table.key})');
+      for (final column in table.value.entries) {
+        final info = columns.singleWhere((r) => r['name'] == column.key);
+        expect(info['type'], column.value);
+        final defaultValue = switch (column.key) {
+          'is_culled' => '0',
+          'media_kind' => "'photo'",
+          _ => null,
+        };
+        expect(info['notnull'], defaultValue == null ? 0 : 1);
+        expect(info['dflt_value'], defaultValue);
+      }
+    }
     expect(
       db.select('PRAGMA table_info(publish_runs)').map((r) => r['name']),
       contains('schedule_id'),
@@ -672,6 +718,547 @@ void main() {
     updatedAtUtc: time,
   );
 
+  const mark = WatermarkConfig(
+    mode: WatermarkMode.png,
+    logoPath: '/images/印.png',
+    anchor: WatermarkAnchor.centerLeft,
+    opacity: 0.9,
+    scale: 0.4,
+    marginRatio: 0.06,
+    applyToTelegramOriginals: true,
+  );
+  final bilingual = PlatformLanguageConfig(
+    primaryLanguage: 'EN',
+    secondaryLanguage: 'RU',
+    bilingualSeparator: '\n—\n',
+  );
+
+  final video = MediaItem(
+    id: 'clip',
+    kind: MediaKind.video,
+    fileName: 'clip.mov',
+    sourcePath: '/video/clip.mov',
+    thumbnailPath: '/cache/cover.jpg',
+    width: 1920,
+    height: 1080,
+    fileSizeBytes: 12345678,
+    video: VideoMetadata(
+      durationMs: 12000,
+      fps: 29.97,
+      videoCodec: 'H264',
+      audioCodec: 'AAC',
+      hasAudio: true,
+      bitrateBps: 8000000,
+      rotationDegrees: 90,
+      coverTimestampMs: 3000,
+      keyframePaths: ['/cache/1.jpg', '/cache/2.jpg'],
+      hasGpsMetadata: true,
+    ),
+  );
+
+  test(
+    'v5 rows migrate as photos and v6 repairs a partially added column set',
+    () async {
+      final repo = open();
+      await seed(repo);
+      final scored = photo.copyWith(sharpnessScore: 44.5);
+      await repo.saveMediaItems([scored]);
+      await repo.close();
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      downgradeColumns(db, 5);
+      final upgraded = open();
+      checkV6(db);
+      expect(await upgraded.loadMediaItems(), [scored, second]);
+      await checkPersistentData(upgraded);
+      await upgraded.saveMediaItems([video]);
+      await upgraded.close();
+      db.execute('''
+      ALTER TABLE publish_targets DROP COLUMN intermediate_upload_id;
+      PRAGMA user_version = 5;
+    ''');
+      for (var i = 0; i < 2; i++) {
+        final reopened = open();
+        checkV6(db);
+        expect(await reopened.loadMediaItems(), [scored, second, video]);
+        await checkPersistentData(reopened);
+        await reopened.close();
+      }
+    },
+  );
+
+  test(
+    'v6 media, history and scheduled frames survive reopen and item updates',
+    () async {
+      final repo = open();
+      await repo.saveMediaItems([photo, video]);
+      final capture = snapshot.copyWith(
+        media: [
+          PublishedMediaFrame(
+            mediaId: video.id,
+            fileName: video.fileName,
+            sourcePath: video.sourcePath,
+            previewPath: video.thumbnailPath,
+            kind: video.kind,
+            video: video.video,
+          ),
+        ],
+      );
+      await repo.createPublishRun(run, snapshot: capture);
+      await repo.saveScheduledPost(scheduled(capture: capture));
+      await repo.close();
+      final reopened = open();
+      expect(await reopened.loadMediaItems(), [photo, video]);
+      expect(await reopened.loadPublishSnapshot(run.id), capture);
+      expect((await reopened.loadScheduledPosts()).single.snapshot, capture);
+      final changed = video.copyWith(
+        video: video.video!.copyWith(coverTimestampMs: 100),
+      );
+      await reopened.saveMediaItems([changed]);
+      expect(await reopened.loadMediaItems(), [photo, changed]);
+      final replacement = photo.copyWith(id: video.id);
+      await reopened.saveMediaItems([replacement]);
+      expect(await reopened.loadMediaItems(), [photo, replacement]);
+      expect(await reopened.loadPublishSnapshot(run.id), capture);
+    },
+  );
+
+  test(
+    'invalid metadata leaves the video kind, poster and adjacent rows intact',
+    () async {
+      final repo = open();
+      final other = video.copyWith(id: 'other');
+      await repo.saveMediaItems([photo, video, other]);
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      for (final raw in [
+        null,
+        '{',
+        '[]',
+        '{}',
+        '{"durationMs":-1}',
+        '{"durationMs":"bad"}',
+        '{"durationMs":123,"keyframePaths":[42]}',
+      ]) {
+        db.execute('UPDATE media_items SET video_metadata_json=? WHERE id=?', [
+          raw,
+          video.id,
+        ]);
+        expect(await repo.loadMediaItems(), [
+          photo,
+          video.copyWith(video: null),
+          other,
+        ]);
+      }
+    },
+  );
+
+  test(
+    'intermediate uploads persist independently and can be replaced and cleared',
+    () async {
+      const ig = PlatformKind.instagram;
+      const pin = PlatformKind.pinterest;
+      final repo = open();
+      final uploading = run.copyWith(
+        targets: {
+          ig: PublishTargetState(
+            platform: ig,
+            status: PublishTargetStatus.staging,
+            intermediateUploadId: 'container',
+            updatedAt: time,
+          ),
+          pin: PublishTargetState(
+            platform: pin,
+            status: PublishTargetStatus.partialFailed,
+            remotePostIds: ['confirmed'],
+            intermediateUploadId: 'media',
+            updatedAt: time,
+          ),
+        },
+      );
+      await repo.createPublishRun(uploading);
+      await repo.close();
+      final reopened = open();
+      final restored = (await reopened.loadPublishHistory()).single;
+      expect(restored, uploading);
+      expect(restored.targets[ig]!.effectiveRemotePostIds, isEmpty);
+      expect(restored.targets[pin]!.effectiveRemotePostIds, ['confirmed']);
+      final updated = restored.copyWith(
+        targets: {
+          ig: restored.targets[ig]!.copyWith(
+            intermediateUploadId: 'replacement',
+          ),
+          pin: restored.targets[pin]!.copyWith(intermediateUploadId: null),
+        },
+      );
+      await reopened.savePublishRun(updated);
+      expect(await reopened.loadPublishHistory(), [updated]);
+    },
+  );
+
+  test(
+    'video metadata privacy persists independently of photo GPS removal',
+    () async {
+      final repo = open();
+      final prefs = settings.copyWith(
+        defaultStripGps: true,
+        videoExport: settings.videoExport.copyWith(stripMetadata: false),
+      );
+      await repo.saveSettings(prefs);
+      await repo.close();
+      final reopened = open();
+      final restored = await reopened.loadSettings();
+      expect(restored.defaultStripGps, isTrue);
+      expect(restored.videoExport.stripMetadata, isFalse);
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      db.execute("""UPDATE app_settings SET value_json='{"maxExportWidth":720}'
+                  WHERE key='videoExport'""");
+      final legacy = await reopened.loadSettings();
+      expect(legacy.videoExport.maxExportWidth, 720);
+      expect(legacy.videoExport.stripMetadata, isTrue);
+      expect(legacy.defaultStripGps, isTrue);
+    },
+  );
+
+  test(
+    'video export settings round-trip and damaged values restore CPU defaults',
+    () async {
+      final repo = open();
+      const custom = VideoExportSettings(
+        ffmpegPath: '/local tools/ffmpeg',
+        ffprobePath: '/local tools/ffprobe',
+        enableHardwareEncoding: true,
+        autoTranscodeTelegramOver50Mb: true,
+        maxExportWidth: 720,
+        maxExportHeight: 1280,
+      );
+      final prefs = settings.copyWith(videoExport: custom);
+      await repo.saveSettings(prefs);
+      await repo.close();
+      final reopened = open();
+      expect(await reopened.loadSettings(), prefs);
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      for (final raw in [
+        '{',
+        '{"enableHardwareEncoding":"true"}',
+        '{"enableHardwareEncoding":true,"maxExportWidth":0}',
+      ]) {
+        db.execute(
+          "UPDATE app_settings SET value_json=? WHERE key='videoExport'",
+          [raw],
+        );
+        expect(await reopened.loadSettings(), settings);
+      }
+      await reopened.saveSettings(settings);
+      expect(await reopened.loadSettings(), settings);
+    },
+  );
+
+  test(
+    'v5 round-trips culling, watermark override and multilingual drafts, then clears them',
+    () async {
+      final repo = open();
+      await seed(repo);
+      final frame = photo.copyWith(
+        sharpnessScore: 18.125,
+        isCulled: true,
+        cullReason: CullReason.burstDuplicate,
+        burstGroupId: 'burst:two',
+      );
+      final best = second.copyWith(
+        sharpnessScore: 124.5,
+        burstGroupId: 'burst:two',
+      );
+      final draft = group.drafts[PlatformKind.pinterest]!.copyWith(
+        languageConfig: bilingual,
+        languageVariants: {
+          'en+ru': CaptionVariant(
+            caption: 'Evening / Вечер',
+            title: 'Moon',
+            hashtags: ['#peak', '#гора'],
+          ),
+          'ja': CaptionVariant(caption: '月'),
+        },
+      );
+      final configured = group.copyWith(
+        watermarkOverride: mark,
+        drafts: {...group.drafts, draft.platform: draft},
+      );
+      final disabled = text.copyWith(
+        watermarkOverride: const WatermarkConfig.off(),
+      );
+      await repo.saveMediaItems([frame, best]);
+      await repo.saveGroup(configured);
+      await repo.saveGroup(disabled);
+      await repo.close();
+      final reopened = open();
+      expect(await reopened.loadMediaItems(), [frame, best]);
+      expect(await reopened.loadGroups(), [disabled, configured]);
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      expect(
+        db
+            .select("SELECT cull_reason FROM media_items WHERE id='one'")
+            .single['cull_reason'],
+        'burst_duplicate',
+      );
+      await reopened.saveMediaItems([photo, second]);
+      await reopened.saveGroup(group);
+      expect(await reopened.loadMediaItems(), [photo, second]);
+      expect(await reopened.loadGroups(), [disabled, group]);
+    },
+  );
+
+  test(
+    'v5 settings and snapshot watermark survive reopen and history merging',
+    () async {
+      final repo = open();
+      final prefs = settings.copyWith(
+        defaultWatermark: mark,
+        defaultCaptionLanguages: {
+          PlatformKind.telegram: bilingual,
+          PlatformKind.instagram: PlatformLanguageConfig(
+            primaryLanguage: 'zh-Hant',
+          ),
+        },
+        cullBlurThreshold: 16.25,
+        cullBurstHammingThreshold: 13,
+      );
+      final capture = snapshot.copyWith(
+        watermark: mark,
+        watermarkLogoSha256: 'ab' * 32,
+        coverMediaId: 'one',
+      );
+      await repo.saveSettings(prefs);
+      await repo.createPublishRun(run, snapshot: capture.copyWith(targets: {}));
+      await repo.savePublishSnapshot(snapshot);
+      await repo.saveScheduledPost(scheduled(capture: capture));
+      await repo.close();
+      final reopened = open();
+      expect(await reopened.loadSettings(), prefs);
+      expect(await reopened.loadPublishSnapshot(run.id), capture);
+      expect((await reopened.loadScheduledPosts()).single.snapshot, capture);
+      final index = await reopened.loadPublishSearchIndex();
+      expect(index[run.id], contains('mountain'));
+      expect(index[run.id], isNot(contains('印.png')));
+    },
+  );
+
+  test(
+    'bad v5 JSON is isolated per field, variant, platform and snapshot',
+    () async {
+      final repo = open();
+      await seed(repo);
+      await repo.savePublishSnapshot(snapshot);
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      db.execute(r'''
+      UPDATE media_items SET cull_reason='unknown' WHERE id='one';
+      UPDATE post_groups SET watermark_json='{' WHERE id='photos';
+      UPDATE platform_drafts SET language_config_json='[]', language_variants_json='invalid';
+      UPDATE platform_drafts SET language_variants_json='{
+        "ru":{"caption":"Горы","hashtags":["#лес"]},
+        "de":{"caption":42},"fr":{"caption":"soir","hashtags":[1]},
+        "bad+key+name":{"caption":"ignored"},"pt":false
+      }' WHERE platform='pinterest';
+      UPDATE app_settings SET value_json='{' WHERE key='defaultWatermark';
+      UPDATE app_settings SET value_json='{"telegram":{"primaryLanguage":"RU"},
+        "instagram":{"primaryLanguage":"??"},"unknown":{}}' WHERE key='defaultCaptionLanguages';
+      UPDATE app_settings SET value_json='"bad"' WHERE key='cullBlurThreshold';
+      UPDATE app_settings SET value_json='72' WHERE key='cullBurstHammingThreshold';
+      UPDATE publish_snapshots SET targets_json=json_set(targets_json, '$.watermark',
+        json('{"mode":"text","text":[],"applyToTelegramOriginals":true}'));
+    ''');
+      expect(await repo.loadMediaItems(), [photo, second]);
+      final groups = await repo.loadGroups();
+      expect(groups.first, text);
+      final loaded = groups.last;
+      expect(loaded.watermarkOverride!.isEnabled, isTrue);
+      expect(loaded.watermarkOverride!.validate(), isNotNull);
+      final draft = loaded.drafts[PlatformKind.pinterest]!;
+      expect(draft.languageConfig, isNull);
+      expect(draft.caption, group.drafts[draft.platform]!.caption);
+      expect(draft.languageVariants, {
+        'ru': CaptionVariant(caption: 'Горы', hashtags: ['#лес']),
+      });
+      expect(loaded.drafts[PlatformKind.instagram]!.languageVariants, isEmpty);
+      expect(
+        await repo.loadSettings(),
+        settings.copyWith(
+          defaultCaptionLanguages: {
+            PlatformKind.telegram: PlatformLanguageConfig(
+              primaryLanguage: 'ru',
+            ),
+          },
+        ),
+      );
+      expect(
+        await repo.loadPublishSnapshot(run.id),
+        snapshot.copyWith(hasCorruptWatermark: true),
+      );
+      db.execute("UPDATE publish_snapshots SET targets_json='{'");
+      expect(await repo.loadPublishSnapshot(run.id), isNull);
+      expect(
+        (await repo.loadPublishSearchIndex())[run.id],
+        group.title.toLowerCase(),
+      );
+    },
+  );
+
+  test(
+    'corrupt watermarks quarantine only the damaged schedule and block claims',
+    () async {
+      final repo = open();
+      final valid = scheduled(
+        id: 'valid',
+        capture: snapshot.copyWith(watermark: mark),
+      );
+      await repo.saveScheduledPost(valid);
+      await repo.saveScheduledPost(scheduled(id: 'damaged'));
+      await repo.createPublishRun(run, snapshot: snapshot);
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      for (final raw in [
+        '[]',
+        '"bad"',
+        '{}',
+        '{"mode":"png"}',
+        '{"mode":"text","text":[]}',
+        '{"mode":"unknown"}',
+      ]) {
+        db.execute(
+          r"""
+        UPDATE scheduled_posts SET snapshot_json=json_set(snapshot_json,
+          '$.targets.watermark',json(?)) WHERE id='damaged'
+      """,
+          [raw],
+        );
+        db.execute(
+          r"UPDATE publish_snapshots SET targets_json=json_set(targets_json, '$.watermark', json(?))",
+          [raw],
+        );
+        expect(await repo.loadScheduledPosts(), [valid], reason: raw);
+        expect(
+          await repo.claimScheduledPost(
+            'damaged',
+            instanceId: 'worker',
+            claimedAtUtc: time,
+            allowMissed: true,
+          ),
+          isFalse,
+        );
+        expect(
+          await repo.loadPublishSnapshot(run.id),
+          snapshot.copyWith(hasCorruptWatermark: true),
+        );
+      }
+      expect(db.select('SELECT id FROM scheduled_posts'), hasLength(2));
+      db.execute(r"""
+      UPDATE scheduled_posts SET snapshot_json=json_set(snapshot_json, '$.targets.watermark', null) WHERE id='damaged';
+      UPDATE publish_snapshots SET targets_json=json_set(targets_json, '$.watermark', null);
+    """);
+      expect(await repo.loadPublishSnapshot(run.id), snapshot);
+      expect(
+        await repo.loadScheduledPosts(),
+        containsAll([valid, scheduled(id: 'damaged')]),
+      );
+      db.execute(
+        "UPDATE scheduled_posts SET snapshot_json=? WHERE id='damaged'",
+        [
+          jsonEncode({
+            ...snapshot.toJson(),
+            'watermark': {'mode': 'unknown'},
+          }),
+        ],
+      );
+      expect(await repo.loadScheduledPosts(), [valid]);
+      await repo.saveScheduledPost(
+        scheduled(
+          id: 'damaged',
+          capture: snapshot.copyWith(hasCorruptWatermark: true),
+        ),
+      );
+      expect(await repo.loadScheduledPosts(), [valid]);
+    },
+  );
+
+  test(
+    'nested settings reject credentials before replacing existing values',
+    () async {
+      final repo = open();
+      await repo.saveSettings(settings);
+      for (final config in [
+        settings.copyWith(
+          videoExport: const VideoExportSettings(ffmpegPath: 'token=invalid'),
+        ),
+        settings.copyWith(
+          videoExport: const VideoExportSettings(ffprobePath: 'token=invalid'),
+        ),
+        settings.copyWith(
+          defaultWatermark: const WatermarkConfig(
+            mode: WatermarkMode.text,
+            text: 'token=invalid',
+          ),
+        ),
+        settings.copyWith(
+          defaultCaptionLanguages: {
+            PlatformKind.telegram: bilingual.copyWith(
+              bilingualSeparator: 'token=invalid',
+            ),
+          },
+        ),
+      ]) {
+        await expectLater(repo.saveSettings(config), throwsFormatException);
+        expect(await repo.loadSettings(), settings);
+      }
+    },
+  );
+
+  test('v4 to v6 preserves existing rows, defaults and repeated opens', () async {
+    final repo = open();
+    await seed(repo);
+    await repo.saveScheduledPost(scheduled());
+    await repo.savePublishSnapshot(snapshot);
+    await repo.close();
+    final db = sqlite3.open(path);
+    addTearDown(db.dispose);
+    downgradeColumns(db, 4);
+    db.execute(
+      "DELETE FROM app_settings WHERE key IN ('defaultWatermark', 'defaultCaptionLanguages', 'cullBlurThreshold', 'cullBurstHammingThreshold')",
+    );
+    for (var i = 0; i < 2; i++) {
+      final upgraded = open();
+      checkV6(db);
+      expect(await upgraded.loadMediaItems(), [photo, second]);
+      expect(await upgraded.loadGroups(), [text, group]);
+      expect(await upgraded.loadScheduledPosts(), [scheduled()]);
+      expect(await upgraded.loadPublishSnapshot(run.id), snapshot);
+      await checkPersistentData(upgraded);
+      await upgraded.close();
+    }
+  });
+
+  test(
+    'v5 migration retries partial upgrades without overwriting existing scores',
+    () async {
+      final repo = open();
+      await repo.saveMediaItems([photo.copyWith(sharpnessScore: 76.5)]);
+      await repo.close();
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      db.execute('''
+      ALTER TABLE media_items DROP COLUMN is_culled;
+      ALTER TABLE platform_drafts DROP COLUMN language_config_json;
+      PRAGMA user_version = 4;
+    ''');
+      final upgraded = open();
+      checkV6(db);
+      expect((await upgraded.loadMediaItems()).single.sharpnessScore, 76.5);
+    },
+  );
+
   test(
     'v3 preserves existing schedule links and snapshots without a tier',
     () async {
@@ -681,14 +1268,14 @@ void main() {
       await repo.close();
       final db = sqlite3.open(path);
       addTearDown(db.dispose);
+      downgradeColumns(db, 3);
       db.execute("""
       DROP TABLE scheduled_posts;
       UPDATE publish_snapshots SET targets_json =
         json_remove(targets_json, '\$.pinterest.standardAccess');
-      PRAGMA user_version = 3;
     """);
       final upgraded = open();
-      checkV4(db);
+      checkV6(db);
       expect(await upgraded.loadPublishHistory(), [linked]);
       final legacy = (await upgraded.loadPublishSnapshot(
         run.id,
@@ -722,7 +1309,94 @@ void main() {
       );
       db.execute('DROP TABLE scheduled_posts');
       await open().close();
-      checkV4(db);
+      checkV6(db);
+    },
+  );
+
+  test(
+    'v4 rejects an indexable schedule table missing a required column',
+    () async {
+      await open().close();
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      db.execute('''
+      ALTER TABLE scheduled_posts DROP COLUMN snapshot_json;
+      PRAGMA user_version = 3;
+    ''');
+      expect(() => open(), throwsA(isA<SqliteException>()));
+      expect(db.userVersion, 3);
+    },
+  );
+
+  test(
+    'bad JSON, unknown enums and wrong types leave valid posts runnable',
+    () async {
+      final repo = open();
+      final valid = scheduled();
+      for (final id in ['bad-json', 'bad-status', 'bad-type', valid.id]) {
+        await repo.saveScheduledPost(scheduled(id: id));
+      }
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      db.execute('''
+      UPDATE scheduled_posts SET snapshot_json='{' WHERE id='bad-json';
+      UPDATE scheduled_posts SET status='unknown' WHERE id='bad-status';
+      UPDATE scheduled_posts SET snapshot_json='{"runId":42}' WHERE id='bad-type';
+    ''');
+      expect(await repo.loadScheduledPosts(), [valid]);
+      expect(
+        await repo.claimScheduledPost(
+          valid.id,
+          instanceId: 'live',
+          claimedAtUtc: time,
+          expectedScheduledAtUtc: time,
+        ),
+        isTrue,
+      );
+      expect(db.select('SELECT id FROM scheduled_posts'), hasLength(4));
+    },
+  );
+
+  test(
+    'queue and History freeze Telegram policy and default legacy JSON to false',
+    () async {
+      final repo = open();
+      final capture = snapshot.copyWith(
+        skipOversizedTelegramOriginals: true,
+        media: const [
+          PublishedMediaSnapshot(
+            mediaId: 'shot',
+            fileName: 'shot.jpg',
+            sourcePath: '/home/user/botanical/shot.jpg',
+          ),
+        ],
+        targets: {
+          PlatformKind.telegram: PublishedTargetSnapshot(
+            platform: PlatformKind.telegram,
+            caption: 'Basic photography guide',
+          ),
+        },
+      );
+      await repo.saveScheduledPost(scheduled(capture: capture));
+      await repo.createPublishRun(run, snapshot: capture);
+      expect((await repo.loadScheduledPosts()).single.snapshot, capture);
+      expect(await repo.loadPublishSnapshot(run.id), capture);
+      expect(
+        (await repo.loadPublishSearchIndex())[run.id],
+        contains('basic photography guide'),
+      );
+
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      db.execute(r'''
+      UPDATE scheduled_posts SET snapshot_json =
+        json_remove(snapshot_json, '$.targets.skipOversizedTelegramOriginals');
+      UPDATE publish_snapshots SET targets_json =
+        json_remove(targets_json, '$.skipOversizedTelegramOriginals');
+    ''');
+      final legacy = capture.copyWith(skipOversizedTelegramOriginals: false);
+      expect((await repo.loadScheduledPosts()).single.snapshot, legacy);
+      expect(await repo.loadPublishSnapshot(run.id), legacy);
     },
   );
 
@@ -778,6 +1452,7 @@ void main() {
         post.id,
         instanceId: owner,
         claimedAtUtc: at.toLocal(),
+        expectedScheduledAtUtc: post.scheduledAtUtc,
         allowMissed: allow,
       );
       expect(await claim(repo, 'one'), isFalse);
@@ -810,6 +1485,154 @@ void main() {
         await repo.saveScheduledPost(post.copyWith(status: status));
         expect(await claim(other, 'two', allow: true), isFalse);
       }
+    },
+  );
+
+  test(
+    'automatic claims require the exact due deadline within grace',
+    () async {
+      final timer = open();
+      final editor = open();
+      final post = scheduled();
+      await timer.saveScheduledPost(post);
+      final postponed = time.add(const Duration(microseconds: 1));
+      expect(
+        await editor.updateScheduledPostIfUnchanged(
+          post.copyWith(scheduledAtUtc: postponed, updatedAtUtc: postponed),
+          expectedStatus: post.status,
+          expectedUpdatedAtUtc: time,
+        ),
+        isTrue,
+      );
+      Future<bool> claim(DateTime now, DateTime? expected) =>
+          timer.claimScheduledPost(
+            post.id,
+            instanceId: 'timer',
+            claimedAtUtc: now.toLocal(),
+            expectedScheduledAtUtc: expected?.toLocal(),
+          );
+      expect(await claim(time, postponed), isFalse);
+      expect(await claim(postponed, time), isFalse);
+      expect(await claim(postponed, null), isFalse);
+      final cutoff = postponed.add(const Duration(seconds: 30));
+      expect(
+        await claim(cutoff.add(const Duration(microseconds: 1)), postponed),
+        isFalse,
+      );
+      expect(await claim(cutoff, postponed), isTrue);
+    },
+  );
+
+  test(
+    'stale edits cannot replace a newer revision, claim or publication',
+    () async {
+      final editor = open();
+      final worker = open();
+      final post = scheduled();
+      final at = time.add(const Duration(seconds: 1));
+      await editor.saveScheduledPost(post);
+      Future<bool> reschedule() => editor.updateScheduledPostIfUnchanged(
+        post.copyWith(scheduledAtUtc: at, updatedAtUtc: at),
+        expectedStatus: post.status,
+        expectedUpdatedAtUtc: post.updatedAtUtc,
+      );
+      expect(await reschedule(), isTrue);
+      expect(await reschedule(), isFalse);
+      expect(
+        await worker.claimScheduledPost(
+          post.id,
+          instanceId: 'worker',
+          claimedAtUtc: at,
+          expectedScheduledAtUtc: at,
+        ),
+        isTrue,
+      );
+      expect(await reschedule(), isFalse);
+      final running = (await worker.loadScheduledPosts()).single;
+      expect(running.status, ScheduledPostStatus.running);
+      final published = running.copyWith(
+        status: ScheduledPostStatus.published,
+        claimedBy: null,
+        claimedAtUtc: null,
+      );
+      Future<bool> finish(String owner) =>
+          worker.updateScheduledPostIfUnchanged(
+            published,
+            expectedStatus: running.status,
+            expectedUpdatedAtUtc: at,
+            expectedClaimedBy: owner,
+          );
+      expect(await finish('stale'), isFalse);
+      expect(await finish('worker'), isTrue);
+      expect(await reschedule(), isFalse);
+      expect(
+        await editor.updateScheduledPostIfUnchanged(
+          post.copyWith(status: ScheduledPostStatus.cancelled),
+          expectedStatus: post.status,
+          expectedUpdatedAtUtc: at,
+        ),
+        isFalse,
+      );
+      expect(await editor.loadScheduledPosts(), [published]);
+    },
+  );
+
+  test(
+    'crash recovery uses the latest linked run and keeps confirmed IDs',
+    () async {
+      final repo = open();
+      final post = scheduled().copyWith(
+        status: ScheduledPostStatus.running,
+        claimedBy: 'old',
+        claimedAtUtc: time,
+      );
+      await repo.saveScheduledPost(post);
+      final linked = run.copyWith(scheduleId: post.id);
+      await repo.createPublishRun(linked);
+      await repo.createPublishRun(older.copyWith(scheduleId: post.id));
+      final now = time.add(const Duration(minutes: 1));
+      await repo.createPublishRun(
+        run.copyWith(id: 'other', scheduleId: 'other', createdAt: now),
+      );
+      await repo.close();
+      final reopened = open();
+      expect(
+        await reopened.findLatestPublishRunByScheduleId('missing'),
+        isNull,
+      );
+      final latest = (await reopened.findLatestPublishRunByScheduleId(
+        post.id,
+      ))!;
+      expect(latest, linked);
+      final recovered = SchedulePlanner.reconcileOnStartup(
+        await reopened.loadScheduledPosts(),
+        now,
+        'new',
+        linkedRunsByScheduleId: {post.id: latest},
+      ).single;
+      expect(recovered.status, ScheduledPostStatus.partiallyPublished);
+      expect(recovered.lastRunId, linked.id);
+      expect(
+        await reopened.updateScheduledPostIfUnchanged(
+          recovered,
+          expectedStatus: post.status,
+          expectedUpdatedAtUtc: time,
+          expectedClaimedBy: post.claimedBy,
+        ),
+        isTrue,
+      );
+      expect(await reopened.loadScheduledPosts(), [recovered]);
+      expect(
+        await reopened.claimScheduledPost(
+          post.id,
+          instanceId: 'new',
+          claimedAtUtc: now,
+          allowMissed: true,
+        ),
+        isFalse,
+      );
+      final saved = (await reopened.findLatestPublishRunByScheduleId(post.id))!;
+      expect(saved.targets[target.platform]!.remotePostIds, ['42', '43']);
     },
   );
 
@@ -884,7 +1707,7 @@ void main() {
   }
 
   test(
-    'history v2 to v4 keeps legacy snapshots, metrics and targets',
+    'history v2 to v6 keeps legacy snapshots, metrics and targets',
     () async {
       final db = createV2(_historyV2);
       db.execute('''
@@ -898,7 +1721,7 @@ void main() {
         (1,'run','telegram','available',108,'{"views":17}',NULL,NULL);
     ''');
       final repo = open();
-      checkV4(db);
+      checkV6(db);
       final history = (await repo.loadPublishHistory()).single;
       expect(history.coverPreviewPath, 'preview.jpg');
       expect(history.targets[bot.platform]!.instagramAuthMode, isNull);
@@ -941,14 +1764,14 @@ void main() {
       await repo.close();
       final db = sqlite3.open(path);
       addTearDown(db.dispose);
+      downgradeColumns(db, 3);
       db.execute('''
         DROP TABLE scheduled_posts;
         ALTER TABLE publish_runs DROP COLUMN schedule_id;
         ALTER TABLE publish_targets DROP COLUMN instagram_auth_mode;
-        PRAGMA user_version = 3;
       ''');
       final upgraded = open();
-      checkV4(db);
+      checkV6(db);
       final targets = (await upgraded.loadPublishHistory()).single.targets;
       expect(targets[PlatformKind.instagram]!.instagramAuthMode, isNull);
       await upgraded.savePublishRun(run);
@@ -957,7 +1780,7 @@ void main() {
     },
   );
 
-  test('multi-account v2 to v4 preserves routing and adds history', () async {
+  test('multi-account v2 to v6 preserves routing and adds history', () async {
     final db = createV2(_accountsV2);
     db.execute('''
       INSERT INTO platform_accounts VALUES
@@ -972,7 +1795,7 @@ void main() {
       INSERT INTO cached_boards VALUES ('pinterest','pin_a','b','Private','','secret',109);
     ''');
     final repo = open();
-    checkV4(db);
+    checkV6(db);
     expect(await repo.loadAccounts(), [ig, bot]);
     expect(await repo.loadTelegramChannels(), [channel]);
     expect(await repo.loadAccountPresets(), [preset]);
@@ -1004,7 +1827,7 @@ void main() {
   });
 
   test(
-    'v1 to v4 migration preserves every stored column and supports scoped writes',
+    'v1 to v6 migration preserves every stored column and supports scoped writes',
     () async {
       Directory(p.dirname(path)).createSync(recursive: true);
       final db = sqlite3.open(path);
@@ -1025,7 +1848,7 @@ void main() {
           table: db.select('SELECT * FROM $table ORDER BY rowid'),
       };
       final repo = open();
-      checkV4(db);
+      checkV6(db);
       for (final entry in original.entries) {
         final columns = entry.value.columnNames.join(',');
         final rows = db.select(
@@ -1124,7 +1947,7 @@ void main() {
     expect(db.select('SELECT * FROM cached_boards').single['synced_at'], 108);
     db.execute('DROP TABLE cached_boards_v1');
     expect((await open().loadCachedBoards()).single.id, 'b');
-    checkV4(db);
+    checkV6(db);
   });
 
   test(
@@ -1285,7 +2108,7 @@ void main() {
         await repo.close();
         final db = sqlite3.open(path);
         try {
-          checkV4(db);
+          checkV6(db);
           expect(db.select('PRAGMA journal_mode').single.values.single, 'wal');
           expect(
             db
@@ -1610,7 +2433,7 @@ void main() {
       await repo.close();
       final migrated = sqlite3.open(path);
       try {
-        checkV4(migrated);
+        checkV6(migrated);
         expect(
           migrated
               .select('SELECT profile_id, schedule_id FROM publish_runs')

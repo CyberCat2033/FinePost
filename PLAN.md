@@ -14,10 +14,13 @@
 | 7.1 | История постов (Вариант B), иммутабельные снапшоты и статистика TG/IG/Pinterest | `done` |
 | 7.2a | Совместимость Instagram Unified Login / Facebook Login for Business (SUAT, dual-mode) | `done` |
 | 7.2b | Мультиаккаунты, каналы Telegram и Quick Presets (Вариант A, `feat/multi-accounts` → `main`) | `done` |
-| 7.2c | Отложенный постинг (Вариант B, Calendar Queue и баннер `Missed`) | `pending` — следующий этап |
-| 7.3 | Автоотбор смазанных/похожих кадров, настраиваемые водяные знаки и мультиязычные подписи | `pending` |
-| 7.4 | Видео и Reels (CPU-safe `ffmpeg`/`ffprobe` + опциональный HW-экспорт, TG/IG/Pinterest) | `pending` |
-| 8 | Публичный OAuth (Instagram, Pinterest) и Hosted R2 Staging (серверный брокер, без App Secret на клиенте) | `pending` |
+| Обновления, фаза 2 | Подписанные обновления в Desktop, Вариант A, защита активной работы и сохранение состояния в SQLite | `done` — аудит и локальные тесты пройдены, установка и перезапуск на трёх ОС требуют проверки |
+| 7.2c | Отложенный постинг (Вариант B, Calendar Queue и баннер `Missed`) | `done` (ожидает коммита после синхронизации с `app_update`) |
+| 7.3 | Автоотбор смазанных/похожих кадров, настраиваемые водяные знаки и мультиязычные подписи | `done` (проверено, коммит вместе с desktop-файлами 7.2c после согласования правок `app_update`) |
+| 7.4 | Видео и Reels (CPU-safe `ffmpeg`/`ffprobe` + опциональный HW-экспорт, TG/IG/Pinterest) | `done` (проверено) |
+| 7.5 | Унифицированный BYOK ИИ-клиент (OpenRouter, Local, DeepSeek Hybrid, Custom OpenAI-compat) | `pending` (интерактивный макет готов, ожидает выбора варианта) |
+| 8 | Публичный OAuth (Instagram, Pinterest) и Hosted R2 Staging (серверный брокер, без App Secret на клиенте, фундамент под Этап 9) | `pending` |
+| 9 | Подписочная система и монетизация (`FinePost Cloud` AI Proxy, квоты публикаций/Reels, Cloud Scheduler 24/7, биллинг) | `pending` (интерактивный макет готов, ожидает выбора варианта и биллинг-контура) |
 
 ---
 
@@ -90,7 +93,9 @@
   - Заполнение пользовательского `README.md`.
 - **Критерий выхода**: выполнен в части Linux x64 сборки/упаковки (`tool/build_linux.sh`, `tool/package_release.py`, `.github/workflows/{ci,release}.yml`), полного аудита иконки Afterglow (Linux `.desktop`/`hicolor`/GTK, Windows `.ico`, macOS `AppIcon.appiconset`, шапка и карточки превью), клавиатурной навигации (`Tab`/`Shift+Tab` + `1–3`/`[` `]`/`Ctrl+Tab`), WCAG AA контраста, 2.0×-масштаба и ширин `900`/`1280`/`1600`/`2560`, `disableAnimations`, ревью Codex (`gpt-6.3-astra --effort high`), двуязычного `README` (`README.md`/`README.en.md`) и живой проверки на Lenovo Legion (`0.00%` idle CPU, RTX 3060 осталась `suspended`); второй ПК (AMD Cezanne), живой Ollama и нативный запуск Windows/macOS зафиксированы в «Не проверено» в `STATUS.md`.
 
-## Этап 7 — Пост-MVP (разбит на 4 подстадии)
+## Этап 7 — Пост-MVP (7.1–7.4 `done`, 7.5 `pending`)
+
+Завершены 7.1, 7.2a, 7.2b, 7.2c, 7.3 и 7.4. Локальный коммит desktop-изменений 7.2c/7.3/7.4 отложен до решения владельца по общим файлам (вместе с `app_update` или после него). Подстадия 7.5 (унифицированный BYOK ИИ-клиент через OpenRouter + DeepSeek Hybrid) готова к выбору UI-варианта и может выполняться независимо от серверного Этапа 8.
 
 ### Подстадия 7.1 — История постов и статистика публикаций (`done`)
 - **Цель**: просмотр ранее опубликованных постов с неизменяемым снапшотом контента и сбор статистики публикаций по площадкам.
@@ -128,14 +133,25 @@
   - Изоляция адаптеров: refresh-координаторы по `(profileId, generation, env)` с отвязанной отменой, состояние `getUpdates` Telegram по verified `botId`, `Reconnect` с проверкой совпадения `externalAccountId`, остановка при отзыве только затронутой цели.
 - **Критерий выхода**: полная матрица тестов (миграция v1/v2→v3 и прерывания Vault, 2 профиля одной сети, смена активного профиля при отложенном/идущем посте, отзыв доступа, параллельный refresh, отсутствие утечек секретов, ретрай только упавшей цели), `check_workspace.py`, живой скриншот и проверка `0.00%` idle CPU / dGPU `suspended`.
 
-### Подстадия 7.3 — Автоотбор смазанных/похожих кадров, водяные знаки и мультиязычные подписи (`pending`)
-- Rust `media_core`: оценка резкости кадров на CPU и отбор похожих серийных дублей с выбором лучшего кадра.
+### Подстадия 7.3 — Автоотбор смазанных/похожих кадров, водяные знаки и мультиязычные подписи (`done`)
+- Реализован утверждённый [Вариант B](design/stage7-3-media-multilang-options.html) — Curation Ribbon, Review Culls, Watermark Studio и выбор языка для каждой площадки.
+- Rust `media_core`: оценка резкости кадров на CPU. В `domain` отбор кадров серии выполняет `BurstCuller`.
 - Настраиваемые водяные знаки (текст/PNG, позиция, масштаб, прозрачность) на этапе экспорта.
-- Мультиязычная генерация подписей в `ai_client` и переключение языков на пост в Studio.
+- Мультиязычная генерация подписей в `ai_client` и выбор одного языка или EN+RU независимо от языка интерфейса.
 
-### Подстадия 7.4 — Видео и Reels (`pending`)
+### Подстадия 7.4 — Видео и Reels (`done`, утверждён Вариант B)
+- Проверено — 986/986 тестов, сборка и запуск на Linux. Ограничения проверок перечислены в [STATUS.md](STATUS.md).
 - Системный `ffmpeg`/`ffprobe` (настраиваемый путь, строго CPU `-hwaccel none` по умолчанию + опциональный тумблер аппаратного кодирования в Settings с рантайм-детектом).
 - Импорт видео, выбор обложки-кадра, VLM-подписи по ключевым кадрам и публикация видео/Reels в Telegram, Instagram и Pinterest.
+
+### Подстадия 7.5 — Унифицированный BYOK ИИ-клиент (`pending`, клиентская стадия без бэкенда)
+- **Цель**: дать продвинутым пользователям удобную работу со своими облачными и локальными ИИ (в первую очередь **OpenRouter**, а также `Local Ollama / llama-server`, `DeepSeek Direct` и `Custom OpenAI-compatible`) без ломки приватности и без обязательной подписки.
+- **Задачи**:
+  - Утвердить UI-вариант из [`design/stage7-5-ai-stage9-subscription-options.html`](design/stage7-5-ai-stage9-subscription-options.html).
+  - Расширить `packages/domain` (`AiProviderPreset`, `AiEndpointCapability.supportsVision`, опциональная конфигурация 2-шагового гибрида `Local Vision → Cloud Copywriter`, структура `AiUsageMetrics`) и `packages/storage` (несекретные настройки провайдера в `app_settings` + изолированные ключи API в `SecretVault`).
+  - Расширить `packages/ai_client` за существующим `VlmClient`: пресеты (`Local`, `OpenRouter`, `DeepSeek Direct`, `Custom`), заголовки OpenRouter, пропуск `/api/tags` для облачных URL, обработка `429` (`Retry-After`) и `402` (баланс), чтение `usage`, защита от отправки `image_url` в text-only модели и опциональный 2-шаговый пайплайн `Local VLM (офлайн-описание кадра) → DeepSeek / облачный LLM (копирайт)`.
+  - Добавить однократное предупреждение приватности перед отправкой сжатых кадров `≤768 px` (без GPS) на внешний хост, выбор модели/пресета в UI и полную EN/RU локализацию.
+- **Критерий выхода**: `dart format`, `flutter analyze --no-pub`, `tool/check_workspace.py`, unit/mock-HTTP тесты для всех пресетов, text-only guard, 2-шагового гибрида и `429`/`402`, widget-тесты Settings/Studio и визуальная проверка скриншота.
 
 ---
 
@@ -146,4 +162,22 @@
   - Серверный OAuth-брокер: хранение App Secret только на сервере, точные HTTPS redirect URI, `state`, PKCE S256 (где поддерживается), привязка desktop-экземпляра (pairing + `client_verifier`), строго атомарная одноразовая сессия с TTL ~5 мин, 0% idle polling, лимиты запросов, без логирования OAuth-параметров и токенов в URL.
   - Meta Unified Login SUAT: серверное шифрованное хранилище SUAT + узкий API FinePost с короткоживущими device-токенами; Pinterest: серверный exchange/refresh с Continuous Refresh Token + прямая публикация с Desktop.
   - Отдельный сервис **Hosted R2 Staging** (`StagingProviderKind.hostedR2` за `MediaStagingProvider`): короткоживущие presigned single-object URL, карантинная валидация размера/MIME/checksum, локальная чистка EXIF/GPS, удаление в `finally` + 24h lifecycle (фото не идут через OAuth-обработчик).
+  - Архитектурный задел под Этап 9: единая идентификация пользователя/устройства и хуки квот в бэкенде `FinePost Cloud`, чтобы подписки, Cloud AI Proxy и лимиты публикаций подключались без переписывания OAuth и Hosted R2.
   - Внешние проверки: Meta Business Verification + App Review (Advanced Access), Pinterest Standard Access (видеодемо), безопасность OAuth (подмена `state`, неверный verifier, истёкший и повторный callback, подмена `externalAccountId` при Reconnect).
+
+---
+
+## Этап 9 — Подписочная система и монетизация (`pending`)
+- **Цель**: дать обычным пользователям готовый режим «всё включено без API-ключей» (`FinePost Cloud` AI + повышенные квоты Hosted-публикаций и Reels + Cloud Scheduler 24/7) при гарантированном сохранении бесплатного и неограниченного Local-first + BYOK режима.
+- **Задачи**:
+  - Утвердить UI-вариант из [`design/stage7-5-ai-stage9-subscription-options.html`](design/stage7-5-ai-stage9-subscription-options.html), финальную сетку тарифов (`Free Starter Cloud` / `Pro` / `Studio` + разовые пакеты AI Top-up) и платёжный контур (Global MoR Paddle / Lemon Squeezy и/или РФ/СНГ).
+  - **Серверный контур `FinePost Cloud` (расширение бэкенда Этапа 8)**:
+    - **Cloud AI Proxy**: единый эндпоинт `/v1/ai/generate` поверх OpenRouter / мульти-провайдера с автороутингом моделей (`Standard` / `Pro`), подсчётом токенов и списанием AI-кредитов.
+    - **Entitlements & Idempotent Quotas**: серверный учёт квот на Hosted-публикации (фото и видео/Reels), Hosted OAuth-аккаунты и AI-кредиты с обязательным `idempotency_key` (чтобы `Retry failed` никогда не списывал квоту повторно).
+    - **Billing & Webhooks**: подписки (месяц/год), top-up пакеты кредитов, grace-период при неуспешном продлении, идемпотентная обработка вебхуков и клиентский портал управления подпиской.
+    - **Cloud Scheduler 24/7**: серверный раннер отложенных публикаций поверх контракта `ScheduledPostRunner` (клиент готовит медиа/кроп/водяной знак/чистку GPS и отправляет пакет в Hosted R2, сервер публикует точно по расписанию при выключенном ПК).
+  - **Десктопный клиент (`packages/domain`, `packages/ai_client`, `packages/storage`, `apps/desktop`)**:
+    - Чистые контракты `CloudAccountState`, `SubscriptionEntitlement`, `QuotaSnapshot` и провайдер `FinePostCloudVlmClient` за тем же `VlmClient`.
+    - Локальный подписанный кэш entitlement/квот с обновлением только при запуске или действии пользователя (**0% idle CPU**, без фонового поллинга).
+    - Спокойный UI управления тарифом и квотами без навязчивых пейволлов для пользователей Local/BYOK + честная обработка `402` / исчерпания квоты с мгновенным предложением переключиться на Local/BYOK или докупить кредиты.
+- **Критерий выхода**: сквозные тесты идемпотентности квот (`Retry failed = 0` списаний), обработка вебхуков и истечения подписки, проверка отсутствия деградации офлайн/BYOK-режима, `check_workspace.py`, полный прогон тестов, `0.00%` idle CPU и живой скриншот UI.

@@ -27,7 +27,221 @@ class AppLocalizationsRu extends AppLocalizations {
       'Локальный сервер Ollama (OpenAI-совместимый API)';
 
   @override
-  String get actionImportPhotos => '+ Импорт фото';
+  String get actionImportVideo => 'Импорт видео…';
+
+  @override
+  String get videoFiles => 'Видеофайлы';
+
+  @override
+  String get videoMediaFiles => 'Фото и видео';
+
+  @override
+  String get videoUnavailable =>
+      'Не удалось прочитать видео. Проверьте FFmpeg и FFprobe в настройках → Видео и FFmpeg.';
+
+  @override
+  String get videoBlocked =>
+      'Устраните предупреждения о видео или отключите соответствующие площадки перед публикацией.';
+
+  @override
+  String get videoInspector => 'Обложка и экспорт';
+
+  @override
+  String get videoShortcut =>
+      'Студия · Открыть или закрыть панель обложки и экспорта видео';
+
+  @override
+  String get videoGpsPresent => 'Есть GPS';
+
+  @override
+  String get videoGpsAbsent => 'Без GPS';
+
+  @override
+  String videoFps(Object fps) {
+    return '$fps кадр/с';
+  }
+
+  @override
+  String videoDuration(Object duration) {
+    return 'Видео · $duration';
+  }
+
+  @override
+  String get videoTg => 'TG';
+
+  @override
+  String get videoReels => 'IG Reels';
+
+  @override
+  String get videoPin => 'Видео Pinterest';
+
+  @override
+  String get videoStreaming => 'Потоковое видео';
+
+  @override
+  String get videoTooLarge => 'TG > 50 МБ';
+
+  @override
+  String get videoTranscoding => 'TG · Перекодирование';
+
+  @override
+  String get videoSizeHelp =>
+      'В Telegram можно отправить до 50 МБ. Включите перекодирование или отключите Telegram.';
+
+  @override
+  String get videoSkipTg => 'Пропустить Telegram';
+
+  @override
+  String get videoSingle => 'Выберите одно видео без других файлов.';
+
+  @override
+  String get videoReview => 'Проверить видео';
+
+  @override
+  String get videoInvalidReel =>
+      'Выберите для Reels одно видео MP4 или MOV длительностью от 3 секунд до 15 минут.';
+
+  @override
+  String get videoInvalidPin =>
+      'Для Pinterest выберите одно видео длительностью от 4 секунд до 15 минут с обложкой.';
+
+  @override
+  String get videoPinFailed =>
+      'Pinterest не удалось загрузить или обработать видео.';
+
+  @override
+  String get videoPinTimeout =>
+      'Pinterest не подтвердил обработку видео. Проверьте загрузку перед повторной попыткой.';
+
+  @override
+  String get videoReelFormat => 'Для Reels нужен файл MP4 или MOV.';
+
+  @override
+  String get videoNoMetadata =>
+      'Метаданные видео отсутствуют или повреждены. Проверьте длительность и импортируйте видео заново.';
+
+  @override
+  String get videoEditFailed =>
+      'Не удалось сохранить изменения видео. Примените их заново перед публикацией или планированием.';
+
+  @override
+  String get videoTooShortIg => 'Минимальная длительность Reels — 3 секунды.';
+
+  @override
+  String get videoTooShortPin =>
+      'Минимальная длительность видеопина — 4 секунды.';
+
+  @override
+  String get videoTooLong => 'Видео должно длиться не более 15 минут.';
+
+  @override
+  String get videoMissingPoster => 'Выберите обложку для видеопина.';
+
+  @override
+  String get videoExportFailed =>
+      'Не удалось экспортировать видео. Проверьте исходный файл и настройки FFmpeg.';
+
+  @override
+  String get videoCover => 'Кадр обложки';
+
+  @override
+  String get videoStepBack => '−1 с';
+
+  @override
+  String get videoStepForward => '+1 с';
+
+  @override
+  String get videoApplyCover => 'Применить обложку';
+
+  @override
+  String get videoKeyframes => 'Ключевые кадры для VLM';
+
+  @override
+  String get videoExtract => 'Извлечь кадры заново';
+
+  @override
+  String get videoFrameNote =>
+      'Кадры до 768 пикселей извлекаются на ЦП для локального ИИ';
+
+  @override
+  String get videoNoFrames => 'Заново извлеките кадры для генерации подписей.';
+
+  @override
+  String get videoGuide => 'Показать безопасные зоны Reels 9:16';
+
+  @override
+  String get videoGuideHint =>
+      'Затенённые области могут быть закрыты заголовком, подписью и кнопками Reels.';
+
+  @override
+  String get videoProfile => 'Профиль экспорта';
+
+  @override
+  String get videoCpu => 'ЦП libx264 (по умолчанию)';
+
+  @override
+  String get videoHardware => 'Аппаратное кодирование (включено вручную)';
+
+  @override
+  String get videoAuto => 'Перекодировать для Telegram до 50 МБ';
+
+  @override
+  String get videoStrip => 'Удалять GPS и метаданные видео';
+
+  @override
+  String get videoSettings => 'Видео и FFmpeg';
+
+  @override
+  String get videoFfmpegPath => 'Путь к FFmpeg';
+
+  @override
+  String get videoFfprobePath => 'Путь к FFprobe';
+
+  @override
+  String get videoPathNote =>
+      'Оставьте поля пустыми для поиска в системном PATH. Анализ видео и извлечение кадров выполняются на ЦП.';
+
+  @override
+  String get videoCheck => 'Проверить инструменты';
+
+  @override
+  String get videoToolsMissing =>
+      'FFmpeg или FFprobe недоступны. Проверьте установку и пути.';
+
+  @override
+  String videoVersions(Object ffmpeg, Object ffprobe) {
+    return 'FFmpeg $ffmpeg · FFprobe $ffprobe';
+  }
+
+  @override
+  String get videoSettingsStrip => 'Удалять GPS и метаданные контейнера видео';
+
+  @override
+  String get videoSettingsAuto =>
+      'Перекодировать видео больше 50 МБ для Telegram';
+
+  @override
+  String get videoSettingsHardware =>
+      'Включить аппаратное кодирование видео (NVENC / VAAPI)';
+
+  @override
+  String get videoHardwareWarning =>
+      'Поиск кодировщиков и аппаратное кодирование могут разбудить дискретную видеокарту на ноутбуках с гибридной графикой.';
+
+  @override
+  String get videoDetect => 'Найти аппаратные кодировщики';
+
+  @override
+  String get videoNoHardware =>
+      'Аппаратные кодировщики не найдены. Доступно кодирование на ЦП.';
+
+  @override
+  String videoEncoders(Object encoders) {
+    return 'Найденные кодировщики · $encoders';
+  }
+
+  @override
+  String get actionImportPhotos => '+ Импорт';
 
   @override
   String get actionImportFiles => 'Импорт файлов…';
@@ -40,7 +254,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String importProgressLabel(int done, int total) {
-    return 'Импорт фото ($done / $total)…';
+    return 'Импорт файлов ($done / $total)…';
   }
 
   @override
@@ -81,11 +295,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get noMatchesSubtitle => 'Очистите фильтр или создайте новый пост.';
 
   @override
-  String get emptyWorkspaceTitle => 'Пока нет фото';
+  String get emptyWorkspaceTitle => 'Пока нет файлов';
 
   @override
   String get emptyWorkspaceSubtitle =>
-      'Импортируйте фото или папку, либо создайте текстовый пост.';
+      'Импортируйте фото, видео или папку либо создайте текстовый пост.';
 
   @override
   String get actionClearFilter => 'Сбросить фильтр';
@@ -259,7 +473,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String aiProgressPreparing(int done, int total) {
-    return 'Подготовка фото ($done / $total)…';
+    return 'Подготовка кадров ($done / $total)…';
   }
 
   @override
@@ -368,7 +582,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String deliveryTgPostedWithOriginals(int count) {
-    return 'Опубликовано + $count оригиналов в комментариях';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Опубликовано + $count оригиналов в комментариях',
+      few: 'Опубликовано + $count оригинала в комментариях',
+      one: 'Опубликовано + $count оригинал в комментариях',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1107,6 +1328,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get shortcutSetCover => 'Сделать активное фото обложкой';
 
   @override
+  String get shortcutWatermarkStudio => 'Открыть настройки водяного знака';
+
+  @override
+  String get shortcutReviewCulls => 'Открыть проверку отбора кадров';
+
+  @override
   String get shortcutToggleHelp => 'Открыть / закрыть справку клавиш';
 
   @override
@@ -1191,28 +1418,27 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String noticeImportedBatch(int count, int groups) {
-    return 'Импортировано $count фото в $groups групп';
+    return 'Импортировано файлов — $count, групп — $groups';
   }
 
   @override
   String noticeImportedBatchWithSkipped(int count, int skipped) {
-    return 'Импортировано $count фото (пропущено неподдерживаемых: $skipped)';
+    return 'Импортировано файлов — $count, пропущено неподдерживаемых — $skipped';
   }
 
   @override
   String noticeImportUnsupportedOnly(int skipped) {
-    return 'Поддерживаемые фото не найдены (пропущено: $skipped; только JPEG/PNG/WebP)';
+    return 'Поддерживаемые фото или видео не найдены (пропущено — $skipped)';
   }
 
   @override
-  String get noticeImportNoneFound => 'В выборе не найдено изображений';
+  String get noticeImportNoneFound => 'В выборе нет фото или видео';
 
   @override
-  String get noticeImportCancelled => 'Импорт фото отменён';
+  String get noticeImportCancelled => 'Импорт отменён';
 
   @override
-  String get noticeImportFailed =>
-      'Не удалось импортировать выбранные изображения';
+  String get noticeImportFailed => 'Не удалось импортировать выбранные файлы';
 
   @override
   String get noticeMediaCoreUnavailable => 'Нативное медиаядро недоступно';
@@ -1565,4 +1791,452 @@ class AppLocalizationsRu extends AppLocalizations {
   String historyTargetWithDestination(String platform, String destination) {
     return '$platform · $destination';
   }
+
+  @override
+  String get navSchedule => 'Расписание';
+
+  @override
+  String get scheduleQueue => 'Очередь публикаций';
+
+  @override
+  String get scheduleAgenda => 'Лента публикаций';
+
+  @override
+  String get schedulePost => 'Запланировать публикацию';
+
+  @override
+  String get scheduleOffline =>
+      'Чтобы публиковать вовремя, оставьте приложение открытым. Пропущенные посты ждут вашего решения.';
+
+  @override
+  String get scheduleMissed => 'Пропущено';
+
+  @override
+  String get scheduleReview =>
+      'Проверьте площадку перед отправкой. Пост уже мог быть опубликован.';
+
+  @override
+  String get scheduleScheduled => 'Запланировано';
+
+  @override
+  String get scheduleCancelled => 'Отменено';
+
+  @override
+  String get scheduleNow => 'Опубликовать сейчас';
+
+  @override
+  String get scheduleReschedule => 'Перенести';
+
+  @override
+  String get scheduleOpenHistory => 'Открыть в истории';
+
+  @override
+  String get scheduleAllDays => 'Все дни';
+
+  @override
+  String get scheduleEmpty => 'Здесь пока нет публикаций';
+
+  @override
+  String get scheduleStudio => 'Перейти в студию';
+
+  @override
+  String get scheduleHour => 'Через час';
+
+  @override
+  String get scheduleMorning => 'Завтра в 09:00';
+
+  @override
+  String get scheduleEvening => 'Завтра в 18:00';
+
+  @override
+  String get scheduleTargets => 'Сохранённые адресаты';
+
+  @override
+  String get schedulePast => 'Выберите время в будущем.';
+
+  @override
+  String get scheduleInvalid =>
+      'Проверьте выбранные аккаунты, канал, доску и текст в студии.';
+
+  @override
+  String get scheduleMedia =>
+      'Оригинал отсутствует или изменён. Импортируйте его заново в студии.';
+
+  @override
+  String get scheduleBusy => 'Этот пост уже обрабатывается.';
+
+  @override
+  String get scheduleUnavailable =>
+      'Расписание недоступно. Проверьте локальное хранилище и закройте другие экземпляры приложения.';
+
+  @override
+  String get scheduleSaved => 'Публикация запланирована';
+
+  @override
+  String get scheduleShortcut => 'Открыть расписание';
+
+  @override
+  String get scheduleMove => 'Расписание · Следующий или предыдущий пост';
+
+  @override
+  String get scheduleEnter => 'Расписание · Перенести или открыть в истории';
+
+  @override
+  String get scheduleClear => 'Расписание · Сбросить фильтры';
+
+  @override
+  String scheduleCounts(int scheduled, int missed) {
+    return 'Запланировано $scheduled, пропущено $missed';
+  }
+
+  @override
+  String get mediaToolsTitle => 'Медиаинструменты и языки подписей';
+
+  @override
+  String get mediaTools => 'Медиаинструменты';
+
+  @override
+  String get reviewCulls => 'Отбор кадров';
+
+  @override
+  String get watermarkStudio => 'Водяной знак';
+
+  @override
+  String get cullingLabel => 'Отбор';
+
+  @override
+  String get sharpStatus => 'Резко';
+
+  @override
+  String get cullUnscored => 'Нет оценок';
+
+  @override
+  String cullSummary(int flagged, int culled) {
+    return 'На проверку $flagged · исключено $culled';
+  }
+
+  @override
+  String cullKept(int kept, int total) {
+    return 'Оставлено $kept из $total';
+  }
+
+  @override
+  String get allCulled => 'Чтобы продолжить, восстановите хотя бы один кадр.';
+
+  @override
+  String get cullSafety =>
+      'Исключённые кадры остаются на диске. Их можно восстановить в любой момент.';
+
+  @override
+  String get cullApply => 'Применить рекомендации';
+
+  @override
+  String get cullRestore => 'Восстановить все';
+
+  @override
+  String get cullAction => 'Исключить';
+
+  @override
+  String get keepAction => 'Оставить';
+
+  @override
+  String get culledBadge => 'Исключён';
+
+  @override
+  String get cullBlur => 'Ниже порога резкости';
+
+  @override
+  String get cullBest => 'Лучший';
+
+  @override
+  String get cullDuplicate => 'Дубль в серии';
+
+  @override
+  String cullBurst(int number) {
+    return 'Серия $number';
+  }
+
+  @override
+  String get cullOther => 'Другие кадры';
+
+  @override
+  String get sharpnessLabel => 'Резкость';
+
+  @override
+  String get cullDefaults => 'Пороги автоотбора';
+
+  @override
+  String get blurThreshold => 'Порог резкости';
+
+  @override
+  String get burstThreshold => 'Порог сходства в серии';
+
+  @override
+  String get thresholdHelp =>
+      'Кадры с резкостью ниже порога отмечаются для проверки. Чем больше допустимое расстояние Хэмминга, тем больше похожих кадров объединяются в серии.';
+
+  @override
+  String get watermarkLabel => 'Водяной знак';
+
+  @override
+  String get watermarkDefault => 'Водяной знак по умолчанию';
+
+  @override
+  String get useSettingsDefault => 'Использовать настройки по умолчанию';
+
+  @override
+  String get watermarkInherit => 'Изменения применятся только к этому посту.';
+
+  @override
+  String get watermarkText => 'Текст водяного знака';
+
+  @override
+  String get watermarkPng => 'PNG';
+
+  @override
+  String get choosePng => 'Выбрать PNG';
+
+  @override
+  String get invalidWatermark => 'Настройте водяной знак или отключите его.';
+
+  @override
+  String get watermarkInvalid =>
+      'Проверьте настройки водяного знака и PNG-файл логотипа.';
+
+  @override
+  String get watermarkUnavailable =>
+      'Медиадвижок недоступен. Не удалось нанести водяной знак.';
+
+  @override
+  String get watermarkLogoTampered =>
+      'PNG-файл логотипа изменился. Перед повторной отправкой восстановите исходный файл.';
+
+  @override
+  String get watermarkCorrupt =>
+      'Сохранённые настройки водяного знака повреждены. Для безопасной публикации создайте новый пост.';
+
+  @override
+  String get watermarkNeedText => 'Введите текст водяного знака.';
+
+  @override
+  String get watermarkNeedLogo => 'Выберите логотип PNG.';
+
+  @override
+  String get watermarkMissingLogo =>
+      'Не удалось открыть PNG. Выберите другой файл.';
+
+  @override
+  String get watermarkAnchor => 'Положение';
+
+  @override
+  String get anchorTopLeft => 'Сверху слева';
+
+  @override
+  String get anchorTopCenter => 'Сверху по центру';
+
+  @override
+  String get anchorTopRight => 'Сверху справа';
+
+  @override
+  String get anchorCenterLeft => 'По центру слева';
+
+  @override
+  String get anchorCenter => 'По центру';
+
+  @override
+  String get anchorCenterRight => 'По центру справа';
+
+  @override
+  String get anchorBottomLeft => 'Снизу слева';
+
+  @override
+  String get anchorBottomCenter => 'Снизу по центру';
+
+  @override
+  String get anchorBottomRight => 'Снизу справа';
+
+  @override
+  String get watermarkOpacity => 'Непрозрачность';
+
+  @override
+  String get watermarkScale => 'Масштаб';
+
+  @override
+  String get watermarkMargin => 'Отступ';
+
+  @override
+  String get watermarkOriginals =>
+      'Наносить на оригиналы в комментариях Telegram';
+
+  @override
+  String get watermarkOriginalsHelp =>
+      'По умолчанию оригиналы отправляются без водяного знака. Включите, чтобы нанести знак и на прикреплённые копии.';
+
+  @override
+  String get captionLanguages => 'Языки подписей';
+
+  @override
+  String get captionDefaults => 'Языки подписей по умолчанию';
+
+  @override
+  String languageSummary(String tg, String ig, String pin) {
+    return 'TG $tg · IG $ig · PIN $pin';
+  }
+
+  @override
+  String get captionPrimary => 'Основной язык';
+
+  @override
+  String get captionSecondary => 'Второй язык';
+
+  @override
+  String get captionNone => 'Нет';
+
+  @override
+  String get captionSaved => 'Сохранённые варианты';
+
+  @override
+  String get captionHelp => 'Языки подписей не зависят от языка интерфейса.';
+
+  @override
+  String get appUpdateTitle => 'Обновления приложения';
+
+  @override
+  String appUpdateVersion(String version) {
+    return 'Версия $version';
+  }
+
+  @override
+  String get appUpdateLinux => 'Архив Linux';
+
+  @override
+  String get appUpdateInstaller => 'Установщик Windows';
+
+  @override
+  String get appUpdatePortable => 'Переносная версия Windows';
+
+  @override
+  String get appUpdateMac => 'Приложение macOS';
+
+  @override
+  String get appUpdateManual => 'Ручная установка';
+
+  @override
+  String get appUpdateCheck => 'Проверить сейчас';
+
+  @override
+  String get appUpdateChecking => 'Проверка…';
+
+  @override
+  String get appUpdateCurrent => 'Установлена последняя версия';
+
+  @override
+  String appUpdateLastCheck(String date) {
+    return 'Последняя проверка $date';
+  }
+
+  @override
+  String appUpdateAvailable(String appName, String version) {
+    return 'Доступна версия $appName $version';
+  }
+
+  @override
+  String appUpdateVersions(String installed, String version) {
+    return '$installed -> $version';
+  }
+
+  @override
+  String appUpdateReleased(String date) {
+    return 'Дата выпуска — $date';
+  }
+
+  @override
+  String get appUpdateSigned => 'Подписано (Ed25519)';
+
+  @override
+  String get appUpdateVerified => 'Подпись Ed25519 проверена';
+
+  @override
+  String appUpdateDownloading(String version, int percent) {
+    return 'Загрузка $version · $percent%';
+  }
+
+  @override
+  String appUpdateBytes(String received, String total) {
+    return '$received из $total байт';
+  }
+
+  @override
+  String get appUpdateVerifying => 'Проверяем файл…';
+
+  @override
+  String get appUpdateReady => 'Архив проверен и готов';
+
+  @override
+  String get appUpdateRestarting =>
+      'Устанавливаем обновление и перезапускаем приложение…';
+
+  @override
+  String get appUpdateInstalling => 'Установка и повторный запуск…';
+
+  @override
+  String get appUpdateRestart => 'Скачать и перезапустить';
+
+  @override
+  String get appUpdateInstall => 'Скачать и установить';
+
+  @override
+  String get appUpdateArchive => 'Скачать архив';
+
+  @override
+  String get appUpdateReveal => 'Показать файл';
+
+  @override
+  String get appUpdateRelease => 'Открыть страницу релиза';
+
+  @override
+  String get appUpdateLater => 'Позже';
+
+  @override
+  String get appUpdateChanges => 'Что нового';
+
+  @override
+  String get appUpdateAutomatic => 'Автоматически проверять обновления';
+
+  @override
+  String get appUpdateNotify => 'Показывать уведомления об обновлениях';
+
+  @override
+  String get appUpdateNetworkError =>
+      'Нет связи с GitHub. Проверьте подключение и повторите попытку.';
+
+  @override
+  String get appUpdateVerificationError =>
+      'Не удалось проверить подлинность обновления. Установка отменена.';
+
+  @override
+  String get appUpdateReplayError =>
+      'Эта сборка старее уже известной версии. Повторите проверку позже.';
+
+  @override
+  String get appUpdateBusyError =>
+      'Дождитесь завершения текущих задач и повторите попытку.';
+
+  @override
+  String get appUpdateStorageError =>
+      'Нет доступа к данным обновления. Проверьте свободное место и права доступа.';
+
+  @override
+  String get appUpdateInstallError =>
+      'Не удалось установить обновление. Повторите попытку или откройте страницу релиза.';
+
+  @override
+  String get appUpdateOpenError => 'Не удалось открыть страницу релиза.';
+
+  @override
+  String get appUpdateStartupError =>
+      'Обновление не запустилось. Используется предыдущая версия.';
+
+  @override
+  String get appUpdateUnavailable => 'Обновления недоступны для этой сборки.';
 }

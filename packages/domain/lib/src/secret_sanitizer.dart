@@ -1,9 +1,12 @@
 abstract final class SecretSanitizer {
   static final _patterns = [
-    RegExp(r'\b\d{8,12}:AA[A-Za-z0-9_-]{20,}'),
-    RegExp(r'/bot[^/\s]+'),
+    RegExp(r'(?:/bot|\b)\d{5,}:[A-Za-z0-9_-]{20,}'),
     RegExp(r'Bearer\s+[A-Za-z0-9._~+/=-]+', caseSensitive: false),
-    RegExp(r'Basic\s+[A-Za-z0-9+/=]+', caseSensitive: false),
+    RegExp(
+      r'\b(?<=\bAuthorization\s*:\s*)Basic\s+[A-Za-z0-9+/]+=*'
+      r'|\bBasic\s+(?:[A-Za-z0-9+/]{16,}={0,2}|[A-Za-z0-9+/]{6,}={1,2})',
+      caseSensitive: false,
+    ),
     RegExp(r'AKIA[A-Z0-9]{16}'),
     RegExp(r'-----BEGIN ([A-Z0-9 -]*PRIVATE KEY)-----[\s\S]*?-----END \1-----'),
   ];

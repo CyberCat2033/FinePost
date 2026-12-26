@@ -264,6 +264,18 @@ class PackageReleaseTest(unittest.TestCase):
                 b"VERIFIED-SQLITE-3.55.0",
             )
 
+    def test_reject_invalid_installer_and_wrong_portable_marker(self):
+        setup = self.write_bytes("finepost-0.1.0-windows-x64-setup.exe", b"MZ")
+        self.run_cli("setup-sidecar", "--archive", str(setup), expect_ok=False)
+        self.assertFalse(setup.with_suffix(".exe.sha256").exists())
+        archive = self.root / "finepost-0.1.0-windows-x64.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("finepost-0.1.0-windows-x64/install-kind", b"windows-installer\n")
+        self.write(archive.name + ".sha256", f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}")
+        result = self.run_cli("verify-archive", "--target", "windows-x64", "--archive",
+                              str(archive), expect_ok=False)
+        self.assertIn("install-kind", result.stderr)
+
     def test_verify_archive_blocks_chained_symlink_tar_traversal(self) -> None:
         evil = self.root / "evil.tar.gz"
         with tarfile.open(evil, "w:gz") as tar:
@@ -290,7 +302,66 @@ class PackageReleaseTest(unittest.TestCase):
         )
         self.assertIn("data filter", res.stderr)
 
-    def test_package_verify_and_checksums_all_three_targets(self) -> None:
+    def test_reject_unsafe_zip_members_before_extracting(self):
+        for names in (["pkg/A", "pkg/a"], ["C:evil"], ["link"], [r"pkg\bad"]):
+            archive = self.root / "unsafe.zip"
+            with zipfile.ZipFile(archive, "w") as zf:
+                for name in names:
+                    info = zipfile.ZipInfo(name)
+                    if name == "link":
+                        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+                    zf.writestr(info, "target")
+            self.write("unsafe.zip.sha256", f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  unsafe.zip")
+            res = self.run_cli("verify-archive", "--target", "windows-x64",
+                               "--archive", str(archive), "--skip-host-tools", expect_ok=False)
+            self.assertIn("Unsafe zip entry", res.stderr)
+
+    def test_macos_rejects_link_parent_and_target_outside_bundle(self):
+        for target in ("../outside", "real"):
+            archive = self.root / "unsafe.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                tar.addfile(tarfile.TarInfo("pkg/outside"))
+                link = tarfile.TarInfo("pkg/finepost_desktop.app/alias")
+                link.type = tarfile.SYMTYPE
+                link.linkname = target
+                tar.addfile(link)
+                if target == "real":
+                    tar.addfile(tarfile.TarInfo("pkg/finepost_desktop.app/alias/file"))
+            self.write("unsafe.tar.gz.sha256", f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  unsafe.tar.gz")
+            res = self.run_cli("verify-archive", "--target", "macos-arm64",
+                               "--archive", str(archive), "--skip-host-tools", expect_ok=False)
+            self.assertIn("data filter", res.stderr)
+
+    def test_windows_installer_contract(self):
+        root = SCRIPT.parent.parent
+        packaging = root / "packaging/windows"
+        iss = (packaging / "finepost.iss").read_text(encoding="utf-8")
+        runner = (root / "apps/desktop/windows/runner/main.cpp").read_text(encoding="utf-8")
+        self.assertIn(r'AppMutex=Local\FinePostDesktopRunning', iss)
+        self.assertIn(r'L"Local\\FinePostDesktopRunning"', runner)
+        self.assertIn("Check: RelaunchRequested", iss)
+        self.assertIn("WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1')", iss)
+        self.assertNotIn("[InstallDelete]", iss)
+        self.assertIn('Source: "install-kind"', iss)
+        self.assertEqual((packaging / "install-kind").read_text().strip(), "windows-installer")
+        icon = iss.split("SetupIconFile=")[1].splitlines()[0].replace("\\", "/")
+        self.assertTrue((packaging / icon).is_file())
+
+    def test_release_uses_flutter_before_signing_and_verifies_before_upload(self):
+        workflows = SCRIPT.parent.parent / ".github/workflows"
+        publish = (workflows / "release.yml").read_text().split("\n  publish:\n")[1]
+        steps = ["subosito/flutter-action@", "flutter pub get --enforce-lockfile",
+                 "app_update_manifest.dart build", "app_update_manifest.dart sign",
+                 "app_update_manifest.dart verify", "gh release upload"]
+        indices = [publish.index(step) for step in steps]
+        self.assertEqual(indices, sorted(indices))
+        self.assertIn("environment: release", publish)
+        self.assertEqual(publish.count("secrets.FINEPOST_UPDATE_SIGNING_KEY"), 1)
+        ci = (workflows / "ci.yml").read_text()
+        self.assertIn("packages/app_update", ci)
+        self.assertIn("install-files.json", ci)
+
+    def test_package_verify_and_checksums_all_four_targets(self) -> None:
         dist = self.root / "dist"
         ver = "0.1.0"
         self.seed_linux_bundle()
@@ -320,13 +391,35 @@ class PackageReleaseTest(unittest.TestCase):
             self.assertTrue(archive.is_file())
             self.run_cli("verify-archive", "--target", target, "--archive", str(archive), "--skip-host-tools")
 
+            top = f"finepost-{ver}-{target}"
+            if target == "windows-x64":
+                with zipfile.ZipFile(archive) as zf:
+                    self.assertEqual(zf.read(f"{top}/install-kind"), b"windows-portable\n")
+                    files = json.loads(zf.read(f"{top}/install-files.json"))
+                    self.assertIn("finepost_desktop.exe", files)
+                    self.assertIn("data/app.so", files)
+            else:
+                mac = target == "macos-arm64"
+                marker = "finepost_desktop.app/Contents/Resources/install-kind" if mac else "install-kind"
+                with tarfile.open(archive) as tar:
+                    contents = tar.extractfile(f"{top}/{marker}").read()
+                    if not mac:
+                        files = json.load(tar.extractfile(f"{top}/install-files.json"))
+                        self.assertIn("lib/libapp.so", files)
+                    self.assertEqual(contents, b"macos-tarball\n" if mac else b"linux-tarball\n")
+
+        setup = self.write_bytes(f"dist/finepost-{ver}-windows-x64-setup.exe",
+                                 b"MZ" + bytes(58) + b"\x40\0\0\0PE\0\0" + bytes(20))
+        self.run_cli("setup-sidecar", "--archive", str(setup))
+        self.run_cli("verify-archive", "--target", "windows-x64-setup", "--archive", str(setup))
         sums = dist / "SHA256SUMS.txt"
         self.run_cli("checksums", "--in-dir", str(dist), "--output", str(sums), "--version", ver)
         lines = sums.read_text(encoding="utf-8").strip().splitlines()
-        self.assertEqual(len(lines), 3)
+        self.assertEqual(len(lines), 4)
         self.assertIn("finepost-0.1.0-linux-x64.tar.gz", lines[0])
         self.assertIn("finepost-0.1.0-macos-arm64.tar.gz", lines[1])
-        self.assertIn("finepost-0.1.0-windows-x64.zip", lines[2])
+        self.assertIn("finepost-0.1.0-windows-x64-setup.exe", lines[2])
+        self.assertIn("finepost-0.1.0-windows-x64.zip", lines[3])
 
         win_zip = dist / f"finepost-{ver}-windows-x64.zip"
         win_zip.write_bytes(win_zip.read_bytes() + b"tampered")

@@ -1,12 +1,99 @@
 import 'models.dart';
+import 'video.dart';
+
+enum VideoIssue {
+  telegramOver50MiB,
+  singleVideoRequired,
+  unsupportedReelFormat,
+  missingMetadata,
+  tooShort,
+  tooLong,
+  missingPoster,
+}
+
+final class VideoValidation {
+  VideoValidation(Set<VideoIssue> issues, {this.requiresTranscode = false})
+    : issues = Set.unmodifiable(issues);
+
+  final Set<VideoIssue> issues;
+
+  /// The oversized source is eligible only after export within the limit.
+  final bool requiresTranscode;
+
+  bool get isEligible =>
+      issues.isEmpty ||
+      (requiresTranscode &&
+          issues.length == 1 &&
+          issues.contains(VideoIssue.telegramOver50MiB));
+}
 
 abstract final class PlatformRules {
-  static const telegramMaxFileSizeBytes = 50 * 1024 * 1024;
+  static const telegramMaxFileBytes = 50 * 1024 * 1024;
+  static const telegramMaxFileSizeBytes = telegramMaxFileBytes;
+  static const instagramReelMinDurationMs = 3000;
+  static const pinterestVideoMinDurationMs = 4000;
+  static const maxReelOrPinDurationMs = 900000;
 
   static bool isPlatformEligible(
     PlatformKind platform, {
     required bool hasMedia,
-  }) => platform == PlatformKind.telegram || hasMedia;
+    List<MediaItem>? mediaItems,
+    VideoExportSettings videoExport = const VideoExportSettings(),
+  }) {
+    if (!(mediaItems?.isNotEmpty ?? hasMedia)) {
+      return platform == PlatformKind.telegram;
+    }
+    return mediaItems == null ||
+        validateVideo(
+          platform,
+          mediaItems,
+          videoExport: videoExport,
+        ).isEligible;
+  }
+
+  /// Pass the selected, active media. Photo-only and text posts have no video issues.
+  static VideoValidation validateVideo(
+    PlatformKind platform,
+    List<MediaItem> items, {
+    VideoExportSettings videoExport = const VideoExportSettings(),
+  }) {
+    final videos = items.where((item) => item.isVideo);
+    if (videos.isEmpty) return VideoValidation({});
+    if (videos.any((v) => (v.video?.durationMs ?? 0) <= 0)) {
+      return VideoValidation({VideoIssue.missingMetadata});
+    }
+    if (platform == PlatformKind.telegram) {
+      final oversized = videos.any(
+        (v) => v.fileSizeBytes > telegramMaxFileBytes,
+      );
+      return VideoValidation(
+        {if (oversized) VideoIssue.telegramOver50MiB},
+        requiresTranscode:
+            oversized && videoExport.autoTranscodeTelegramOver50Mb,
+      );
+    }
+    if (items.length != 1) {
+      return VideoValidation({VideoIssue.singleVideoRequired});
+    }
+
+    final item = items.single;
+    final reel = platform == PlatformKind.instagram;
+    final name = item.fileName.toLowerCase();
+    final duration = item.video!.durationMs;
+    final minimum = reel
+        ? instagramReelMinDurationMs
+        : pinterestVideoMinDurationMs;
+    return VideoValidation({
+      if (reel && !name.endsWith('.mp4') && !name.endsWith('.mov'))
+        VideoIssue.unsupportedReelFormat,
+      if (!reel && (item.thumbnailPath?.trim().isEmpty ?? true))
+        VideoIssue.missingPoster,
+      if (duration < minimum)
+        VideoIssue.tooShort
+      else if (duration > maxReelOrPinDurationMs)
+        VideoIssue.tooLong,
+    });
+  }
 
   static List<MediaItem> findOversizedTelegramOriginals(
     Iterable<MediaItem> items,
@@ -106,7 +193,7 @@ abstract final class PublishStateMachine {
       final target = previous.targets[platform];
       if (target == null || !target.status.canRetry) continue;
       final ids = target.effectiveRemotePostIds;
-      final unknown = target.errorCode == 'outcome_unknown';
+      final unknown = target.isOutcomeUnknown;
       if (unknown && !confirmUnknownOutcomes) continue;
       retries[platform] = target.copyWith(
         destinationId: ids.isNotEmpty || unknown || _hasBinding(target)
@@ -135,6 +222,7 @@ abstract final class PublishStateMachine {
 
   // Local routing IDs belong to the run, even before a remote post exists.
   static bool _hasBinding(PublishTargetState target) =>
+      target.intermediateUploadId != null ||
       target.accountId != null ||
       target.destinationAddress != null ||
       target.legacyTelegramAddress != null ||
@@ -206,6 +294,9 @@ abstract final class PublishStateMachine {
             (updated.detail == 'pin_published_trial' ? true : null),
         remotePostIds: ids,
         remotePostId: _legacyId(updated.platform, ids),
+        intermediateUploadId: updated.status == PublishTargetStatus.published
+            ? null
+            : updated.intermediateUploadId,
         destinationLabel: current.destinationLabel ?? updated.destinationLabel,
         destinationAddress:
             current.destinationAddress ?? updated.destinationAddress,

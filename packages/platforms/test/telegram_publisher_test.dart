@@ -9,6 +9,8 @@ import 'package:finepost_platforms/src/telegram_publisher.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'recording_exporter.dart';
+
 const _telegram = PlatformKind.telegram;
 const _token = 'loopback:mock-only';
 const _channel = -100123;
@@ -51,6 +53,7 @@ PublishJob _job({
   bool originals = false,
   bool skip = false,
   bool stripGps = false,
+  WatermarkConfig? watermark,
   String? destinationId,
   String? address,
   String? draftChannel,
@@ -63,6 +66,7 @@ PublishJob _job({
     mediaIds: photos.map((photo) => photo.id).toList(),
     tgAttachOriginals: originals,
     stripGps: stripGps,
+    watermarkOverride: watermark,
     drafts: {
       _telegram: PlatformDraft(
         platform: _telegram,
@@ -86,33 +90,6 @@ PublishJob _job({
     ),
   },
 );
-
-final class _Exporter implements MediaCoreClient {
-  final requests = <MediaExportRequest>[];
-
-  @override
-  bool get isNativeAvailable => true;
-
-  @override
-  Future<MediaExportResult> exportForPlatform(
-    MediaExportRequest request,
-  ) async {
-    requests.add(request);
-    final file = await File(
-      request.outputPath,
-    ).writeAsString('export-${request.maxEdge}');
-    return MediaExportResult(
-      outputPath: file.path,
-      fileSizeBytes: await file.length(),
-      width: 10,
-      height: 10,
-      gpsStripped: request.stripGps,
-    );
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
 
 // The loopback fixtures use small ASCII file bodies, even for sparse sources.
 Map<String, String> _multipart(ContentType content, String body) {
@@ -148,6 +125,7 @@ void main() {
   late JsonMap message;
   late String channel;
   late String? fail;
+  (int, String)? sendResponse;
   late void Function()? holdPoll;
   late void Function()? holdSend;
   Future<List<JsonMap>> Function(String bot, String? offset)? botPoll;
@@ -158,6 +136,7 @@ void main() {
     String group = '$_discussion',
     Duration timeout = const Duration(seconds: 2),
     Duration interval = const Duration(milliseconds: 5),
+    Duration requestTimeout = PlatformHttpClient.defaultTimeout,
     MediaCoreClient? core,
   }) => TelegramPublisher(
     config: TelegramPublisherConfig(
@@ -169,6 +148,7 @@ void main() {
     mediaPreparer: PublishMediaPreparer(mediaCore: core),
     forwardPollTimeout: timeout,
     forwardPollInterval: interval,
+    requestTimeout: requestTimeout,
   );
 
   List<MediaItem> files(int count) => List.generate(count, (i) {
@@ -188,6 +168,7 @@ void main() {
     chat = {'id': _channel, 'title': 'Photos', 'linked_chat_id': _discussion};
     message = _message;
     fail = null;
+    sendResponse = null;
     holdPoll = null;
     holdSend = null;
     botPoll = null;
@@ -231,8 +212,13 @@ void main() {
       }
       final response = request.response;
       response.headers.contentType = ContentType.json;
-      if (fail == method) {
-        response.statusCode = method == 'getMe' ? 401 : 200;
+      if (sendResponse != null && method.startsWith('send')) {
+        response.statusCode = sendResponse!.$1;
+        response.write(sendResponse!.$2);
+      } else if (fail == method) {
+        response.statusCode = method == 'getMe' || method == 'sendMessage'
+            ? 401
+            : 200;
         response.write(
           jsonEncode({
             'ok': false,
@@ -507,6 +493,7 @@ void main() {
     channel = '@photos_${Uri.encodeComponent(_token)}';
     final result = await adapter().publish(_job(), CancelToken());
     expect(result.status, PublishTargetStatus.failed);
+    expect(result.errorCode, 'tg_http_401');
     expect(result.remotePostId, isNull);
     expect(result.destinationId, isNull);
     expect(result.errorMessageSafe, isNotEmpty);
@@ -519,6 +506,132 @@ void main() {
       expect('$value', isNot(contains(Uri.encodeComponent(_token))));
     }
   });
+
+  for (final apply in [false, true]) {
+    for (final strip in [false, true]) {
+      test(
+        'Telegram watermarks photos with originals opt-in $apply and GPS stripping $strip',
+        () async {
+          final core = RecordingExporter();
+          final watermark = WatermarkConfig(
+            mode: WatermarkMode.text,
+            text: 'FP',
+            applyToTelegramOriginals: apply,
+          );
+          final photos = files(11);
+          _sparseFile(photos.first);
+          for (var i = 0; i < 10; i++) {
+            photos[i] = photos[i].copyWith(isCulled: true);
+          }
+          updates.add([_forward()]);
+          final result = await adapter(core: core).publish(
+            _job(
+              photos: photos,
+              originals: true,
+              stripGps: strip,
+              watermark: watermark,
+            ),
+            CancelToken(),
+          );
+          expect(result.status, PublishTargetStatus.published);
+          expect(forms.first['photo'], 'export-2560');
+          expect(
+            forms.last['document'],
+            apply || strip ? 'export-4096' : 'source-10',
+          );
+          expect(
+            core.requests.map((r) => r.sourcePath),
+            everyElement(photos.last.sourcePath),
+          );
+          expect(core.requests.map((r) => r.stripGps), everyElement(strip));
+          expect(core.requests.map((r) => r.watermark), [
+            if (apply || strip) apply ? watermark : null,
+            watermark,
+          ]);
+        },
+      );
+    }
+  }
+
+  test('invalid marks fail before originals, export or HTTP', () async {
+    final core = RecordingExporter();
+    for (final mark in [
+      const WatermarkConfig(mode: WatermarkMode.text, text: ' '),
+      const WatermarkConfig(
+        mode: WatermarkMode.png,
+        logoPath: '/private/missing.png',
+      ),
+      const WatermarkConfig(
+        mode: WatermarkMode.text,
+        text: 'private',
+        opacity: .01,
+      ),
+    ]) {
+      final result = await adapter(core: core).publish(
+        _job(
+          photos: files(1),
+          originals: true,
+          stripGps: true,
+          watermark: mark,
+        ),
+        CancelToken(),
+      );
+      expect(result.errorCode, 'watermark_invalid');
+      expect(result.errorMessageSafe, isNot(contains('private')));
+    }
+    expect(core.requests, isEmpty);
+    expect(calls, isEmpty);
+  });
+
+  test(
+    'all culled with a caption and originals off never calls sendMessage',
+    () async {
+      final job = _job(
+        photos: files(2).map((item) => item.copyWith(isCulled: true)).toList(),
+        caption: 'Sunset',
+        originals: false,
+      );
+      expect(job.hadMediaBeforeCulling, isTrue);
+      expect(job.mediaItems, isEmpty);
+      expect(job.group.mediaIds, isEmpty);
+      final result = await publisher.publish(job, CancelToken());
+      expect(result.status, PublishTargetStatus.failed);
+      expect(result.errorCode, 'tg_photo_required');
+      expect(calls, isEmpty);
+    },
+  );
+
+  test('all culled without valid text fails before HTTP', () async {
+    final result = await publisher.publish(
+      _job(photos: [files(1).single.copyWith(isCulled: true)], caption: ' '),
+      CancelToken(),
+    );
+    expect(result.status, PublishTargetStatus.failed);
+    expect(calls, isEmpty);
+  });
+
+  test(
+    'a photo target with no active files never sends its caption alone',
+    () async {
+      final job = _job(photos: files(1), originals: true);
+      final run = PublishStateMachine.planInitialRun(
+        job.group,
+        runId: job.runId,
+        now: DateTime.utc(2026),
+      );
+      final result = await publisher.publish(
+        PublishJob(
+          runId: job.runId,
+          group: job.group,
+          mediaItems: [job.mediaItems.single.copyWith(isCulled: true)],
+          targets: run.targets,
+        ),
+        CancelToken(),
+      );
+      expect(result.errorCode, 'tg_photo_required');
+      expect(calls, isEmpty);
+    },
+  );
 
   test('validates credentials, text and album size before HTTP', () async {
     for (final config in [
@@ -783,7 +896,7 @@ void main() {
     () async {
       final photos = files(1);
       _sparseFile(photos.single);
-      final core = _Exporter();
+      final core = RecordingExporter();
       final result = await adapter(core: core).publish(
         _job(photos: photos, originals: true, skip: true),
         CancelToken(),
@@ -808,7 +921,7 @@ void main() {
       final photos = files(2);
       _sparseFile(photos.first);
       updates.add([_forward(legacy: 'forward_from_chat')]);
-      final result = await adapter(core: _Exporter()).publish(
+      final result = await adapter(core: RecordingExporter()).publish(
         _job(photos: photos, originals: true, skip: true),
         CancelToken(),
       );
@@ -830,7 +943,7 @@ void main() {
         files(1).single.copyWith(exif: const ExifSummary(hasGps: true)),
       ];
       for (final strip in [true, false]) {
-        final core = _Exporter();
+        final core = RecordingExporter();
         updates.add([_forward()]);
         fail = 'sendDocument';
         final result = await adapter(core: core).publish(
@@ -966,6 +1079,43 @@ void main() {
     },
   );
 
+  for (final (count, status, body) in [
+    (0, 200, '{'),
+    (0, 200, '{"ok":true,"result":{}}'),
+    (0, 200, '[]'),
+    (0, 503, '{"ok":false}'),
+    (1, 200, '{}'),
+    (2, 200, '{"ok":true,"result":[{"message_id":1},{}]}'),
+    (2, 200, '{"ok":true,"result":[{"message_id":1},null]}'),
+    (2, 200, '{"ok":true,"result":[{"message_id":1}]}'),
+  ]) {
+    test(
+      'Telegram treats $status $body for $count photos as unconfirmed',
+      () async {
+        sendResponse = (status, body);
+        final result = await publisher.publish(
+          _job(photos: files(count)),
+          CancelToken(),
+        );
+        expect(result.errorCode, 'outcome_unknown');
+        expect(result.status, PublishTargetStatus.failed);
+        expect(result.destinationId, channel);
+        expect(result.remotePostId, isNull);
+        expect(result.remotePostIds, isEmpty);
+        expect(calls, hasLength(1));
+      },
+    );
+  }
+
+  test('sendMessage timeout requires confirmation for a retry', () async {
+    holdSend = () {};
+    final result = await adapter(
+      requestTimeout: const Duration(milliseconds: 300),
+    ).publish(_job(), CancelToken());
+    expect(calls, ['sendMessage']);
+    expect(result.errorCode, 'outcome_unknown');
+  });
+
   test('missing confirmation IDs fail safely even on HTTP success', () async {
     message = {'message_id': _token};
     final destinations = <String?>[];
@@ -987,7 +1137,8 @@ void main() {
           },
     );
     expect(destinations, [null, null]);
-    expect(result.destinationId, isNull);
+    expect(result.destinationId, channel);
+    expect(result.errorCode, 'outcome_unknown');
     expect(result.status, PublishTargetStatus.failed);
     expect(result.remotePostId, isNull);
     expect(result.errorMessageSafe, isNot(contains(_token)));

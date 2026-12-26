@@ -7,7 +7,10 @@ from pathlib import Path
 import re
 import sys
 
-ADAPTERS = {"finepost_storage", "finepost_ai_client", "finepost_platforms", "finepost_media_core"}
+ADAPTERS = {
+    "finepost_app_update", "finepost_storage", "finepost_ai_client",
+    "finepost_platforms", "finepost_media_core",
+}
 DOMAIN_BLOCKED = ADAPTERS | {
     "flutter", "finepost_design_system", "http", "dio", "sqflite", "sqlite3", "drift",
 }
@@ -21,6 +24,7 @@ for adapter in ADAPTERS:
     )
 FORBIDDEN["platforms"].remove("finepost_media_core")
 FORBIDDEN["media_core"].add("flutter")
+FORBIDDEN["app_update"].add("flutter")
 BLOCKED_PREFIXES = tuple("package:" + name for name in DOMAIN_BLOCKED)
 
 UI_RULES = {
@@ -30,6 +34,7 @@ UI_RULES = {
     r"\bThemeData\s*\(": "use AppTheme.create instead of ThemeData",
 }
 SECRETS = {
+    rb"""FINEPOST_UPDATE_SIGNING_KEY['"]?\s*[:=]\s*['"]?[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])""": "update signing seed",
     rb"[0-9]{8,12}:AA[A-Za-z0-9_-]{30,}": "Telegram bot token",
     rb"-----BEGIN (?:[A-Z0-9-]+ )*PRIVATE KEY-----": "private key",
     rb"AKIA[A-Z0-9]{16}": "AWS/R2 access key",
@@ -238,6 +243,10 @@ def main():
             for file in sorted(root.glob(f"{group}/*/{folder}/**/*")):
                 if not file.is_file():
                     continue
+                check_file(root, file, report)
+    for pattern in ("tool/app_update_manifest.dart", ".github/workflows/*.yml", "packaging/windows/*"):
+        for file in sorted(root.glob(pattern)):
+            if file.is_file():
                 check_file(root, file, report)
     return int(failed)
 

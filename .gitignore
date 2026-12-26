@@ -23,6 +23,7 @@ credentials.json
 build/
 **/build/
 **/*.g.dart
+!packages/domain/lib/src/app_update_contract.g.dart
 **/*.freezed.dart
 .flutter-plugins
 .flutter-plugins-dependencies

@@ -5,5 +5,5 @@ import 'src/app.dart';
 export 'src/app.dart' show FinePostApp;
 
 void main() {
-  runApp(const FinePostApp());
+  runApp(const FinePostApp(enableStartupUpdateCheck: true));
 }

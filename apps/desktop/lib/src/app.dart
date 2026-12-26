@@ -16,6 +16,8 @@ import 'services/service_connection_tester.dart';
 import 'state/studio_view_model.dart';
 import 'ui/l10n_helpers.dart';
 import 'ui/shell/desktop_shell.dart';
+import 'update/app_update_controller.dart';
+import 'update/app_update_settings_store.dart';
 
 ({String channelId, String discussionGroupId}) telegramDestination(
   PublishTargetState? target,
@@ -85,17 +87,23 @@ class FinePostApp extends StatefulWidget {
   const FinePostApp({
     super.key,
     this.viewModel,
+    this.appUpdateController,
+    this.enableStartupUpdateCheck = false,
     this.analyticsProviders,
     this.locale,
     this.onPickFiles,
     this.onPickFolder,
+    this.videoMediaClient,
   });
 
   final StudioViewModel? viewModel;
+  final AppUpdateController? appUpdateController;
+  final bool enableStartupUpdateCheck;
   final Map<PlatformKind, PlatformAnalyticsProvider>? analyticsProviders;
   final Locale? locale;
   final Future<List<String>> Function()? onPickFiles;
   final Future<String?> Function()? onPickFolder;
+  final VideoMediaClient? videoMediaClient;
 
   @override
   State<FinePostApp> createState() => _FinePostAppState();
@@ -106,7 +114,9 @@ class _FinePostAppState extends State<FinePostApp> {
   late StudioViewModel _viewModel;
   late bool _ownsViewModel;
   MediaCoreClient? _ownedMediaCore;
-  WorkspaceRepository? _ownedRepository;
+  SqliteWorkspaceRepository? _ownedRepository;
+  AppUpdateController? _updates;
+  int _updateSession = 0;
   OpenAiCompatibleVlmClient? _ownedVlmClient;
 
   StudioViewModel _createOwnedViewModel() {
@@ -135,7 +145,14 @@ class _FinePostAppState extends State<FinePostApp> {
     }
 
     late final StudioViewModel vm;
+    final videoMediaClient =
+        widget.videoMediaClient ??
+        FfmpegVideoMediaClient(
+          ffmpegPathProvider: () => vm.settings.videoExport.ffmpegPath,
+          ffprobePathProvider: () => vm.settings.videoExport.ffprobePath,
+        );
     final vlmClient = OpenAiCompatibleVlmClient.dynamic(
+      mediaCore: mediaCore,
       configProvider: () async {
         final snappedBaseUrl = vm.settings.aiBaseUrl;
         final snappedModel = vm.settings.aiModel;
@@ -159,6 +176,8 @@ class _FinePostAppState extends State<FinePostApp> {
 
     final mediaPreparer = PublishMediaPreparer(
       mediaCore: mediaCore,
+      videoMediaClient: videoMediaClient,
+      videoExportSettingsProvider: () => vm.settings.videoExport,
       demoAssetLoader: loadDemoAsset,
     );
 
@@ -356,11 +375,15 @@ class _FinePostAppState extends State<FinePostApp> {
       secretVaultFactory: ensureVault,
       connectionTester: LiveServiceConnectionTester(),
       mediaCore: mediaCore,
+      videoMediaClient: videoMediaClient,
       vlmClient: vlmClient,
       publishEngine: publishEngine,
       pinterestBoardCatalog: pinterestPublisher,
       demoAssetLoader: loadDemoAsset,
       thumbnailCacheDir: defaultThumbnailCacheDir(),
+      scheduleLockPath: _ownedRepository == null
+          ? null
+          : p.join(defaultDataDir(), 'schedule.lock'),
       historyPreviewDir: _ownedRepository == null
           ? null
           : p.join(defaultDataDir(), 'history_previews'),
@@ -368,6 +391,40 @@ class _FinePostAppState extends State<FinePostApp> {
     unawaited(vm.hydrate());
     unawaited(vm.refreshSiglipStatus());
     return vm;
+  }
+
+  Future<void> _startUpdates() async {
+    final session = ++_updateSession;
+    final injected = widget.appUpdateController;
+    if (injected != null) {
+      _updates = injected;
+      await injected.initialize();
+      return;
+    }
+    final repo = _ownedRepository;
+    if (repo == null) return;
+    final controller = await AppUpdateController.desktop(
+      settings: AppUpdateSettingsStore(repo),
+      guard: AppUpdateGuard(
+        _viewModel,
+        repo,
+        reopen: repo.reopenAfterUpdateFailure,
+      ),
+      dataDir: defaultDataDir(),
+      allowStartupNetworkCheck: widget.enableStartupUpdateCheck,
+    );
+    if (!mounted || session != _updateSession) {
+      controller.dispose();
+      return;
+    }
+    setState(() => _updates = controller);
+    await controller.initialize();
+  }
+
+  void _stopUpdates(FinePostApp previous) {
+    _updateSession++;
+    if (previous.appUpdateController == null) _updates?.dispose();
+    _updates = null;
   }
 
   void _disposeOwned() {
@@ -394,20 +451,28 @@ class _FinePostAppState extends State<FinePostApp> {
     super.initState();
     _ownsViewModel = widget.viewModel == null;
     _viewModel = widget.viewModel ?? _createOwnedViewModel();
+    unawaited(_startUpdates());
   }
 
   @override
   void didUpdateWidget(covariant FinePostApp oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final updateChanged =
+        oldWidget.viewModel != widget.viewModel ||
+        oldWidget.appUpdateController != widget.appUpdateController ||
+        oldWidget.enableStartupUpdateCheck != widget.enableStartupUpdateCheck;
+    if (updateChanged) _stopUpdates(oldWidget);
     if (oldWidget.viewModel != widget.viewModel) {
       _disposeOwned();
       _ownsViewModel = widget.viewModel == null;
       _viewModel = widget.viewModel ?? _createOwnedViewModel();
     }
+    if (updateChanged) unawaited(_startUpdates());
   }
 
   @override
   void dispose() {
+    _stopUpdates(widget);
     _disposeOwned();
     super.dispose();
   }
@@ -498,7 +563,13 @@ class _FinePostAppState extends State<FinePostApp> {
                   data: activeTheme,
                   duration: AppMotion.duration(context, AppMotion.medium),
                   curve: AppMotion.standard,
-                  child: child ?? const SizedBox.shrink(),
+                  child: AbsorbPointer(
+                    absorbing: _viewModel.applyingUpdate,
+                    child: ExcludeFocus(
+                      excluding: _viewModel.applyingUpdate,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                  ),
                 ),
               ),
             );
@@ -507,6 +578,7 @@ class _FinePostAppState extends State<FinePostApp> {
               ? const Scaffold(body: Center(child: CircularProgressIndicator()))
               : DesktopShell(
                   viewModel: _viewModel,
+                  appUpdateController: _updates,
                   onPickFiles: widget.onPickFiles,
                   onPickFolder: widget.onPickFolder,
                 ),

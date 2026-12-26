@@ -8,6 +8,7 @@ import '../studio/media_thumbnail_image.dart';
 
 MediaItem historyPhoto(PublishedMediaSnapshot frame) => MediaItem(
   id: frame.mediaId,
+  kind: frame.kind,
   fileName: frame.fileName,
   sourcePath: '',
   thumbnailPath: frame.previewPath,

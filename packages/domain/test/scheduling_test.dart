@@ -91,6 +91,18 @@ void main() {
     expect(frozen.snapshot.media.clear, throwsUnsupportedError);
   });
 
+  test('snapshot copies preserve the choice to skip large Telegram files', () {
+    final original = post(tomorrow, media: [photo]).snapshot;
+    expect(original.skipOversizedTelegramOriginals, isFalse);
+    final skip = original.copyWith(skipOversizedTelegramOriginals: true);
+    expect(skip, isNot(original));
+    expect(
+      skip.copyWith(runId: 'published').skipOversizedTelegramOriginals,
+      isTrue,
+    );
+    expect(skip.copyWith(skipOversizedTelegramOriginals: false), original);
+  });
+
   test('earliest scheduled post wins without reordering or polling', () {
     final inactive = [
       for (final status in ScheduledPostStatus.values)
@@ -176,6 +188,61 @@ void main() {
         ),
       ]);
       expect(SchedulePlanner.nextDuePost(changed), isNull);
+    },
+  );
+
+  test(
+    'startup routes linked claims to History and releases the old owner',
+    () {
+      final running = post(
+        now,
+        status: ScheduledPostStatus.running,
+      ).copyWith(claimedBy: 'old', claimedAtUtc: now);
+      const published = PublishTargetStatus.published;
+      const failed = PublishTargetStatus.failed;
+      const publishing = PublishTargetStatus.publishing;
+      for (final (first, second, expected) in [
+        (published, published, ScheduledPostStatus.published),
+        (published, failed, ScheduledPostStatus.partiallyPublished),
+        (published, publishing, ScheduledPostStatus.failed),
+        (failed, failed, ScheduledPostStatus.failed),
+      ]) {
+        final linked = PublishRun(
+          id: 'run',
+          scheduleId: running.id,
+          groupId: running.groupId,
+          createdAt: now,
+          targets: {
+            for (final (platform, status) in [
+              (PlatformKind.telegram, first),
+              (PlatformKind.instagram, second),
+            ])
+              platform: PublishTargetState(
+                platform: platform,
+                status: status,
+                remotePostId: status == published ? 'confirmed' : null,
+                updatedAt: now,
+              ),
+          },
+        );
+        expect(
+          SchedulePlanner.reconcileOnStartup(
+            [running],
+            tomorrow,
+            'new',
+            linkedRunsByScheduleId: {running.id: linked},
+          ),
+          [
+            running.copyWith(
+              lastRunId: linked.id,
+              status: expected,
+              claimedBy: null,
+              claimedAtUtc: null,
+              updatedAtUtc: tomorrow,
+            ),
+          ],
+        );
+      }
     },
   );
 

@@ -9,6 +9,8 @@ import 'package:finepost_platforms/src/pinterest_publisher.dart';
 import 'package:finepost_platforms/src/platform_http.dart';
 import 'package:test/test.dart';
 
+import 'recording_exporter.dart';
+
 final _now = DateTime.utc(2026, 12, 26);
 final _access = randomHexToken(16);
 final _refresh = randomHexToken(16);
@@ -107,6 +109,8 @@ final class _Staging implements MediaStagingProvider {
 
 PublishJob _job({
   int count = 1,
+  int culled = 0,
+  WatermarkConfig? watermark,
   bool all = false,
   String? cover,
   String? accountId,
@@ -119,6 +123,7 @@ PublishJob _job({
     for (var i = 1; i <= count; i++)
       MediaItem(
         id: '$i',
+        isCulled: i <= culled,
         sourcePath: 'missing/$i.jpg',
         fileName: '$i.jpg',
         artAssetPath: '$i.jpg',
@@ -127,6 +132,7 @@ PublishJob _job({
   final group = PostGroup(
     id: 'group',
     coverMediaId: cover,
+    watermarkOverride: watermark,
     mediaIds: photos.map((photo) => photo.id).toList(),
     stripGps: false,
     drafts: {
@@ -168,7 +174,7 @@ void main() {
   late CancelToken cancel;
   final events = <String>[];
   final calls = <_Request>[];
-  final replies = <(int, JsonMap)>[];
+  final replies = <(int, Object)>[];
   final progress = <(PublishTargetStatus, String?)>[];
   void Function(_Request)? onRequest;
   Completer<HttpResponse>? holdResponse;
@@ -234,7 +240,7 @@ void main() {
       request.response
         ..statusCode = status
         ..headers.contentType = ContentType.json
-        ..write(jsonEncode(data));
+        ..write(data is String ? data : jsonEncode(data));
       await request.response.close();
     });
   });
@@ -254,6 +260,7 @@ void main() {
     DateTime? expiry,
     InstagramTokenRefreshCallback? refreshed,
     Duration? timeout,
+    Duration requestTimeout = PlatformHttpClient.defaultTimeout,
     Duration poll = Duration.zero,
     String? access,
   }) => InstagramPublisher(
@@ -273,6 +280,7 @@ void main() {
     mediaPreparer: preparer,
     pollInterval: poll,
     containerTimeout: timeout ?? const Duration(seconds: 3),
+    requestTimeout: requestTimeout,
     clock: () => _now,
     onTokenRefreshed: refreshed,
   );
@@ -281,6 +289,7 @@ void main() {
     bool standard = false,
     bool stage = false,
     int limit = 1024,
+    Duration uploadTimeout = PlatformHttpClient.defaultUploadTimeout,
     PinterestPublisherConfig? config,
     PinterestTokenRefreshCallback? refreshed,
   }) => PinterestPublisher(
@@ -294,6 +303,8 @@ void main() {
     sandboxApiBase: base.resolve('/sandbox/v5'),
     stagingProviderFactory: stage ? () => staging : null,
     maxBase64Bytes: limit,
+    uploadTimeout: uploadTimeout,
+    pollInterval: Duration.zero,
     mediaPreparer: preparer,
     onTokenRefreshed: refreshed,
     clock: () => _now,
@@ -328,6 +339,633 @@ void main() {
     expect(destinations, everyElement(expected));
     return result;
   }
+
+  Future<PublishJob> videoJob(
+    PlatformKind kind, {
+    String? previous,
+    int duration = 5000,
+    bool mixed = false,
+  }) async {
+    final dir = await Directory.systemTemp.createTemp('finepost_publish_');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = await File(
+      '${dir.path}/clip.mp4',
+    ).writeAsString('VIDEO_CONTENT');
+    final items = [
+      MediaItem(
+        id: 'v',
+        sourcePath: file.path,
+        fileName: 'clip.mp4',
+        width: 720,
+        height: 1280,
+        thumbnailPath: 'cached.jpg',
+        kind: MediaKind.video,
+        video: VideoMetadata(
+          durationMs: duration,
+          coverTimestampMs: 750,
+          videoCodec: 'h264',
+          hasAudio: true,
+          audioCodec: 'aac',
+        ),
+      ),
+      if (mixed)
+        MediaItem(id: 'photo', sourcePath: 'photo.jpg', fileName: 'photo.jpg'),
+    ];
+    return PublishJob(
+      runId: 'run',
+      group: PostGroup(
+        id: 'g',
+        mediaIds: items.map((e) => e.id).toList(),
+        drafts: {
+          kind: PlatformDraft(
+            platform: kind,
+            caption: 'Clip',
+            boardId: 'board',
+            enabled: true,
+          ),
+        },
+      ),
+      mediaItems: items,
+      targets: {
+        kind: PublishTargetState(
+          platform: kind,
+          status: PublishTargetStatus.queued,
+          intermediateUploadId: previous,
+          updatedAt: _now,
+        ),
+      },
+    );
+  }
+
+  final checkpoints = <String?>[];
+  void checkpoint(
+    PublishTargetStatus status, {
+    String? detail,
+    String? destinationId,
+    String? remotePostId,
+    List<String>? remotePostIds,
+    bool? isSandbox,
+    String? remoteUrl,
+    CommentDeliveryStatus? commentStatus,
+    String? intermediateUploadId,
+    bool clearIntermediateUploadId = false,
+  }) {
+    if (clearIntermediateUploadId) checkpoints.add(null);
+    if (intermediateUploadId != null) {
+      expect(remotePostId, isNull);
+      expect(remotePostIds, isNull);
+      checkpoints.add(intermediateUploadId);
+    }
+  }
+
+  for (final kind in [PlatformKind.instagram, PlatformKind.pinterest]) {
+    final ig = kind == PlatformKind.instagram;
+    final route = ig
+        ? 'POST /graph/user/media_publish'
+        : 'POST /sandbox/v5/pins';
+    for (final response in [
+      ig ? 500 : 502,
+      403,
+      'missing ID',
+      'malformed',
+      'timeout',
+    ]) {
+      test('$route handles $response without silently resubmitting', () async {
+        const timeout = Duration(milliseconds: 300);
+        final PlatformPublisher adapter = ig
+            ? instagram(requestTimeout: timeout)
+            : pinterest(uploadTimeout: timeout);
+        if (ig) {
+          reply({'id': 'container'});
+          ready();
+        }
+        switch (response) {
+          case final int status:
+            // A 5xx carrying an auth code must not trigger a replay.
+            reply({
+              'error': {'code': status == 403 ? 10 : 190},
+            }, status: status);
+          case 'malformed':
+            replies.add((200, '{'));
+          case 'timeout':
+            onRequest = (r) {
+              if (r.route == route) holdResponse = Completer<HttpResponse>();
+            };
+          default:
+            reply({});
+        }
+        final job = _job();
+        final initial = PublishRun(
+          id: job.runId,
+          groupId: job.group.id,
+          createdAt: _now,
+          targets: {
+            kind: PublishTargetState(
+              platform: kind,
+              status: PublishTargetStatus.queued,
+              updatedAt: _now,
+            ),
+          },
+        );
+        final result = await PublishEngine(publishers: {kind: adapter}).execute(
+          run: initial,
+          group: job.group,
+          mediaItems: job.mediaItems,
+          cancelToken: cancel,
+        );
+        final target = result.targets[kind]!;
+        expect(calls.last.route, route);
+        expect(calls.where((r) => r.route == route), hasLength(1));
+        expect(target.effectiveRemotePostIds, isEmpty);
+        expect(target.status, PublishTargetStatus.failed);
+        final retry = PublishStateMachine.planRetryFailed(
+          result,
+          job.group,
+          now: _now,
+        );
+        if (response == 403) {
+          expect(
+            target.errorCode,
+            ig ? 'ig_permission_denied' : 'pin_http_403',
+          );
+          expect(retry.targets[kind]!.status, PublishTargetStatus.queued);
+        } else {
+          expect(target.isOutcomeUnknown, isTrue);
+          expect(retry, same(result));
+        }
+        if (ig) staging.expectClean(1);
+      });
+    }
+  }
+
+  group('Video adapters', () {
+    const ig = PlatformKind.instagram;
+    const pin = PlatformKind.pinterest;
+    setUp(() {
+      checkpoints.clear();
+      preparer = PublishMediaPreparer(
+        videoMediaClient: RecordingVideoExporter(),
+      );
+    });
+
+    void register(String id) => reply({
+      'media_id': id,
+      'upload_url': base.resolve('/upload').toString(),
+      'upload_parameters': {'key': 'video'},
+    });
+    for (final kind in [ig, pin]) {
+      test(
+        '$kind rejects mixed posts and invalid duration before upload',
+        () async {
+          final PlatformPublisher publisher = kind == ig
+              ? instagram()
+              : pinterest();
+          expect(
+            (await publisher.publish(
+              await videoJob(kind, duration: 0),
+              cancel,
+            )).errorCode,
+            'video_metadata_invalid',
+          );
+          for (final job in [
+            await videoJob(kind, mixed: true),
+            await videoJob(kind, duration: 2999),
+            await videoJob(kind, duration: 900001),
+          ]) {
+            final result = await publisher.publish(job, cancel);
+            expect(result.status, PublishTargetStatus.failed);
+          }
+          expect(staging.staged, isEmpty);
+          expect(calls, isEmpty);
+        },
+      );
+    }
+    for (final kind in [ig, pin]) {
+      test(
+        '$kind cannot turn missing confirmation into a successful post or automatic retry',
+        () async {
+          final job = await videoJob(kind);
+          final PlatformPublisher adapter = kind == ig
+              ? instagram()
+              : pinterest();
+          if (kind == ig) {
+            reply({'id': 'upload'});
+            ready();
+          } else {
+            register('upload');
+            reply({});
+            reply({'status': 'succeeded'});
+          }
+          reply({});
+          final run = await PublishEngine(publishers: {kind: adapter}).execute(
+            run: PublishStateMachine.planInitialRun(
+              job.group,
+              runId: 'run',
+              now: _now,
+            ),
+            group: job.group,
+            mediaItems: job.mediaItems,
+            cancelToken: cancel,
+          );
+          final target = run.targets[kind]!;
+          expect(target.isOutcomeUnknown, true);
+          expect(target.intermediateUploadId, 'upload');
+          expect(target.effectiveRemotePostIds, isEmpty);
+          expect(
+            PublishStateMachine.planRetryFailed(run, job.group, now: _now),
+            same(run),
+          );
+        },
+      );
+    }
+    test(
+      'Reels checkpoints a container, publishes, and deletes staging',
+      () async {
+        reply({'id': 'reel'});
+        reply({'status_code': 'IN_PROGRESS'});
+        ready();
+        published();
+        final job = await videoJob(ig);
+        final result = await instagram().publish(
+          job,
+          cancel,
+          onProgress: checkpoint,
+        );
+        expect(result.remotePostIds, ['post']);
+        expect(result.intermediateUploadId, isNull);
+        expect(checkpoints, ['reel']);
+        expect(staging.paths.single, isNot(job.mediaItems.single.sourcePath));
+        staging.expectClean(1);
+        expect(calls.first.form, containsPair('media_type', 'REELS'));
+        expect(calls.first.form['thumb_offset'], '750');
+        expect(calls.first.form['caption'], 'Clip');
+        expect(
+          calls.first.form['video_url'],
+          staging.staged.single.publicUrl.toString(),
+        );
+        expect(calls[3].form['creation_id'], 'reel');
+        expect(staging.deleted, staging.staged);
+        expect(staging.disposals, 1);
+      },
+    );
+    test(
+      'Reels engine persists failed container and resumes without another staging',
+      () async {
+        final job = await videoJob(ig);
+        final engine = PublishEngine(publishers: {ig: instagram()});
+        final states = <PublishTargetState>[];
+        Future<PublishRun> execute(PublishRun run) => engine.execute(
+          run: run,
+          group: job.group,
+          mediaItems: job.mediaItems,
+          cancelToken: cancel,
+          onUpdate: (run) => states.add(run.targets[ig]!),
+        );
+        reply({'id': 'reel'});
+        reply({}, status: 503);
+        final failed = await execute(
+          PublishStateMachine.planInitialRun(
+            job.group,
+            runId: 'run',
+            now: _now,
+          ),
+        );
+        expect(staging.deleted, staging.staged);
+        expect(staging.disposals, 1);
+        expect(failed.targets[ig]!.intermediateUploadId, 'reel');
+        expect(failed.targets[ig]!.effectiveRemotePostIds, isEmpty);
+        expect(
+          states.any(
+            (t) =>
+                t.status.isInFlight &&
+                t.intermediateUploadId == 'reel' &&
+                t.effectiveRemotePostIds.isEmpty,
+          ),
+          true,
+        );
+        calls.clear();
+        ready();
+        published();
+        final done = await execute(
+          PublishStateMachine.planRetryFailed(failed, job.group, now: _now),
+        );
+        expect(done.targets[ig]!.remotePostIds, ['post']);
+        expect(done.targets[ig]!.intermediateUploadId, isNull);
+        expect(calls.map((r) => r.route), [
+          'GET /graph/reel',
+          'POST /graph/user/media_publish',
+          'GET /graph/post',
+        ]);
+        expect(staging.staged, hasLength(1));
+      },
+    );
+    test(
+      'expired Reels can be replaced, published containers cannot',
+      () async {
+        reply({'status_code': 'PUBLISHED'});
+        final job = await videoJob(ig, previous: 'old');
+        final unknown = await instagram().publish(job, cancel);
+        expect(unknown.errorCode, 'outcome_unknown');
+        expect(unknown.remotePostIds, isEmpty);
+        expect(staging.staged, isEmpty);
+        reply({'status_code': 'EXPIRED'});
+        reply({'id': 'replacement'});
+        reply({'status_code': 'ERROR'});
+        final failed = await instagram().publish(
+          job,
+          cancel,
+          onProgress: checkpoint,
+        );
+        expect(failed.intermediateUploadId, 'replacement');
+        expect(staging.staged, hasLength(1));
+        expect(staging.deleted, staging.staged);
+      },
+    );
+    test(
+      'Pinterest registers, uploads without bearer, polls, and creates a video Pin',
+      () async {
+        register('vid');
+        reply({});
+        reply({'status': 'registered'});
+        reply({'status': 'processing'});
+        reply({'status': 'succeeded'});
+        reply({'id': 'pin1'});
+        final result = await pinterest().publish(
+          await videoJob(pin),
+          cancel,
+          onProgress: checkpoint,
+        );
+        expect(result.remotePostIds, ['pin1']);
+        expect(checkpoints, ['vid']);
+        expect(calls.map((c) => c.route), [
+          'POST /sandbox/v5/media',
+          'POST /upload',
+          'GET /sandbox/v5/media/vid',
+          'GET /sandbox/v5/media/vid',
+          'GET /sandbox/v5/media/vid',
+          'POST /sandbox/v5/pins',
+        ]);
+        expect(calls.first.json, {'media_type': 'video'});
+        expect(calls[1].auth, isNull);
+        expect(calls[1].body, contains('name="key"'));
+        expect(calls[1].body, contains('converted'));
+        expect(calls[1].body, isNot(contains('VIDEO_CONTENT')));
+        expect(calls.last.source, {
+          'source_type': 'video_id',
+          'media_id': 'vid',
+          'cover_image_key_frame_time': 750,
+        });
+      },
+    );
+    for (final processing in [true, false]) {
+      test(
+        'Pinterest resumes received media without uploading again (processing $processing)',
+        () async {
+          if (processing) reply({'status': 'processing'});
+          reply({'status': 'succeeded'});
+          reply({'id': 'pin2'});
+          final job = await videoJob(pin, previous: 'vid');
+          await File(job.mediaItems.first.sourcePath).delete();
+          final result = await pinterest().publish(job, cancel);
+          expect(result.remotePostIds, ['pin2']);
+          expect(calls.map((c) => c.route), [
+            if (processing) 'GET /sandbox/v5/media/vid',
+            'GET /sandbox/v5/media/vid',
+            'POST /sandbox/v5/pins',
+          ]);
+          expect(calls.last.source['media_id'], 'vid');
+        },
+      );
+    }
+
+    for (final stale in ['registered', 'failed', 'expired', '404']) {
+      test(
+        'Pinterest replaces a stale $stale checkpoint before posting',
+        () async {
+          reply({'status': stale}, status: stale == '404' ? 404 : 200);
+          register('fresh');
+          reply({});
+          reply({'status': 'succeeded'});
+          reply({'id': 'new-pin'});
+          final result = await pinterest().publish(
+            await videoJob(pin, previous: 'stale'),
+            cancel,
+            onProgress: checkpoint,
+          );
+          expect(checkpoints, [null, 'fresh']);
+          expect(result.remotePostIds, ['new-pin']);
+          expect(calls.map((c) => c.route), [
+            'GET /sandbox/v5/media/stale',
+            'POST /sandbox/v5/media',
+            'POST /upload',
+            'GET /sandbox/v5/media/fresh',
+            'POST /sandbox/v5/pins',
+          ]);
+          expect(calls.last.source['media_id'], 'fresh');
+        },
+      );
+    }
+
+    for (final cancelled in [false, true]) {
+      test(
+        'Pinterest clears an incomplete upload and retries with a new ID (cancelled $cancelled)',
+        () async {
+          final job = await videoJob(pin);
+          final engine = PublishEngine(publishers: {pin: pinterest()});
+          final states = <PublishTargetState>[];
+          Future<PublishRun> execute(PublishRun run) => engine.execute(
+            run: run,
+            group: job.group,
+            mediaItems: job.mediaItems,
+            cancelToken: cancel,
+            onUpdate: (next) => states.add(next.targets[pin]!),
+          );
+          register('incomplete');
+          reply({}, status: cancelled ? 200 : 503);
+          if (cancelled) {
+            onRequest = (r) {
+              if (r.uri.path == '/upload') cancel.cancel();
+            };
+          }
+          final first = await execute(
+            PublishStateMachine.planInitialRun(
+              job.group,
+              runId: 'run',
+              now: _now,
+            ),
+          );
+          final failed = first.targets[pin]!;
+          expect(
+            failed.errorCode,
+            cancelled ? 'cancelled' : 'pin_upload_failed',
+          );
+          expect(failed.intermediateUploadId, isNull);
+          expect(
+            states
+                .where((s) => s.status.isInFlight)
+                .map((s) => s.intermediateUploadId),
+            containsAllInOrder(['incomplete', null]),
+          );
+          expect(calls.map((c) => c.route), [
+            'POST /sandbox/v5/media',
+            'POST /upload',
+          ]);
+
+          calls.clear();
+          onRequest = null;
+          cancel = CancelToken();
+          register('fresh');
+          reply({});
+          reply({'status': 'succeeded'});
+          reply({'id': 'new-pin'});
+          final done = await execute(
+            PublishStateMachine.planRetryFailed(first, job.group, now: _now),
+          );
+          expect(done.targets[pin]!.remotePostIds, ['new-pin']);
+          expect(done.targets[pin]!.intermediateUploadId, isNull);
+          expect(calls.map((c) => c.route), [
+            'POST /sandbox/v5/media',
+            'POST /upload',
+            'GET /sandbox/v5/media/fresh',
+            'POST /sandbox/v5/pins',
+          ]);
+          expect(calls.last.source['media_id'], 'fresh');
+        },
+      );
+    }
+    test(
+      'Pinterest failed poll preserves upload separately from remote IDs',
+      () async {
+        reply({}, status: 500);
+        final result = await pinterest().publish(
+          await videoJob(pin, previous: 'vid'),
+          cancel,
+        );
+        expect(result.remotePostIds, isEmpty);
+        expect(result.intermediateUploadId, 'vid');
+        expect(result.errorCode, 'pin_http_500');
+        expect(calls, hasLength(1));
+      },
+    );
+  });
+
+  const mark = WatermarkConfig(mode: WatermarkMode.text, text: 'FP');
+
+  test('Instagram stages only the active watermarked export', () async {
+    final core = RecordingExporter();
+    preparer = PublishMediaPreparer(
+      mediaCore: core,
+      demoAssetLoader: preparer.demoAssetLoader,
+    );
+    reply({'id': 'container'});
+    ready();
+    published();
+    final result = await instagram().publish(
+      _job(count: 11, culled: 10, watermark: mark),
+      cancel,
+    );
+    expect(result.status, PublishTargetStatus.published);
+    expect(events.where((e) => e.startsWith('prepare ')), ['prepare 11.jpg']);
+    expect(core.requests.single.watermark, mark);
+    expect(staging.paths.single, core.requests.single.outputPath);
+    staging.expectClean(1);
+  });
+
+  for (final all in [false, true]) {
+    test(
+      'Pinterest skips the culled cover and uploads marked bytes (all: $all)',
+      () async {
+        final core = RecordingExporter();
+        preparer = PublishMediaPreparer(
+          mediaCore: core,
+          demoAssetLoader: preparer.demoAssetLoader,
+        );
+        reply({'id': 'pin2'});
+        if (all) reply({'id': 'pin3'});
+        final result = await pinterest().publish(
+          _job(count: 3, culled: 1, cover: '1', all: all, watermark: mark),
+          cancel,
+        );
+        expect(result.status, PublishTargetStatus.published);
+        expect(events.where((e) => e.startsWith('prepare ')), [
+          'prepare 2.jpg',
+          if (all) 'prepare 3.jpg',
+        ]);
+        expect(core.requests.map((r) => r.watermark), [mark, if (all) mark]);
+        expect(
+          calls.map((c) => c.source['data']),
+          everyElement(base64Encode(utf8.encode('export-2048'))),
+        );
+      },
+    );
+  }
+
+  test(
+    'all culled or invalid watermark stops before refresh, preparation and staging',
+    () async {
+      final core = RecordingExporter();
+      preparer = PublishMediaPreparer(
+        mediaCore: core,
+        demoAssetLoader: preparer.demoAssetLoader,
+      );
+      for (final publisher in <PlatformPublisher>[
+        instagram(expiry: _now),
+        instagram(mode: unified, user: '42'),
+        pinterest(config: _credentials(expiry: _now), stage: true, limit: 1),
+      ]) {
+        for (final job in [
+          _job(culled: 1),
+          _job(watermark: const WatermarkConfig(mode: WatermarkMode.text)),
+          _job(
+            watermark: const WatermarkConfig(
+              mode: WatermarkMode.png,
+              logoPath: '/private/missing.png',
+            ),
+          ),
+        ]) {
+          final result = await publisher.publish(job, cancel);
+          expect(result.status, PublishTargetStatus.failed);
+          expect(
+            result.errorCode,
+            job.mediaItems.isEmpty
+                ? endsWith('_photo_required')
+                : 'watermark_invalid',
+          );
+          expect(result.errorMessageSafe, isNot(contains('private')));
+        }
+      }
+      expect(core.requests, isEmpty);
+      expect(events, isEmpty);
+      expect(calls, isEmpty);
+      expect(staging.paths, isEmpty);
+    },
+  );
+
+  test(
+    'failed watermark export prevents Instagram account requests and staging',
+    () async {
+      final core = RecordingExporter(
+        failure: const FormatException('private logo path'),
+      );
+      preparer = PublishMediaPreparer(
+        mediaCore: core,
+        demoAssetLoader: preparer.demoAssetLoader,
+      );
+      final result = await instagram(
+        mode: unified,
+        user: '42',
+      ).publish(_job(watermark: mark), cancel);
+      expect(result.status, PublishTargetStatus.failed);
+      expect(result.errorMessageSafe, isNot(contains('private')));
+      expect(core.requests.single.watermark, mark);
+      expect(calls, isEmpty);
+      expect(staging.paths, isEmpty);
+      expect(
+        File(core.requests.single.outputPath).parent.existsSync(),
+        isFalse,
+      );
+    },
+  );
 
   test('validation failures redact credentials in destination IDs', () async {
     final publishers = [
@@ -1660,7 +2298,7 @@ void main() {
         expect(result.remotePostIds, ['pin_1']);
         expect(confirmations.single.$1, 'board');
         expect(confirmations.single.$2, ['pin_1']);
-        expect(result.errorCode, 'pin_http_503');
+        expect(result.errorCode, 'outcome_unknown');
         _expectSafe(result.errorMessageSafe);
         expect(calls, hasLength(2));
       },
@@ -1721,13 +2359,23 @@ void main() {
         expect(failed.status, PublishTargetStatus.partialFailed);
         expect(failed.isSandbox, isFalse);
         expect(failed.remotePostId, 'pin_1');
+        expect(failed.isOutcomeUnknown, isTrue);
+        expect(
+          PublishStateMachine.planRetryFailed(first, group, now: _now),
+          same(first),
+        );
         _expectSafe(failed.errorMessageSafe);
         expect(calls, hasLength(2));
         states.clear();
         reply({'id': 'pin_2'});
         reply({'id': 'pin_3'});
         final retried = await run(
-          PublishStateMachine.planRetryFailed(first, group, now: _now),
+          PublishStateMachine.planRetryFailed(
+            first,
+            group,
+            now: _now,
+            confirmUnknownOutcomes: true,
+          ),
         );
         final result = retried.targets[kind]!;
         expect(states[0].status, PublishTargetStatus.preparingMedia);

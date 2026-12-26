@@ -94,9 +94,7 @@ class HistoryInspectorDrawer extends StatelessWidget {
                         ),
                         status,
                         Text(
-                          run.photoCount == 0
-                              ? l.historyText
-                              : l.historyPhotos(run.photoCount),
+                          historyMediaLabel(l, run, snapshot),
                           style: text.bodySmall,
                         ),
                       ],
@@ -312,7 +310,11 @@ class _SnapshotCard extends StatelessWidget {
     final platform = target.platform;
     final draft = snapshot?.targets[platform];
     final media = snapshot?.media ?? const <PublishedMediaSnapshot>[];
-    final cover = historyCover(run, media);
+    final cover = historyCover(
+      run,
+      media,
+      coverMediaId: snapshot?.coverMediaId,
+    );
     final frames =
         platform == PlatformKind.pinterest &&
             draft?.pinterestAllPhotos != true &&

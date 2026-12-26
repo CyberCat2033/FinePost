@@ -168,7 +168,8 @@ final class _Tunnel {
       ]);
       if (base == null || token.isCancelled) throw _cancelled;
       if (closed) throw _closed;
-      final path = '/s/${randomHexToken(16)}/${randomHexToken(8)}.jpg';
+      final ext = file.path.toLowerCase().endsWith('.mp4') ? 'mp4' : 'jpg';
+      final path = '/s/${randomHexToken(16)}/${randomHexToken(8)}.$ext';
       routes[path] = _StagedRoute(
         file: file,
         expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 10)),
@@ -259,13 +260,15 @@ final class _Tunnel {
           if (route.remainingGets <= 0) routes.remove(routeKey);
         }
         response.headers
-          ..contentType = ContentType('image', 'jpeg')
+          ..contentType = routeKey.endsWith('.mp4')
+              ? ContentType('video', 'mp4')
+              : ContentType('image', 'jpeg')
           ..set(HttpHeaders.cacheControlHeader, 'no-store');
         response.contentLength = await route.file.length();
         if (request.method == 'GET') {
           await response
               .addStream(route.file.openRead())
-              .timeout(PlatformHttpClient.defaultTimeout);
+              .timeout(PlatformHttpClient.defaultUploadTimeout);
         }
       }
       await response.close();

@@ -222,6 +222,8 @@ final class PinterestPublisher
     this.mediaPreparer = const PublishMediaPreparer(),
     this.requestTimeout = PlatformHttpClient.defaultTimeout,
     this.uploadTimeout = PlatformHttpClient.defaultUploadTimeout,
+    this.pollInterval = const Duration(seconds: 2),
+    this.mediaTimeout = const Duration(minutes: 5),
     this.clock = DateTime.now,
   }) : _configForAccount = null,
        _configProvider = (() => config),
@@ -245,6 +247,8 @@ final class PinterestPublisher
     this.mediaPreparer = const PublishMediaPreparer(),
     this.requestTimeout = PlatformHttpClient.defaultTimeout,
     this.uploadTimeout = PlatformHttpClient.defaultUploadTimeout,
+    this.pollInterval = const Duration(seconds: 2),
+    this.mediaTimeout = const Duration(minutes: 5),
     this.clock = DateTime.now,
   }) : _configForAccount = configForAccount,
        _configProvider = configProvider,
@@ -267,6 +271,8 @@ final class PinterestPublisher
   final PinterestAccountTokenRefreshCallback? onAccountTokenRefreshed;
   @override
   final PinterestRefreshCoordinator refreshCoordinator;
+  final Duration pollInterval;
+  final Duration mediaTimeout;
   final int maxBase64Bytes;
   @override
   final PlatformHttpClient httpClient;
@@ -378,9 +384,22 @@ final class PinterestPublisher
   Future<PlatformPublishResult> publish(
     PublishJob job,
     CancelToken cancelToken, {
-    PublishProgressCallback? onProgress,
+    LegacyPublishProgressCallback? onProgress,
   }) async {
     final ids = <String>[];
+    String? uploadId;
+    void checkpoint(String? id) {
+      uploadId = id;
+      if (onProgress is PublishProgressCallback) {
+        onProgress(
+          PublishTargetStatus.publishing,
+          detail: 'uploading',
+          intermediateUploadId: id,
+          clearIntermediateUploadId: id == null,
+        );
+      }
+    }
+
     String? destination;
     bool? isSandbox;
     var knownSecrets = <String>[];
@@ -401,7 +420,8 @@ final class PinterestPublisher
       knownSecrets = config._secrets;
       final accountId = config.accountId.trim();
       if (accountId.isNotEmpty) destination = accountId;
-      if (job.mediaItems.isEmpty) {
+      final items = activeMediaItems(job.mediaItems);
+      if (items.isEmpty) {
         throw const _Failure(
           'pin_photo_required',
           'Pinterest requires a photo',
@@ -414,11 +434,11 @@ final class PinterestPublisher
       final session = _Session(this, config, cancelToken);
       knownSecrets = session._secrets;
       final photos = draft.pinterestAllPhotos
-          ? job.mediaItems
+          ? items
           : [
-              job.mediaItems.firstWhere(
+              items.firstWhere(
                 (photo) => photo.id == job.group.coverMediaId,
-                orElse: () => job.mediaItems.first,
+                orElse: () => items.first,
               ),
             ];
       final boardId = session.id(board);
@@ -436,6 +456,7 @@ final class PinterestPublisher
         'description': _limit(description, 800),
       };
       void confirmed(String pinId) {
+        uploadId = null;
         ids.add(pinId);
         onProgress?.call(
           PublishTargetStatus.publishing,
@@ -465,15 +486,85 @@ final class PinterestPublisher
           isSandbox: isSandbox,
         );
       }
-      for (final photo in photos.skip(ids.length)) {
-        await _createPin(
-          session,
-          photo,
-          job.group.stripGps,
-          cancelToken,
-          fields,
-          confirmed,
-        );
+      if (items.any((item) => item.isVideo)) {
+        if (ids.isEmpty) {
+          final issues = PlatformRules.validateVideo(kind, items).issues;
+          if (issues.contains(VideoIssue.missingMetadata)) {
+            throw PublishMediaPreparer.invalidVideoMetadata;
+          }
+          // A missing cover can be generated during preparation. Existing
+          // uploads already have frames for the remote timestamp selector.
+          if (issues.any((issue) => issue != VideoIssue.missingPoster) ||
+              (issues.contains(VideoIssue.missingPoster) &&
+                  mediaPreparer.videoMediaClient == null &&
+                  existingTarget?.intermediateUploadId == null)) {
+            throw const _Failure(
+              'pin_invalid_video',
+              'Select one video between 4 seconds and 15 minutes',
+            );
+          }
+          final item = items.single;
+          if (existingTarget?.intermediateUploadId != null) {
+            uploadId = session.id(existingTarget!.intermediateUploadId);
+            if (!await _waitForVideo(
+              session,
+              uploadId!,
+              cancelToken,
+              resume: true,
+            )) {
+              checkpoint(null);
+            }
+          }
+          String? cover;
+          if (uploadId == null) {
+            final batch = await mediaPreparer.prepareVideoForPinterest(
+              item,
+              stripGps: job.group.stripGps,
+              cancelToken: cancelToken,
+            );
+            try {
+              if (batch.files.single.posterPath case final poster?) {
+                cover = base64Encode(await File(poster).readAsBytes());
+              }
+              final id = await _uploadVideo(
+                session,
+                batch.files.single,
+                checkpoint,
+                cancelToken,
+              );
+              if (!await _waitForVideo(session, id, cancelToken)) {
+                checkpoint(null);
+                throw const _Failure(
+                  'pin_media_failed',
+                  'Pinterest video processing failed',
+                );
+              }
+            } finally {
+              await batch.dispose();
+            }
+          }
+          if (cancelToken.isCancelled) throw _cancelled;
+          await _postPin(session, fields, {
+            'source_type': 'video_id',
+            'media_id': uploadId!,
+            if (cover != null) ...{
+              'cover_image_data': cover,
+              'cover_image_content_type': 'image/jpeg',
+            } else
+              'cover_image_key_frame_time': item.video!.coverTimestampMs,
+          }, confirmed);
+        }
+      } else {
+        for (final photo in photos.skip(ids.length)) {
+          await _createPin(
+            session,
+            photo,
+            job.group,
+            cancelToken,
+            fields,
+            confirmed,
+          );
+        }
       }
       return PlatformPublishResult(
         platform: kind,
@@ -502,6 +593,7 @@ final class PinterestPublisher
         isSandbox: isSandbox,
         remotePostIds: List.unmodifiable(ids),
         remotePostId: ids.isEmpty ? null : ids.join(','),
+        intermediateUploadId: uploadId,
         errorCode: failure.code,
         errorMessageSafe: SecretSanitizer.redact(
           failure.message,
@@ -511,17 +603,120 @@ final class PinterestPublisher
     }
   }
 
+  Future<String> _uploadVideo(
+    _Session session,
+    PreparedMediaFile file,
+    void Function(String?) checkpoint,
+    CancelToken token,
+  ) async {
+    final registration = await session.request(
+      'media',
+      body: {'media_type': 'video'},
+    );
+    final id = session.id(registration['media_id']);
+    final url = Uri.parse(registration['upload_url'] as String);
+    final params = registration['upload_parameters'] as JsonMap;
+    final api = _base(session.config);
+    final localTest = isLoopbackHost(api.host) && url.origin == api.origin;
+    if (url.host.isEmpty ||
+        url.userInfo.isNotEmpty ||
+        url.hasFragment ||
+        (!localTest && (url.scheme != 'https' || isLoopbackHost(url.host)))) {
+      throw const FormatException();
+    }
+    checkpoint(id);
+    try {
+      // Signed form fields are scoped to this upload. Never forward API auth.
+      final response = await httpClient.postMultipart(
+        uri: url,
+        fields: params.cast<String, String>(),
+        files: [
+          MultipartFilePart(
+            fieldName: 'file',
+            filePath: file.filePath,
+            fileName: file.fileName,
+            contentType: file.contentType,
+          ),
+        ],
+        cancelToken: token,
+        timeout: uploadTimeout,
+      );
+      if (token.isCancelled) throw _cancelled;
+      if (!response.isSuccess) {
+        throw const _Failure(
+          'pin_upload_failed',
+          'Pinterest video upload failed',
+        );
+      }
+      return id;
+    } catch (_) {
+      // The signed form is not persisted, so this registration cannot be
+      // used to send the bytes again. No Pin has been submitted yet.
+      checkpoint(null);
+      rethrow;
+    }
+  }
+
+  Future<bool> _waitForVideo(
+    _Session session,
+    String id,
+    CancelToken token, {
+    bool resume = false,
+  }) async {
+    final poll = CancelToken();
+    unawaited(token.onCancel.then((_) => poll.cancel()));
+    final timer = Timer(mediaTimeout, poll.cancel);
+    try {
+      while (!poll.isCancelled) {
+        final data = await session.request(
+          'media',
+          segments: [id],
+          pollCancel: poll,
+        );
+        switch (data['status']) {
+          case 'succeeded':
+            return true;
+          case 'failed' || 'expired':
+            return false;
+          case 'registered' when resume:
+            return false;
+          case 'registered' || 'processing':
+            await cancellableDelay(pollInterval, poll);
+          default:
+            throw const FormatException();
+        }
+      }
+      throw const _Failure(
+        'pin_media_timeout',
+        'Pinterest video processing timed out',
+      );
+    } catch (error) {
+      if (token.isCancelled) throw _cancelled;
+      if (error is _Failure && error.code == 'pin_http_404') return false;
+      if (poll.isCancelled) {
+        throw const _Failure(
+          'pin_media_timeout',
+          'Pinterest video processing timed out',
+        );
+      }
+      rethrow;
+    } finally {
+      timer.cancel();
+    }
+  }
+
   Future<void> _createPin(
     _Session session,
     MediaItem photo,
-    bool stripGps,
+    PostGroup group,
     CancelToken cancelToken,
     Map<String, String> fields,
     void Function(String) confirmed,
   ) async {
     final batch = await mediaPreparer.prepareForPinterest(
       [photo],
-      stripGps: stripGps,
+      watermark: group.watermarkOverride,
+      stripGps: group.stripGps,
       cancelToken: cancelToken,
     );
     MediaStagingProvider? staging;
@@ -549,24 +744,7 @@ final class PinterestPublisher
           'url': handle.publicUrl.toString(),
         };
       }
-      final JsonMap response;
-      try {
-        response = await session.request(
-          'pins',
-          body: {...fields, 'media_source': source},
-        );
-      } on PlatformHttpException catch (error) {
-        if (error.isCancelled ||
-            error.code == PlatformHttpErrorCode.timeout ||
-            error.code == PlatformHttpErrorCode.unreachable) {
-          throw const _Failure(
-            'outcome_unknown',
-            'Connection interrupted while confirming Pinterest pin — check Pinterest before retrying',
-          );
-        }
-        rethrow;
-      }
-      confirmed(session.id(response['id']));
+      await _postPin(session, fields, source, confirmed);
     } finally {
       if (handle != null) {
         try {
@@ -579,12 +757,35 @@ final class PinterestPublisher
       await batch.cleanup();
     }
   }
+
+  Future<void> _postPin(
+    _Session session,
+    Map<String, String> fields,
+    JsonMap source,
+    void Function(String) confirmed,
+  ) async {
+    try {
+      final response = await session.request(
+        'pins',
+        body: {...fields, 'media_source': source},
+      );
+      confirmed(session.id(response['id']));
+    } on FormatException {
+      throw _outcomeUnknown;
+    } on PlatformHttpException {
+      throw _outcomeUnknown;
+    }
+  }
 }
 
 String _limit(String text, int max) =>
     text.length <= max ? text : String.fromCharCodes(text.runes.take(max));
 
 const _cancelled = _Failure('cancelled', 'Publish cancelled');
+const _outcomeUnknown = _Failure(
+  'outcome_unknown',
+  'Could not confirm the Pin. Check Pinterest before retrying',
+);
 
 final class _Failure implements Exception {
   const _Failure(this.code, this.message);
@@ -659,6 +860,7 @@ final class _Session {
     List<String> segments = const [],
     Map<String, String>? query,
     JsonMap? body,
+    CancelToken? pollCancel,
   }) async {
     final expiry = config.tokenExpiresAt;
     if (!_refreshed &&
@@ -680,7 +882,7 @@ final class _Session {
               method: 'GET',
               uri: uri,
               headers: headers,
-              cancelToken: cancel,
+              cancelToken: pollCancel ?? cancel,
               timeout: publisher.requestTimeout,
             )
           : await publisher.httpClient.postJson(
@@ -690,6 +892,9 @@ final class _Session {
               cancelToken: cancel,
               timeout: publisher.uploadTimeout,
             );
+      if (body != null && path == 'pins' && response.isServerError) {
+        throw _outcomeUnknown;
+      }
       if (response.statusCode == HttpStatus.unauthorized &&
           !_refreshed &&
           config._canRefresh) {

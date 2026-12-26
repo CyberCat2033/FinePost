@@ -10,7 +10,7 @@ Future<void> retryFailed(
   StudioViewModel vm, {
   PublishRun? historyRun,
 }) async {
-  final run = historyRun ?? vm.publishRunFor(vm.activeGroup.id);
+  final run = historyRun ?? vm.retryRunFor(vm.activeGroup);
   if (run == null) return;
   final uncertain = run.targets.values.where((t) => t.isOutcomeUnknown);
   if (uncertain.isNotEmpty) {
@@ -54,7 +54,7 @@ Future<void> retryFailed(
     if (!context.mounted || confirmed != true) return;
     // Confirmation applies only to the attempts shown in this dialog.
     if (historyRun == null
-        ? vm.publishRunFor(vm.activeGroup.id) != run
+        ? vm.retryRunFor(vm.activeGroup) != run
         : vm.historyController.runById(run.id) != run) {
       return;
     }

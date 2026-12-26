@@ -42,6 +42,7 @@ final class PlatformHttpResponse {
   final Uint8List bodyBytes;
 
   bool get isSuccess => statusCode >= 200 && statusCode < 300;
+  bool get isServerError => statusCode >= 500 && statusCode < 600;
 
   String get bodyText => utf8.decode(bodyBytes, allowMalformed: true);
 
@@ -95,6 +96,7 @@ final class PlatformHttpClient {
     required Uri uri,
     Map<String, String> headers = const <String, String>{},
     Uint8List? bodyBytes,
+    File? bodyFile,
     CancelToken? cancelToken,
     Duration timeout = defaultTimeout,
     int maxResponseBytes = defaultMaxResponseBytes,
@@ -107,7 +109,10 @@ final class PlatformHttpClient {
       final request = await client.openUrl(method, uri);
       request.followRedirects = false;
       headers.forEach(request.headers.set);
-      if (bodyBytes != null) {
+      if (bodyFile != null) {
+        request.contentLength = await bodyFile.length();
+        await request.addStream(bodyFile.openRead());
+      } else if (bodyBytes != null) {
         request.contentLength = bodyBytes.length;
         request.add(bodyBytes);
       }

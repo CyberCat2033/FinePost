@@ -11,22 +11,27 @@ import 'storage_paths.dart';
 part 'schema.dart';
 part 'settings.dart';
 
-final class SqliteWorkspaceRepository implements WorkspaceRepository {
-  static const schemaVersion = 4;
+final class SqliteWorkspaceRepository
+    implements WorkspaceRepository, AppUpdateRepository {
+  static const schemaVersion = 6;
 
   factory SqliteWorkspaceRepository.open({String? databasePath}) {
     final path = databasePath ?? defaultDatabasePath();
     ensurePrivateParent(File(path));
-    return SqliteWorkspaceRepository._(sqlite3.open(path), file: true);
+    return SqliteWorkspaceRepository._(sqlite3.open(path), path: path);
   }
 
   factory SqliteWorkspaceRepository.inMemory() =>
-      SqliteWorkspaceRepository._(sqlite3.openInMemory(), file: false);
+      SqliteWorkspaceRepository._(sqlite3.openInMemory());
 
-  SqliteWorkspaceRepository._(this._db, {required bool file}) {
+  SqliteWorkspaceRepository._(this._db, {String? path}) : _path = path {
+    _configure();
+  }
+
+  void _configure() {
     try {
       _db.execute('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-      if (file) _db.execute('PRAGMA journal_mode = WAL');
+      if (_path != null) _db.execute('PRAGMA journal_mode = WAL');
       _transaction(() {
         final version = _db.userVersion;
         if (version == 0) {
@@ -39,6 +44,8 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
           );
         }
         _upgradeToV4(_db);
+        _upgradeToV5(_db);
+        _upgradeToV6(_db);
         if (version != schemaVersion) _db.userVersion = schemaVersion;
       });
     } catch (_) {
@@ -47,7 +54,19 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
     }
   }
 
-  final Database _db;
+  Database _db;
+  final String? _path;
+
+  /// Keep existing controller references valid if the OS handoff failed.
+  void reopenAfterUpdateFailure() {
+    if (!_closed) return;
+    final path = _path;
+    if (path == null) throw StateError('Cannot reopen an in-memory workspace');
+    _db = sqlite3.open(path);
+    _configure();
+    _closed = false;
+  }
+
   bool _closed = false;
 
   @override
@@ -83,26 +102,33 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
   @override
   Future<List<MediaItem>> loadMediaItems() async =>
       _db.select('SELECT * FROM media_items ORDER BY rowid').map((r) {
-        final exif =
-            jsonDecode(r['exif_summary_json'] as String)
-                as Map<String, dynamic>;
+        final exif = _jsonMap(r['exif_summary_json']);
         return MediaItem(
           id: r['id'] as String,
           sourcePath: r['source_path'] as String,
           fileName: r['file_name'] as String,
+          kind: MediaKind.fromWireName(r['media_kind'] as String?),
+          video: _decodeObject(
+            _readJson(r['video_metadata_json']),
+            VideoMetadata.fromJson,
+          ),
           fileSizeBytes: r['file_size_bytes'] as int,
           sha256: r['sha256'] as String?,
           pHash: r['phash'] as String?,
+          sharpnessScore: (r['sharpness_score'] as num?)?.toDouble(),
+          isCulled: r['is_culled'] == 1,
+          cullReason: CullReason.fromWireName(r['cull_reason'] as String?),
+          burstGroupId: r['burst_group_id'] as String?,
           width: r['width'] as int,
           height: r['height'] as int,
           capturedAt: _date(r['captured_at']),
           exif: ExifSummary(
             cameraModel: r['camera_model'] as String?,
             lensModel: r['lens_model'] as String?,
-            focalLengthMm: exif['focalLengthMm'] as double?,
-            aperture: exif['aperture'] as double?,
-            iso: exif['iso'] as int?,
-            hasGps: exif['hasGps'] as bool,
+            focalLengthMm: _number(exif['focalLengthMm']),
+            aperture: _number(exif['aperture']),
+            iso: exif['iso'] is int ? exif['iso'] as int : null,
+            hasGps: exif['hasGps'] == true,
           ),
           thumbnailPath: r['thumbnail_path'] as String?,
           embedding: _unpack(r['embedding_blob'] as Uint8List?),
@@ -126,8 +152,10 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
         id, source_path, file_name, file_size_bytes, sha256, phash, width, height,
         captured_at, camera_model, lens_model, exif_summary_json, thumbnail_path,
         embedding_blob, embedding_model, dominant_color_hex, is_duplicate,
-        duplicate_note, art_asset_path, imported_at
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        duplicate_note, art_asset_path, imported_at,
+        sharpness_score, is_culled, cull_reason, burst_group_id,
+        media_kind, video_metadata_json
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET
         source_path=excluded.source_path, file_name=excluded.file_name,
         file_size_bytes=excluded.file_size_bytes, sha256=excluded.sha256, phash=excluded.phash,
@@ -136,7 +164,10 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
         exif_summary_json=excluded.exif_summary_json, thumbnail_path=excluded.thumbnail_path,
         embedding_blob=excluded.embedding_blob, embedding_model=excluded.embedding_model,
         dominant_color_hex=excluded.dominant_color_hex, is_duplicate=excluded.is_duplicate,
-        duplicate_note=excluded.duplicate_note, art_asset_path=excluded.art_asset_path
+        duplicate_note=excluded.duplicate_note, art_asset_path=excluded.art_asset_path,
+        sharpness_score=excluded.sharpness_score, is_culled=excluded.is_culled,
+        cull_reason=excluded.cull_reason, burst_group_id=excluded.burst_group_id,
+        media_kind=excluded.media_kind, video_metadata_json=excluded.video_metadata_json
     ''',
       items.map(
         (m) => [
@@ -165,6 +196,12 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
           m.duplicateNote,
           m.artAssetPath,
           now,
+          m.sharpnessScore,
+          m.isCulled,
+          m.cullReason?.wireName,
+          m.burstGroupId,
+          m.kind.wireName,
+          m.video == null ? null : jsonEncode(m.video),
         ],
       ),
     );
@@ -210,8 +247,16 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
         enabled: r['enabled'] == 1,
         caption: r['caption'] as String,
         title: r['title'] as String,
-        hashtags: (jsonDecode(r['hashtags_json'] as String) as List<dynamic>)
-            .cast<String>(),
+        hashtags: _strings(_readJson(r['hashtags_json'])),
+        languageConfig: _decodeObject(
+          _readJson(r['language_config_json']),
+          PlatformLanguageConfig.fromJson,
+        ),
+        languageVariants: {
+          for (final entry in _jsonMap(r['language_variants_json']).entries)
+            if (PlatformLanguageConfig.isStorageKey(entry.key))
+              entry.key: ?_decodeObject(entry.value, CaptionVariant.fromJson),
+        },
         boardId: r['board_id'] as String?,
         pinterestAllPhotos: r['pinterest_all_photos'] == 1,
       );
@@ -239,6 +284,7 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
             ),
             stripGps: r['strip_gps'] == 1,
             includeExifInAi: r['include_exif_in_ai'] == 1,
+            watermarkOverride: _groupWatermark(r['watermark_json']),
             paletteSeed: r['palette_seed'] as String?,
           );
         })
@@ -257,8 +303,8 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
       INSERT OR REPLACE INTO post_groups (
         id, title, is_manual_locked, cover_media_id, sort_order, captured_at,
         context_hint, style_preset, tg_attach_originals, ig_aspect_mode, strip_gps,
-        include_exif_in_ai, palette_seed, created_at, updated_at
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,coalesce(
+        include_exif_in_ai, palette_seed, watermark_json, created_at, updated_at
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,coalesce(
         (SELECT created_at FROM post_groups WHERE id=?),?),?)
     ''',
       [
@@ -275,6 +321,9 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
         group.stripGps,
         group.includeExifInAi,
         group.paletteSeed,
+        group.watermarkOverride == null
+            ? null
+            : jsonEncode(group.watermarkOverride),
         group.id,
         now,
         now,
@@ -288,8 +337,9 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
       '''
       INSERT INTO platform_drafts (
         group_id, platform, enabled, caption, title, hashtags_json, board_id,
-        pinterest_all_photos, updated_at, account_id, telegram_channel_id
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+        pinterest_all_photos, updated_at, account_id, telegram_channel_id,
+        language_config_json, language_variants_json
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
     ''',
       group.drafts.values.map(
         (d) => [
@@ -304,6 +354,8 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
           now,
           _checkedMetadata(d.accountId),
           _checkedMetadata(d.telegramChannelId),
+          d.languageConfig == null ? null : jsonEncode(d.languageConfig),
+          jsonEncode(d.languageVariants),
         ],
       ),
     );
@@ -315,21 +367,79 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
 
   @override
   Future<AppSettings> loadSettings() async => _decodeSettings({
-    for (final row in _db.select('SELECT * FROM app_settings'))
-      row['key'] as String: jsonDecode(row['value_json'] as String),
+    for (final row in _db.select(
+      'SELECT * FROM app_settings WHERE key NOT IN ($_updateKeys)',
+    ))
+      row['key'] as String: _readJson(row['value_json']),
   });
 
   @override
   Future<void> saveSettings(AppSettings settings) async {
     final values = _encodeSettings(settings);
     _transaction(() {
-      _db.execute('DELETE FROM app_settings');
+      _db.execute('DELETE FROM app_settings WHERE key NOT IN ($_updateKeys)');
       _batch(
         'INSERT INTO app_settings (key, value_json) VALUES (?,?)',
         values.entries.map((entry) => [entry.key, jsonEncode(entry.value)]),
       );
     });
   }
+
+  Object? _updateValue(String key) {
+    final row = _db.select('SELECT value_json FROM app_settings WHERE key=?', [
+      key,
+    ]).firstOrNull;
+    final raw = row?['value_json'];
+    if (raw is! String) return null;
+    try {
+      return jsonDecode(raw);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  void _saveUpdateValue(String key, Object value) => _db.execute(
+    'INSERT OR REPLACE INTO app_settings(key,value_json) VALUES (?,?)',
+    [key, jsonEncode(value)],
+  );
+
+  @override
+  Future<AppUpdatePreferences> loadUpdatePreferences() async => (
+    autoCheckUpdates: _updateValue('autoCheckUpdates') != false,
+    notifyUpdates: _updateValue('notifyUpdates') != false,
+  );
+
+  @override
+  Future<void> saveUpdatePreferences({
+    bool? autoCheckUpdates,
+    bool? notifyUpdates,
+  }) async => _transaction(() {
+    if (autoCheckUpdates != null) {
+      _saveUpdateValue('autoCheckUpdates', autoCheckUpdates);
+    }
+    if (notifyUpdates != null) _saveUpdateValue('notifyUpdates', notifyUpdates);
+  });
+
+  AppUpdateRecord _updateRecord() {
+    try {
+      return AppUpdateRecord.fromJson(_updateValue('appUpdateState'));
+    } on FormatException {
+      return const AppUpdateRecord();
+    }
+  }
+
+  @override
+  Future<AppUpdateRecord> loadUpdateRecord() async => _updateRecord();
+
+  @override
+  Future<void> saveUpdateRecord(AppUpdateRecord record) async =>
+      _transaction(() {
+        final previous = _updateRecord();
+        if (record.maxSeenBuild < previous.maxSeenBuild) {
+          throw const AppUpdateFailure(AppUpdateCode.replay);
+        }
+        _saveUpdateValue('appUpdateState', record.toJson());
+      });
 
   @override
   Future<List<PlatformAccount>> loadAccounts() async => _db
@@ -524,47 +634,61 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
     );
   });
 
+  PublishedPostSnapshot _scheduledSnapshot(Object? raw) {
+    final snapshot = _decodeSnapshot(
+      jsonDecode(raw as String) as Map<String, Object?>,
+    );
+    if (snapshot.hasCorruptWatermark) {
+      throw const FormatException('Corrupt scheduled watermark');
+    }
+    return snapshot;
+  }
+
   @override
-  Future<List<ScheduledPost>> loadScheduledPosts() async => _db
-      .select('SELECT * FROM scheduled_posts ORDER BY scheduled_at_utc, id')
-      .map((row) {
-        final data =
-            jsonDecode(row['snapshot_json'] as String) as Map<String, dynamic>;
-        return ScheduledPost(
-          id: row['id'] as String,
-          groupId: row['group_id'] as String,
-          title: row['title'] as String,
-          scheduledAtUtc: DateTime.parse(row['scheduled_at_utc'] as String),
-          timezoneName: row['timezone_name'] as String,
-          status: ScheduledPostStatus.values.byName(row['status'] as String),
-          snapshot: _decodeSnapshot(
-            runId: data['runId'] as String,
-            groupTitle: data['groupTitle'] as String,
-            paletteSeed: data['paletteSeed'] as String?,
-            capturedAt: _date(data['capturedAt'])!,
-            media: data['media'] as List<dynamic>,
-            targets: data['targets'] as Map<String, dynamic>,
+  Future<List<ScheduledPost>> loadScheduledPosts() async {
+    final posts = <ScheduledPost>[];
+    for (final row in _db.select(
+      'SELECT * FROM scheduled_posts ORDER BY scheduled_at_utc, id',
+    )) {
+      try {
+        posts.add(
+          ScheduledPost(
+            id: row['id'] as String,
+            groupId: row['group_id'] as String,
+            title: row['title'] as String,
+            scheduledAtUtc: DateTime.parse(row['scheduled_at_utc'] as String),
+            timezoneName: row['timezone_name'] as String,
+            status: ScheduledPostStatus.values.byName(row['status'] as String),
+            snapshot: _scheduledSnapshot(row['snapshot_json']),
+            lastRunId: row['last_run_id'] as String?,
+            claimedBy: row['claimed_by'] as String?,
+            claimedAtUtc: row['claimed_at_utc'] == null
+                ? null
+                : DateTime.parse(row['claimed_at_utc'] as String),
+            errorMessageSafe: row['error_message_safe'] as String?,
+            createdAtUtc: DateTime.parse(row['created_at_utc'] as String),
+            updatedAtUtc: DateTime.parse(row['updated_at_utc'] as String),
           ),
-          lastRunId: row['last_run_id'] as String?,
-          claimedBy: row['claimed_by'] as String?,
-          claimedAtUtc: row['claimed_at_utc'] == null
-              ? null
-              : DateTime.parse(row['claimed_at_utc'] as String),
-          errorMessageSafe: row['error_message_safe'] as String?,
-          createdAtUtc: DateTime.parse(row['created_at_utc'] as String),
-          updatedAtUtc: DateTime.parse(row['updated_at_utc'] as String),
         );
-      })
-      .toList();
+      } catch (error) {
+        // Leave malformed rows intact for repair, outside the runnable queue.
+        if (error is! FormatException &&
+            error is! ArgumentError &&
+            error is! TypeError) {
+          rethrow;
+        }
+      }
+    }
+    return posts;
+  }
 
   @override
   Future<void> saveScheduledPost(ScheduledPost post) async {
-    final snapshot = post.snapshot;
     _db.execute(
       '''
       INSERT INTO scheduled_posts (
-        id, group_id, title, scheduled_at_utc, timezone_name, status, snapshot_json,
-        last_run_id, claimed_by, claimed_at_utc, error_message_safe, created_at_utc, updated_at_utc
+        id, created_at_utc, group_id, title, scheduled_at_utc, timezone_name, status, snapshot_json,
+        last_run_id, claimed_by, claimed_at_utc, error_message_safe, updated_at_utc
       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET
         group_id=excluded.group_id, title=excluded.title,
@@ -574,29 +698,57 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
         claimed_at_utc=excluded.claimed_at_utc, error_message_safe=excluded.error_message_safe,
         updated_at_utc=excluded.updated_at_utc
     ''',
+      [post.id, post.createdAtUtc.toIso8601String(), ..._scheduledValues(post)],
+    );
+  }
+
+  @override
+  Future<bool> updateScheduledPostIfUnchanged(
+    ScheduledPost updated, {
+    required ScheduledPostStatus expectedStatus,
+    required DateTime expectedUpdatedAtUtc,
+    String? expectedClaimedBy,
+  }) async {
+    _db.execute(
+      '''
+      UPDATE scheduled_posts SET
+        group_id=?, title=?, scheduled_at_utc=?, timezone_name=?, status=?, snapshot_json=?,
+        last_run_id=?, claimed_by=?, claimed_at_utc=?, error_message_safe=?, updated_at_utc=?
+      WHERE id=? AND status=? AND updated_at_utc=? AND claimed_by IS ?
+      ''',
       [
-        post.id,
-        post.groupId,
-        _redact(post.title),
-        _utcText(post.scheduledAtUtc),
-        post.timezoneName,
-        post.status.name,
-        jsonEncode({
-          'runId': SecretSanitizer.redact(snapshot.runId),
-          'groupTitle': _redact(snapshot.groupTitle),
-          'paletteSeed': _redact(snapshot.paletteSeed),
-          'capturedAt': snapshot.capturedAt.microsecondsSinceEpoch,
-          'media': _encodeMedia(snapshot, scheduled: true),
-          'targets': _encodeTargets(snapshot, scheduled: true),
-        }),
-        post.lastRunId,
-        post.claimedBy,
-        post.claimedAtUtc?.toIso8601String(),
-        _redact(post.errorMessageSafe),
-        post.createdAtUtc.toIso8601String(),
-        post.updatedAtUtc.toIso8601String(),
+        ..._scheduledValues(updated),
+        updated.id,
+        expectedStatus.name,
+        expectedUpdatedAtUtc.toUtc().toIso8601String(),
+        expectedClaimedBy,
       ],
     );
+    return _db.updatedRows == 1;
+  }
+
+  List<Object?> _scheduledValues(ScheduledPost post) {
+    final snapshot = post.snapshot;
+    return [
+      post.groupId,
+      _redact(post.title),
+      _utcText(post.scheduledAtUtc),
+      post.timezoneName,
+      post.status.name,
+      jsonEncode({
+        'runId': SecretSanitizer.redact(snapshot.runId),
+        'groupTitle': _redact(snapshot.groupTitle),
+        'paletteSeed': _redact(snapshot.paletteSeed),
+        'capturedAt': snapshot.capturedAt.microsecondsSinceEpoch,
+        'media': _encodeMedia(snapshot, scheduled: true),
+        'targets': _encodeTargets(snapshot, scheduled: true),
+      }),
+      post.lastRunId,
+      post.claimedBy,
+      post.claimedAtUtc?.toIso8601String(),
+      _redact(post.errorMessageSafe),
+      post.updatedAtUtc.toIso8601String(),
+    ];
   }
 
   @override
@@ -604,16 +756,44 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
     String scheduleId, {
     required String instanceId,
     required DateTime claimedAtUtc,
+    DateTime? expectedScheduledAtUtc,
+    Duration graceWindow = SchedulePlanner.defaultGraceWindow,
     bool allowMissed = false,
   }) async {
-    final at = claimedAtUtc.toUtc().toIso8601String();
+    if (graceWindow.isNegative) throw ArgumentError.value(graceWindow);
+    if (!allowMissed && expectedScheduledAtUtc == null) return false;
+    // A worker may still have the ID cached after the stored capture changed.
+    final row = _db.select(
+      'SELECT snapshot_json FROM scheduled_posts WHERE id=?',
+      [scheduleId],
+    ).firstOrNull;
+    final raw = row?['snapshot_json'];
+    if (_tryDecode(() => _scheduledSnapshot(raw)) == null) return false;
+    final now = claimedAtUtc.toUtc();
+    final at = now.toIso8601String();
+    final eligible = allowMissed
+        ? "status IN ('scheduled', 'missed')"
+        : "status='scheduled' AND scheduled_at_utc BETWEEN ? AND ?";
     _db.execute(
       '''
       UPDATE scheduled_posts
       SET status='running', claimed_by=?, claimed_at_utc=?, updated_at_utc=?
-      WHERE id=? AND status IN ('scheduled', ?)
+      WHERE id=? AND snapshot_json=? AND $eligible
+        ${expectedScheduledAtUtc == null ? '' : 'AND scheduled_at_utc=?'}
     ''',
-      [instanceId, at, at, scheduleId, allowMissed ? 'missed' : null],
+      [
+        instanceId,
+        at,
+        at,
+        scheduleId,
+        raw,
+        if (!allowMissed) ...[
+          _utcText(now.subtract(graceWindow)),
+          _utcText(now),
+        ],
+        if (expectedScheduledAtUtc != null)
+          _utcText(expectedScheduledAtUtc.toUtc()),
+      ],
     );
     return _db.updatedRows > 0;
   }
@@ -624,9 +804,29 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
   }
 
   @override
-  Future<List<PublishRun>> loadPublishHistory() async => _transaction(() {
+  Future<List<PublishRun>> loadPublishHistory() async => _loadPublishRuns();
+
+  @override
+  Future<PublishRun?> findLatestPublishRunByScheduleId(
+    String scheduleId,
+  ) async => _loadPublishRuns(scheduleId: scheduleId).firstOrNull;
+
+  List<PublishRun> _loadPublishRuns({String? scheduleId}) => _transaction(() {
+    const order = 'ORDER BY created_at DESC, rowid DESC';
+    final runs = scheduleId == null
+        ? _db.select('SELECT * FROM publish_runs $order')
+        : _db.select(
+            'SELECT * FROM publish_runs WHERE schedule_id=? $order LIMIT 1',
+            [scheduleId],
+          );
+    if (runs.isEmpty) return [];
     final targets = <String, Map<PlatformKind, PublishTargetState>>{};
-    for (final r in _db.select('SELECT * FROM publish_targets')) {
+    final rows = scheduleId == null
+        ? _db.select('SELECT * FROM publish_targets')
+        : _db.select('SELECT * FROM publish_targets WHERE run_id=?', [
+            runs.single['id'],
+          ]);
+    for (final r in rows) {
       final platform = PlatformKind.values.byName(r['platform'] as String);
       (targets[r['run_id'] as String] ??= {})[platform] = PublishTargetState(
         platform: platform,
@@ -641,6 +841,7 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
             : r['standard_access'] == 1,
         status: PublishTargetStatus.values.byName(r['status'] as String),
         remotePostId: r['remote_post_id'] as String?,
+        intermediateUploadId: r['intermediate_upload_id'] as String?,
         isSandbox: r['is_sandbox'] == null ? null : r['is_sandbox'] == 1,
         remotePostIds:
             (jsonDecode(r['remote_post_ids_json'] as String) as List<dynamic>)
@@ -656,28 +857,23 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
         updatedAt: _date(r['updated_at'])!,
       );
     }
-    return _db
-        .select(
-          'SELECT * FROM publish_runs ORDER BY created_at DESC, rowid DESC',
-        )
-        .map((r) {
-          final id = r['id'] as String;
-          return PublishRun(
-            id: id,
-            scheduleId: r['schedule_id'] as String?,
-            groupId: r['group_id'] as String,
-            groupTitle: r['group_title'] as String,
-            photoCount: r['photo_count'] as int,
-            coverPreviewPath: r['cover_preview_path'] as String?,
-            coverArtAssetPath: r['cover_art_asset_path'] as String?,
-            paletteSeed: r['palette_seed'] as String?,
-            tgAttachOriginals: r['tg_attach_originals'] == 1,
-            targets: targets[id] ?? const {},
-            createdAt: _date(r['created_at'])!,
-            completedAt: _date(r['completed_at']),
-          );
-        })
-        .toList();
+    return runs.map((r) {
+      final id = r['id'] as String;
+      return PublishRun(
+        id: id,
+        scheduleId: r['schedule_id'] as String?,
+        groupId: r['group_id'] as String,
+        groupTitle: r['group_title'] as String,
+        photoCount: r['photo_count'] as int,
+        coverPreviewPath: r['cover_preview_path'] as String?,
+        coverArtAssetPath: r['cover_art_asset_path'] as String?,
+        paletteSeed: r['palette_seed'] as String?,
+        tgAttachOriginals: r['tg_attach_originals'] == 1,
+        targets: targets[id] ?? const {},
+        createdAt: _date(r['created_at'])!,
+        completedAt: _date(r['completed_at']),
+      );
+    }).toList();
   }, readOnly: true);
 
   @override
@@ -731,8 +927,9 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
         id, run_id, platform, status, remote_post_id, remote_url, comment_status,
         error_code, error_message_safe, attempt_count, detail, updated_at,
         destination_id, remote_post_ids_json, is_sandbox, account_id,
-        destination_label, destination_address, board_id, standard_access, instagram_auth_mode
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        destination_label, destination_address, board_id, standard_access, instagram_auth_mode,
+        intermediate_upload_id
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ''';
     const updateTarget = '''
       ON CONFLICT(id) DO UPDATE SET
@@ -744,7 +941,8 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
         is_sandbox=excluded.is_sandbox, account_id=excluded.account_id,
         destination_label=excluded.destination_label, destination_address=excluded.destination_address,
         board_id=excluded.board_id, standard_access=excluded.standard_access,
-        instagram_auth_mode=excluded.instagram_auth_mode
+        instagram_auth_mode=excluded.instagram_auth_mode,
+        intermediate_upload_id=excluded.intermediate_upload_id
     ''';
     _batch(
       insertOnly ? insertTarget : insertTarget + updateTarget,
@@ -771,6 +969,7 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
           _redact(t.boardId),
           t.standardAccess,
           t.instagramAuthMode?.name,
+          _checkedMetadata(t.intermediateUploadId),
         ],
       ),
     );
@@ -782,18 +981,17 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
     for (final row in _db.select(
       'SELECT run_id, group_title, targets_json FROM publish_snapshots',
     )) {
-      final targets =
-          jsonDecode(row['targets_json'] as String) as Map<String, dynamic>;
-      targets.remove('stripGps');
+      final targets = _jsonMap(row['targets_json']);
       index[row['run_id'] as String] = <String?>[
         row['group_title'] as String,
-        for (final t in targets.values.cast<Map<String, dynamic>>()) ...[
-          t['title'] as String,
-          t['caption'] as String,
-          ...(t['hashtags'] as List<dynamic>).cast<String>(),
-          t['boardName'] as String?,
-          t['boardId'] as String?,
-        ],
+        for (final platform in PlatformKind.values)
+          if (targets[platform.name] case final Map<String, Object?> t) ...[
+            if (t['title'] case final String title) title,
+            if (t['caption'] case final String caption) caption,
+            ..._strings(t['hashtags']),
+            if (t['boardName'] case final String name) name,
+            if (t['boardId'] case final String id) id,
+          ],
       ].whereType<String>().where((s) => s.isNotEmpty).join(' ').toLowerCase();
     }
     return index;
@@ -806,72 +1004,41 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
     ]);
     if (rows.isEmpty) return null;
     final row = rows.single;
-    return _decodeSnapshot(
-      runId: runId,
-      groupTitle: row['group_title'] as String,
-      paletteSeed: row['palette_seed'] as String?,
-      capturedAt: _date(row['captured_at'])!,
-      media: jsonDecode(row['media_json'] as String) as List<dynamic>,
-      targets:
-          jsonDecode(row['targets_json'] as String) as Map<String, dynamic>,
+    return _tryDecode(
+      () => _decodeSnapshot({
+        'runId': runId,
+        'groupTitle': row['group_title'],
+        'paletteSeed': row['palette_seed'],
+        'capturedAt': row['captured_at'],
+        'media': jsonDecode(row['media_json'] as String),
+        'targets': jsonDecode(row['targets_json'] as String),
+      }),
     );
   }
 
-  PublishedPostSnapshot _decodeSnapshot({
-    required String runId,
-    required String groupTitle,
-    required String? paletteSeed,
-    required DateTime capturedAt,
-    required List<dynamic> media,
-    required Map<String, dynamic> targets,
-  }) {
-    final stripGps = targets.remove('stripGps') as bool? ?? true;
-    return PublishedPostSnapshot(
-      runId: runId,
-      groupTitle: groupTitle,
-      paletteSeed: paletteSeed,
-      capturedAt: capturedAt,
-      stripGps: stripGps,
-      media: [
-        for (final m in media.cast<Map<String, dynamic>>())
-          PublishedMediaSnapshot(
-            mediaId: m['mediaId'] as String,
-            fileName: m['fileName'] as String,
-            sourcePath: m['sourcePath'] as String,
-            previewPath: m['previewPath'] as String?,
-            artAssetPath: m['artAssetPath'] as String?,
-            width: m['width'] as int,
-            height: m['height'] as int,
-            sha256: m['sha256'] as String?,
-            position: m['position'] as int,
-          ),
-      ],
-      targets: targets.cast<String, Map<String, dynamic>>().map((key, t) {
-        final platform = PlatformKind.values.byName(key);
-        return MapEntry(
-          platform,
-          PublishedTargetSnapshot(
-            platform: platform,
-            accountId: t['accountId'] as String?,
-            destinationId: t['destinationId'] as String?,
-            destinationLabel: t['destinationLabel'] as String?,
-            destinationAddress: t['destinationAddress'] as String?,
-            instagramAuthMode: _decodeAuthMode(t['instagramAuthMode']),
-            caption: t['caption'] as String,
-            title: t['title'] as String,
-            hashtags: (t['hashtags'] as List<dynamic>).cast<String>(),
-            boardId: t['boardId'] as String?,
-            standardAccess: t['standardAccess'] as bool?,
-            boardName: t['boardName'] as String?,
-            pinterestAllPhotos: t['pinterestAllPhotos'] as bool,
-            tgAttachOriginals: t['tgAttachOriginals'] as bool,
-            igCropMode: InstagramCropMode.values.byName(
-              t['igCropMode'] as String,
-            ),
-          ),
-        );
-      }),
-    );
+  PublishedPostSnapshot _decodeSnapshot(Map<String, Object?> data) {
+    if (data['groupTitle'] is! String || data['media'] is! List<Object?>) {
+      throw const FormatException('Incomplete publication snapshot');
+    }
+    // Normalize v4/v5 SQLite options stored alongside platform keys. Never
+    // let a second copy of an option mask a damaged frozen value.
+    final targets = data['targets'] as Map<String, Object?>;
+    for (final key in const [
+      'stripGps',
+      'skipOversizedTelegramOriginals',
+      'watermark',
+      'watermarkLogoSha256',
+      'coverMediaId',
+      'hasCorruptWatermark',
+    ]) {
+      final value = targets.remove(key);
+      if (value == null) continue;
+      if (data[key] != null) {
+        throw const FormatException('Ambiguous snapshot options');
+      }
+      data[key] = value;
+    }
+    return PublishedPostSnapshot.fromJson(data);
   }
 
   @override
@@ -926,18 +1093,16 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
     return [
       for (final m in snapshot.media)
         {
+          ...m.toJson(),
           'mediaId': scheduled ? SecretSanitizer.redact(m.mediaId) : m.mediaId,
           'fileName': text(m.fileName),
           'sourcePath': text(m.sourcePath),
           'previewPath': text(m.previewPath),
           'artAssetPath': text(m.artAssetPath),
-          'width': m.width,
-          'height': m.height,
           // A valid digest resembles a raw credential to _redact.
           'sha256': scheduled && m.sha256 != null
               ? SecretSanitizer.redact(m.sha256!)
               : m.sha256,
-          'position': m.position,
         },
     ];
   }
@@ -947,6 +1112,18 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
     bool scheduled = false,
   }) => {
     'stripGps': snapshot.stripGps,
+    'skipOversizedTelegramOriginals': snapshot.skipOversizedTelegramOriginals,
+    if (snapshot.coverMediaId case final id?)
+      'coverMediaId': SecretSanitizer.redact(id),
+    if (snapshot.watermarkLogoSha256 case final digest?)
+      'watermarkLogoSha256': SecretSanitizer.redact(digest),
+    if (snapshot.hasCorruptWatermark) 'hasCorruptWatermark': true,
+    if (snapshot.watermark case final watermark?)
+      'watermark': {
+        ...watermark.toJson(),
+        'text': _redact(watermark.text),
+        'logoPath': _redact(watermark.logoPath),
+      },
     for (final entry in snapshot.targets.entries)
       entry.key.name: _encodeTarget(entry.value, scheduled: scheduled),
   };
@@ -1123,6 +1300,50 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
   });
 }
 
+// Isolate damaged JSON at the smallest independently recoverable value.
+T? _tryDecode<T>(T Function() decode) {
+  try {
+    return decode();
+  } on FormatException {
+    return null;
+  } on TypeError {
+    return null;
+  } on ArgumentError {
+    return null;
+  }
+}
+
+WatermarkConfig? _groupWatermark(Object? raw) {
+  if (raw == null) return null;
+  try {
+    final value = jsonDecode(raw as String);
+    if (value == null) return null;
+    return WatermarkConfig.tryDecodeStored(value) ??
+        const WatermarkConfig.invalid();
+  } on FormatException {
+    return const WatermarkConfig.invalid();
+  } on TypeError {
+    return const WatermarkConfig.invalid();
+  }
+}
+
+Object? _readJson(Object? raw) =>
+    raw is String ? _tryDecode<Object?>(() => jsonDecode(raw)) : null;
+
+Map<String, Object?> _jsonMap(Object? raw) => switch (_readJson(raw)) {
+  final Map<String, Object?> map => map,
+  _ => const {},
+};
+
+T? _decodeObject<T>(Object? value, T Function(Map<String, Object?>) decode) =>
+    value is Map<String, Object?> ? _tryDecode(() => decode(value)) : null;
+
+List<String> _strings(Object? value) =>
+    value is List<Object?> ? value.whereType<String>().toList() : const [];
+
+double? _number(Object? value) =>
+    value is num && value.isFinite ? value.toDouble() : null;
+
 // Fixed precision keeps TEXT ordering chronological even within a millisecond.
 String _utcText(DateTime utc) {
   final iso = utc.toIso8601String();
@@ -1137,22 +1358,18 @@ Map<String, Object?> _encodeTarget(
   bool scheduled = false,
 }) {
   return {
+    ...t.toJson(),
     'accountId': ?(scheduled
         ? _redact(t.accountId)
         : _checkedMetadata(t.accountId)),
     'destinationId': ?_redact(t.destinationId),
     'destinationLabel': ?_redact(t.destinationLabel),
     'destinationAddress': ?_redact(t.destinationAddress),
-    'instagramAuthMode': ?t.instagramAuthMode?.name,
     'caption': scheduled ? _redact(t.caption) : t.caption,
     'title': scheduled ? _redact(t.title) : t.title,
     'hashtags': scheduled ? t.hashtags.map(_redact).toList() : t.hashtags,
     'boardId': _redact(t.boardId),
-    'standardAccess': ?t.standardAccess,
     'boardName': scheduled ? _redact(t.boardName) : t.boardName,
-    'pinterestAllPhotos': t.pinterestAllPhotos,
-    'tgAttachOriginals': t.tgAttachOriginals,
-    'igCropMode': t.igCropMode.name,
   };
 }
 

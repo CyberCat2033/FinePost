@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:finepost_domain/finepost_domain.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -17,18 +18,23 @@ bool hasPublishedPost(PublishTargetState target) =>
 
 PublishedMediaSnapshot? historyCover(
   PublishRun? run,
-  List<PublishedMediaSnapshot> frames,
-) =>
-    frames
-        .where(
-          (m) =>
-              (m.previewPath != null &&
-                  m.previewPath == run?.coverPreviewPath) ||
-              (m.artAssetPath != null &&
-                  m.artAssetPath == run?.coverArtAssetPath),
-        )
-        .firstOrNull ??
-    frames.firstOrNull;
+  List<PublishedMediaSnapshot> frames, {
+  String? coverMediaId,
+}) {
+  if (coverMediaId != null) {
+    return frames.where((m) => m.mediaId == coverMediaId).firstOrNull;
+  }
+  return frames
+          .where(
+            (m) =>
+                (m.previewPath != null &&
+                    m.previewPath == run?.coverPreviewPath) ||
+                (m.artAssetPath != null &&
+                    m.artAssetPath == run?.coverArtAssetPath),
+          )
+          .firstOrNull ??
+      frames.firstOrNull;
+}
 
 const _analyticsCodes = {
   'tg_embed_and_subscribers',
@@ -120,6 +126,7 @@ class HistoryController extends ChangeNotifier {
     this.instagramGeneration,
     this.legacyAccount,
     this.onInstagramRevoked,
+    this.onRunChanged,
     bool loadDemoData = true,
   }) : isDemo = repository == null && loadDemoData {
     if (isDemo) _seedDemo(this);
@@ -131,6 +138,7 @@ class HistoryController extends ChangeNotifier {
   final int Function(String? accountId)? instagramGeneration;
   final void Function({String? accountId, required int expectedGeneration})?
   onInstagramRevoked;
+  final void Function(PublishRun)? onRunChanged;
   final bool isDemo;
   final _runs = <String, PublishRun>{};
   List<PublishRun> get runs => _runs.values.toList(growable: false);
@@ -159,18 +167,19 @@ class HistoryController extends ChangeNotifier {
   Future<List<PublishRun>> hydrate() async {
     final repo = repository;
     if (repo == null) return runs;
-    final (history, latest, index) = await (
+    final (saved, latest, index) = await (
       repo.loadPublishHistory(),
       repo.loadLatestMetricsByRun(),
       repo.loadPublishSearchIndex(),
     ).wait;
     if (_disposed) return const [];
+    final history = saved.map(safeHistoryRun).toList();
     _runs
       ..clear()
       ..addEntries(history.map((r) => MapEntry(r.id, r)));
     _searchIndex
       ..clear()
-      ..addAll(index);
+      ..addAll(index.map((id, text) => MapEntry(id, historyText(text))));
     _latest.clear();
     for (final entry in latest.entries) {
       _latest[entry.key] = _displayMetrics(entry.key, entry.value);
@@ -198,6 +207,7 @@ class HistoryController extends ChangeNotifier {
     if (_disposed) return;
     final insert = !_runs.containsKey(run.id);
     _runs[run.id] = run;
+    onRunChanged?.call(run);
     if (insert) {
       final sorted = runs..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       _runs
@@ -393,7 +403,7 @@ class HistoryController extends ChangeNotifier {
           if (snapshot == null) {
             _snapshotsByRun[id] = null;
           } else {
-            _cacheSnapshot(snapshot);
+            _cacheSnapshot(safeHistorySnapshot(snapshot));
           }
         }
       }
@@ -546,7 +556,9 @@ Future<String?> prepareHistoryPreviewPath(
   required String? historyPreviewDir,
   required MediaCoreClient? mediaCore,
 }) async {
-  if (media.artAssetPath != null ||
+  final source = media.isVideo ? media.thumbnailPath : media.sourcePath;
+  if (source == null ||
+      media.artAssetPath != null ||
       historyPreviewDir == null ||
       mediaCore == null) {
     return null;
@@ -559,7 +571,7 @@ Future<String?> prepareHistoryPreviewPath(
     final path = p.join(pending.path, 'preview.jpg');
     final result = await mediaCore.exportForPlatform(
       MediaExportRequest(
-        sourcePath: media.sourcePath,
+        sourcePath: source,
         outputPath: path,
         stripGps: true,
         maxEdge: 480,
@@ -593,3 +605,309 @@ Future<void> _restrict(String path, String mode) async {
   ]).timeout(const Duration(seconds: 5));
   if (result.exitCode != 0) throw const FileSystemException();
 }
+
+// Only private paths survive verification until the publisher returns.
+class DispatchCopies {
+  Directory? _directory;
+  int _next = 0;
+
+  Future<File> copy(File source) async {
+    if (_directory == null) {
+      _directory = await Directory.systemTemp.createTemp('finepost_dispatch_');
+      await _restrict(_directory!.path, '700');
+    }
+    final name = '${_next++}${p.extension(source.path)}';
+    final file = await source.copy(p.join(_directory!.path, name));
+    await _restrict(file.path, '600');
+    return file;
+  }
+
+  Future<void> close() async {
+    await _directory?.delete(recursive: true);
+  }
+}
+
+enum WatermarkFailure implements Exception {
+  invalid('watermark_invalid'),
+  tampered('watermark_logo_tampered'),
+  corrupt('watermark_corrupt');
+
+  const WatermarkFailure(this.code);
+  final String code;
+}
+
+// Persist the source path, but hash and dispatch the same private bytes.
+// Scheduling only captures the digest and needs no copy until delivery.
+Future<({WatermarkConfig? mark, String? digest})> prepareWatermark(
+  WatermarkConfig? mark, {
+  DispatchCopies? copies,
+  String? expectedDigest,
+}) async {
+  if (mark?.validate() != null) throw WatermarkFailure.invalid;
+  if (mark == null || mark.mode != WatermarkMode.png) {
+    if (expectedDigest != null) throw WatermarkFailure.corrupt;
+    return (mark: mark, digest: null);
+  }
+  try {
+    final source = File(mark.logoPath!);
+    if (!await source.exists()) throw WatermarkFailure.invalid;
+    final file = copies == null ? source : await copies.copy(source);
+    final digest = (await sha256.bind(file.openRead()).first).toString();
+    if (expectedDigest != null && digest != expectedDigest.toLowerCase()) {
+      throw WatermarkFailure.tampered;
+    }
+    return (mark: mark.copyWith(logoPath: file.path), digest: digest);
+  } on IOException {
+    throw WatermarkFailure.invalid;
+  } on TimeoutException {
+    throw WatermarkFailure.invalid;
+  } on ArgumentError {
+    throw WatermarkFailure.invalid;
+  }
+}
+
+Future<MediaItem?> verifiedHistoryMedia(
+  PublishedMediaSnapshot frame, {
+  MediaItem? existing,
+  DispatchCopies? copies,
+}) async {
+  final matches =
+      existing != null &&
+      existing.kind == frame.kind &&
+      existing.sourcePath == frame.sourcePath &&
+      existing.artAssetPath == frame.artAssetPath &&
+      (frame.sha256 == null || existing.sha256 == frame.sha256);
+  // Later Studio culls must not remove frames from an immutable retry.
+  var photo = matches
+      ? existing.copyWith(isCulled: false, cullReason: null, burstGroupId: null)
+      : MediaItem(
+          id: frame.mediaId,
+          kind: frame.kind,
+          fileName: frame.fileName,
+          sourcePath: frame.sourcePath,
+          width: frame.width,
+          height: frame.height,
+          thumbnailPath: frame.previewPath,
+          artAssetPath: frame.artAssetPath,
+          sha256: frame.sha256,
+        );
+  if (frame.kind == MediaKind.video) {
+    final metadata =
+        frame.video ??
+        (photo.video ?? VideoMetadata(durationMs: frame.durationMs ?? 0))
+            .copyWith(
+              durationMs: frame.durationMs,
+              coverTimestampMs: frame.coverTimestampMs ?? 0,
+            );
+    photo = photo.copyWith(
+      video: metadata,
+      thumbnailPath:
+          frame.previewPath ??
+          (photo.video?.coverTimestampMs == metadata.coverTimestampMs
+              ? photo.thumbnailPath
+              : null),
+    );
+  }
+  if (frame.artAssetPath != null) {
+    // Force bundled assets through the asset loader, even if a disk path exists.
+    return copies == null ? photo : photo.copyWith(sourcePath: '');
+  }
+  try {
+    final source = File(frame.sourcePath);
+    if (await FileSystemEntity.type(source.path) != FileSystemEntityType.file) {
+      return null;
+    }
+    if (copies != null && (frame.sha256 ?? '').isEmpty) return null;
+    final file = copies == null ? source : await copies.copy(source);
+    final stat = await file.stat();
+    if (stat.type != FileSystemEntityType.file) return null;
+    final expected = photo.sha256;
+    if (expected != null && expected.isNotEmpty) {
+      final digest = await sha256.bind(file.openRead()).first;
+      if (digest.toString() != expected.toLowerCase()) return null;
+    }
+    return photo.copyWith(sourcePath: file.path, fileSizeBytes: stat.size);
+  } on IOException {
+    return null;
+  } on TimeoutException {
+    return null;
+  }
+}
+
+Future<PublishedMediaSnapshot> captureHistoryFrame(
+  MediaItem item,
+  int index,
+  String? preview,
+) async {
+  if (item.artAssetPath == null && (item.sha256 ?? '').isEmpty) {
+    try {
+      final digest = await sha256.bind(File(item.sourcePath).openRead()).first;
+      item = item.copyWith(sha256: digest.toString());
+    } on FileSystemException {
+      // A missing original cannot be retried without a frozen digest.
+    }
+  }
+  return historyFrame(item, index, preview);
+}
+
+// Match the additional credential checks on scheduled SQLite fields.
+final _rawCredential = RegExp(
+  r'^(?:[0-9a-fA-F]{32,64}$|IGAA|IGQV|EAAG|pina_|pinr_|ghp_|github_pat_)',
+);
+final _credential = RegExp(
+  r'\b(?:[a-z_.-]*token|api[_-]?key|secret|password|app[_-]?secret|access[_-]?key(?:[_-]?id)?|signature)\s*[:=]\s*(\S+)'
+  r'|\b(?:sk-|pina_|pinr_|IGAA|IGQ|EAA)[\w-]{16,}'
+  r'|\b\d{6,12}:[\w-]{20,}',
+  caseSensitive: false,
+);
+
+String historyText(String value) {
+  final text = value.trim();
+  if (SecretKeys.isSecretKey(text) || _rawCredential.hasMatch(text)) {
+    return '[REDACTED]';
+  }
+  return SecretSanitizer.redact(
+    value,
+    knownSecrets: _credential.allMatches(value).map((m) => m[1] ?? m[0]!),
+  );
+}
+
+String? historyMetadata(String? value) =>
+    value == null ? null : historyText(value);
+
+PublishRun safeHistoryRun(PublishRun run) => run.copyWith(
+  groupTitle: historyText(run.groupTitle),
+  paletteSeed: historyMetadata(run.paletteSeed),
+  coverPreviewPath: historyMetadata(run.coverPreviewPath),
+  coverArtAssetPath: historyMetadata(run.coverArtAssetPath),
+  targets: run.targets.map(
+    (key, target) => MapEntry(
+      key,
+      target.copyWith(
+        accountId: historyMetadata(target.accountId),
+        destinationId: historyMetadata(target.destinationId),
+        destinationLabel: historyMetadata(target.destinationLabel),
+        destinationAddress: historyMetadata(target.destinationAddress),
+        boardId: historyMetadata(target.boardId),
+      ),
+    ),
+  ),
+);
+
+// Old snapshots can predate redaction at capture time.
+PublishedPostSnapshot safeHistorySnapshot(PublishedPostSnapshot snapshot) =>
+    snapshot.copyWith(
+      groupTitle: historyText(snapshot.groupTitle),
+      paletteSeed: historyMetadata(snapshot.paletteSeed),
+      media: snapshot.media.map(_safeFrame).toList(),
+      targets: snapshot.targets.map((key, t) => MapEntry(key, _safeTarget(t))),
+    );
+
+PublishedMediaSnapshot historyFrame(
+  MediaItem item,
+  int index,
+  String? preview,
+) => _safeFrame(
+  PublishedMediaSnapshot(
+    mediaId: item.id,
+    fileName: item.fileName,
+    kind: item.kind,
+    video: item.video,
+    sourcePath: item.sourcePath,
+    previewPath: preview,
+    artAssetPath: item.artAssetPath,
+    width: item.width,
+    height: item.height,
+    sha256: item.sha256,
+    position: index,
+  ),
+);
+
+PublishedMediaSnapshot _safeFrame(PublishedMediaSnapshot item) =>
+    PublishedMediaSnapshot(
+      mediaId: SecretSanitizer.redact(item.mediaId),
+      kind: item.kind,
+      video: switch (item.video) {
+        null => null,
+        final video => video.copyWith(
+          videoCodec: historyMetadata(video.videoCodec),
+          audioCodec: historyMetadata(video.audioCodec),
+          keyframePaths: video.keyframePaths.map(historyText).toList(),
+        ),
+      },
+      durationMs: item.durationMs,
+      coverTimestampMs: item.coverTimestampMs,
+      fileName: historyText(item.fileName),
+      sourcePath: historyText(item.sourcePath),
+      previewPath: historyMetadata(item.previewPath),
+      artAssetPath: historyMetadata(item.artAssetPath),
+      width: item.width,
+      height: item.height,
+      sha256: item.sha256 == null ? null : SecretSanitizer.redact(item.sha256!),
+      position: item.position,
+    );
+
+PlatformDraft restoreHistoryDraft(PublishedTargetSnapshot target) =>
+    PlatformDraft(
+      platform: target.platform,
+      accountId: target.accountId,
+      telegramChannelId: target.platform == PlatformKind.telegram
+          ? target.destinationId
+          : null,
+      enabled: true,
+      caption: target.caption,
+      title: target.title,
+      hashtags: target.hashtags,
+      boardId: target.boardId,
+      pinterestAllPhotos: target.pinterestAllPhotos,
+    );
+
+PublishedTargetSnapshot historyTarget(
+  PostGroup group,
+  PublishTargetState t,
+  List<PinterestBoard> boards,
+) {
+  final platform = t.platform;
+  final draft = group.drafts[platform]!;
+  return _safeTarget(
+    PublishedTargetSnapshot(
+      platform: platform,
+      accountId: t.accountId,
+      destinationId: t.destinationId,
+      destinationLabel: t.destinationLabel,
+      destinationAddress: t.destinationAddress,
+      instagramAuthMode: t.instagramAuthMode,
+      caption: draft.caption,
+      title: draft.title,
+      hashtags: draft.hashtags,
+      boardId: draft.boardId,
+      standardAccess: t.standardAccess,
+      boardName: boards.where((b) => b.id == draft.boardId).firstOrNull?.name,
+      pinterestAllPhotos: draft.pinterestAllPhotos,
+      tgAttachOriginals:
+          platform == PlatformKind.telegram &&
+          group.tgAttachOriginals &&
+          group.mediaIds.isNotEmpty,
+      igCropMode: group.igCropMode,
+    ),
+  );
+}
+
+PublishedTargetSnapshot _safeTarget(PublishedTargetSnapshot t) =>
+    PublishedTargetSnapshot(
+      platform: t.platform,
+      accountId: historyMetadata(t.accountId),
+      destinationId: historyMetadata(t.destinationId),
+      destinationLabel: historyMetadata(t.destinationLabel),
+      destinationAddress: historyMetadata(t.destinationAddress),
+      instagramAuthMode: t.instagramAuthMode,
+      caption: historyText(t.caption),
+      title: historyText(t.title),
+      hashtags: t.hashtags.map(historyText).toList(),
+      boardId: historyMetadata(t.boardId),
+      standardAccess: t.standardAccess,
+      boardName: historyMetadata(t.boardName),
+      pinterestAllPhotos: t.pinterestAllPhotos,
+      tgAttachOriginals: t.tgAttachOriginals,
+      igCropMode: t.igCropMode,
+    );

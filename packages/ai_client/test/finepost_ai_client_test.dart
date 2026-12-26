@@ -78,6 +78,407 @@ void main() {
     await server.close(force: true);
   });
 
+  for (final fallback in [false, true]) {
+    test(
+      'video prompt and bounded attachments (poster fallback $fallback)',
+      () async {
+        final dir = await Directory.systemTemp.createTemp(
+          'finepost_ai_frames_',
+        );
+        addTearDown(() => dir.delete(recursive: true));
+        final frames = <String>[];
+        for (var i = 0; i < 6; i++) {
+          final file = await File('${dir.path}/frame$i.jpg').writeAsBytes([
+            255,
+            216,
+            255,
+            192,
+            0,
+            11,
+            8,
+            1,
+            0,
+            2,
+            0,
+            1,
+            1,
+            17,
+            0,
+            255,
+            217,
+          ]);
+          frames.add(file.path);
+        }
+        handler = (request, body) async {
+          final messages = (jsonDecode(body) as Map)['messages'] as List;
+          final parts = (messages.last as Map)['content'] as List;
+          expect(parts.length, fallback ? 2 : 5);
+          for (final image in parts.take(parts.length - 1)) {
+            expect(
+              ((image as Map)['image_url'] as Map)['url'],
+              startsWith('data:image/jpeg;base64,'),
+            );
+          }
+          final prompt = (parts.last as Map)['text'] as String;
+          expect(prompt, contains('Instagram Reels'));
+          expect(prompt, contains(fallback ? 'landscape' : 'vertical 9:16'));
+          expect(prompt, contains(fallback ? 'no audio' : 'audio present'));
+          expect(prompt, contains('4.5 seconds'));
+          expect(prompt, isNot(contains('originals')));
+          expect(body, isNot(contains(dir.path)));
+          request.response.write(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {
+                    'content': jsonEncode({'telegram_caption': 'Clip'}),
+                  },
+                },
+              ],
+            }),
+          );
+          await request.response.close();
+        };
+        final client = OpenAiCompatibleVlmClient(
+          baseUrl: '$base',
+          model: 'local',
+        );
+        addTearDown(client.dispose);
+        final result = await client.generateDrafts(
+          VlmGenerationRequest(
+            group: PostGroup(id: 'g', mediaIds: ['v'], tgAttachOriginals: true),
+            images: [],
+            target: VlmGenerationTarget.singlePlatform,
+            targetPlatform: PlatformKind.telegram,
+          ).withMediaItems([
+            MediaItem(
+              id: 'v',
+              sourcePath: 'clip.mp4',
+              fileName: 'clip.mp4',
+              width: 1920,
+              height: 1080,
+              kind: MediaKind.video,
+              thumbnailPath: frames.first,
+              video: VideoMetadata(
+                durationMs: 4500,
+                rotationDegrees: fallback ? 0 : 90,
+                hasAudio: !fallback,
+                keyframePaths: fallback ? [] : frames,
+              ),
+            ),
+          ]),
+          CancelToken(),
+        );
+        expect(result.drafts[PlatformKind.telegram]!.caption, 'Clip');
+      },
+    );
+  }
+
+  test('oversized cached video frame never reaches the model', () async {
+    final dir = await Directory.systemTemp.createTemp('finepost_ai_large_');
+    addTearDown(() => dir.delete(recursive: true));
+    final poster = await File('${dir.path}/poster.jpg').writeAsBytes([
+      255,
+      216,
+      255,
+      192,
+      0,
+      11,
+      8,
+      4,
+      0,
+      2,
+      0,
+      1,
+      1,
+      17,
+      0,
+      255,
+      217,
+    ]);
+    final client = OpenAiCompatibleVlmClient(baseUrl: '$base', model: 'local');
+    addTearDown(client.dispose);
+    await expectLater(
+      client.generateDrafts(
+        VlmGenerationRequest(group: _photoGroup(), images: []),
+        CancelToken(),
+        mediaItems: [
+          MediaItem(
+            id: 'p1',
+            sourcePath: 'clip',
+            fileName: 'clip',
+            kind: MediaKind.video,
+            thumbnailPath: poster.path,
+          ),
+        ],
+      ),
+      throwsA(
+        isA<VlmException>().having(
+          (e) => e.code,
+          'code',
+          VlmErrorCode.imagePrepFailed,
+        ),
+      ),
+    );
+  });
+
+  group('caption languages', () {
+    String systemPrompt(VlmGenerationRequest request) {
+      final body = VlmPromptBuilder.buildRequestBody(
+        model: 'local',
+        request: request,
+        responseFormatMode: ResponseFormatMode.none,
+      );
+      final messages = body['messages'] as List<Map<String, Object?>>;
+      return messages.first['content'] as String;
+    }
+
+    test('per-platform languages override UI locale with partial fallback', () {
+      final prompt = systemPrompt(
+        VlmGenerationRequest(
+          group: _photoGroup(),
+          images: [_tinyJpeg],
+          localeCode: 'en',
+          platformLanguages: {
+            PlatformKind.telegram: PlatformLanguageConfig(
+              primaryLanguage: 'ru',
+            ),
+            PlatformKind.instagram: PlatformLanguageConfig(
+              primaryLanguage: 'en',
+            ),
+          },
+        ),
+      );
+      expect(prompt, contains('telegram_caption: use Russian'));
+      expect(
+        prompt,
+        contains('instagram_caption, instagram_hashtags: use English'),
+      );
+      expect(
+        prompt,
+        contains(
+          'pinterest_title, pinterest_description, pinterest_hashtags: use English',
+        ),
+      );
+      expect(prompt, isNot(contains('Language: English.')));
+    });
+
+    test('empty and invalid legacy locales fall back to English', () {
+      for (final code in ['', '  ', '??', 'bad code']) {
+        final prompt = systemPrompt(
+          VlmGenerationRequest(
+            group: _photoGroup(),
+            images: [_tinyJpeg],
+            localeCode: code,
+            platformLanguages: {
+              PlatformKind.telegram: PlatformLanguageConfig(
+                primaryLanguage: 'ru',
+              ),
+            },
+          ),
+        );
+        expect(prompt, contains('telegram_caption: use Russian'));
+        expect(
+          prompt,
+          contains('instagram_caption, instagram_hashtags: use English [en]'),
+        );
+        expect(
+          systemPrompt(
+            VlmGenerationRequest(
+              group: _photoGroup(),
+              images: [_tinyJpeg],
+              localeCode: code,
+            ),
+          ),
+          contains('Language: English.'),
+        );
+      }
+    });
+
+    test(
+      'bilingual drafts require exactly two parts in each requested field',
+      () {
+        const valid = 'Sea||Море';
+        for (final platform in PlatformKind.values) {
+          VlmGenerationResult parse(
+            Map<String, Object?> copy, {
+            String separator = '||',
+            bool tagsOnly = false,
+          }) => VlmResponseParser.parseChatCompletion(
+            {
+              'choices': [
+                {
+                  'message': {'content': jsonEncode(copy)},
+                },
+              ],
+            },
+            VlmGenerationRequest(
+              group: _photoGroup(),
+              images: [_tinyJpeg],
+              target: tagsOnly
+                  ? VlmGenerationTarget.hashtagsOnly
+                  : VlmGenerationTarget.singlePlatform,
+              targetPlatform: platform,
+              platformLanguages: {
+                platform: PlatformLanguageConfig(
+                  secondaryLanguage: 'ru',
+                  bilingualSeparator: separator,
+                ),
+              },
+            ),
+          );
+          final error = throwsA(
+            isA<VlmException>().having(
+              (e) => e.code,
+              'code',
+              VlmErrorCode.invalidResponse,
+            ),
+          );
+          final fields = {
+            'caption': valid,
+            if (platform == PlatformKind.pinterest) 'title': valid,
+          };
+          for (final key in fields.keys) {
+            for (final bad in [
+              null,
+              'Sea',
+              '  ||Море',
+              'Sea||  ',
+              'Sea||Море||Mar',
+            ]) {
+              expect(() => parse({...fields, key: bad}), error);
+            }
+          }
+          expect(() => parse(fields, separator: ''), error);
+          expect(parse(fields).drafts[platform]!.caption, valid);
+          final paragraphs = fields.map(
+            (key, value) => MapEntry(key, value.replaceAll('||', '\n\n')),
+          );
+          expect(
+            parse(paragraphs, separator: '\n\n').drafts[platform]!.caption,
+            'Sea\n\nМоре',
+          );
+          if (platform != PlatformKind.telegram) {
+            expect(
+              parse({
+                'hashtags': ['#sea'],
+              }, tagsOnly: true).drafts[platform]!.hashtags,
+              ['#sea'],
+            );
+          }
+        }
+      },
+    );
+
+    test('legacy requests keep one locale instruction', () {
+      final prompt = systemPrompt(
+        VlmGenerationRequest(
+          group: _photoGroup(),
+          images: [_tinyJpeg],
+          localeCode: 'ru_RU',
+        ),
+      );
+      expect(prompt, contains('Language: Russian (Русский).'));
+      expect(prompt, isNot(contains('English')));
+    });
+
+    test(
+      'hashtags only target the requested languages and preserve regions',
+      () {
+        final prompt = systemPrompt(
+          VlmGenerationRequest(
+            group: _photoGroup(),
+            images: [_tinyJpeg],
+            target: VlmGenerationTarget.hashtagsOnly,
+            targetPlatform: PlatformKind.instagram,
+            platformLanguages: {
+              PlatformKind.instagram: PlatformLanguageConfig(
+                primaryLanguage: 'pt-BR',
+                secondaryLanguage: 'pt-PT',
+              ),
+              PlatformKind.telegram: PlatformLanguageConfig(
+                primaryLanguage: 'ru',
+              ),
+            },
+          ),
+        );
+        expect(
+          prompt,
+          contains('hashtags in both Português [pt-br] and Português [pt-pt]'),
+        );
+        expect(prompt, isNot(contains('Russian')));
+        expect(prompt, isNot(contains('separated by')));
+      },
+    );
+
+    test(
+      'client requests and parses bilingual Pin copy in one completion',
+      () async {
+        const separator = '\n— "•" —\n';
+        final title = ['Coast', 'Берег'].join(separator);
+        final caption = ['Calm sea', 'Спокойное море'].join(separator);
+        handler = (request, body) async {
+          final messages =
+              (jsonDecode(body) as Map<String, Object?>)['messages'] as List;
+          final prompt = (messages.first as Map)['content'] as String;
+          for (final field in ['pinterest_title', 'pinterest_description']) {
+            expect(
+              prompt,
+              contains('$field: write English [en] first, then Russian'),
+            );
+          }
+          expect(prompt, contains(jsonEncode(separator)));
+          expect(prompt, contains('bilingual title under 100 characters'));
+          expect(prompt, contains('hashtags in both English [en] and Russian'));
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {
+                    'content': jsonEncode({
+                      'pinterest_title': title,
+                      'pinterest_description': caption,
+                      'pinterest_hashtags': ['#sea', '#море'],
+                      'suggested_board_id': null,
+                    }),
+                  },
+                },
+              ],
+            }),
+          );
+          await request.response.close();
+        };
+        final client = OpenAiCompatibleVlmClient(
+          baseUrl: '$base/v1',
+          model: 'local',
+        );
+        addTearDown(client.dispose);
+        final result = await client.generateDrafts(
+          VlmGenerationRequest(
+            group: _photoGroup(),
+            images: [_tinyJpeg],
+            localeCode: 'de',
+            target: VlmGenerationTarget.singlePlatform,
+            targetPlatform: PlatformKind.pinterest,
+            platformLanguages: {
+              PlatformKind.pinterest: PlatformLanguageConfig(
+                primaryLanguage: 'en',
+                secondaryLanguage: 'ru',
+                bilingualSeparator: separator,
+              ),
+            },
+          ),
+          CancelToken(),
+        );
+        final pin = result.drafts[PlatformKind.pinterest]!;
+        expect(pin.caption, caption);
+        expect(pin.title, title);
+        expect(pin.hashtags, ['#sea', '#море']);
+      },
+    );
+  });
+
   group('model discovery and connection check', () {
     test('merges and sorts OpenAI /models and Ollama /api/tags', () async {
       final paths = <String>[];

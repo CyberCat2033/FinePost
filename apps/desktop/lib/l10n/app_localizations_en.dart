@@ -26,7 +26,219 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiStatusTooltip => 'Local Ollama OpenAI-compatible server';
 
   @override
-  String get actionImportPhotos => '+ Import Photos';
+  String get actionImportVideo => 'Import Video…';
+
+  @override
+  String get videoFiles => 'Video files';
+
+  @override
+  String get videoMediaFiles => 'Photos and videos';
+
+  @override
+  String get videoUnavailable =>
+      'Couldn’t read the video. Check FFmpeg and FFprobe in Settings → Video & FFmpeg.';
+
+  @override
+  String get videoBlocked =>
+      'Resolve the video warnings or deselect the affected platforms before publishing.';
+
+  @override
+  String get videoInspector => 'Frame & Export Inspector';
+
+  @override
+  String get videoShortcut =>
+      'Studio · Toggle Frame & Export Inspector for a video';
+
+  @override
+  String get videoGpsPresent => 'GPS present';
+
+  @override
+  String get videoGpsAbsent => 'No GPS';
+
+  @override
+  String videoFps(Object fps) {
+    return '$fps FPS';
+  }
+
+  @override
+  String videoDuration(Object duration) {
+    return 'Video · $duration';
+  }
+
+  @override
+  String get videoTg => 'TG';
+
+  @override
+  String get videoReels => 'IG Reels';
+
+  @override
+  String get videoPin => 'Pinterest Video';
+
+  @override
+  String get videoStreaming => 'Streaming';
+
+  @override
+  String get videoTooLarge => 'TG > 50 MB';
+
+  @override
+  String get videoTranscoding => 'TG · Auto-transcode';
+
+  @override
+  String get videoSizeHelp =>
+      'Telegram accepts up to 50 MB. Enable auto-transcoding or skip Telegram.';
+
+  @override
+  String get videoSkipTg => 'Skip Telegram';
+
+  @override
+  String get videoSingle => 'Select one video without other media.';
+
+  @override
+  String get videoReview => 'Review video';
+
+  @override
+  String get videoInvalidReel =>
+      'Choose one MP4 or MOV video between 3 seconds and 15 minutes for Reels.';
+
+  @override
+  String get videoInvalidPin =>
+      'Choose one video between 4 seconds and 15 minutes with a cover for Pinterest.';
+
+  @override
+  String get videoPinFailed =>
+      'Pinterest couldn’t upload or process this video.';
+
+  @override
+  String get videoPinTimeout =>
+      'Pinterest hasn’t confirmed video processing. Check the upload before retrying.';
+
+  @override
+  String get videoReelFormat => 'Reels require an MP4 or MOV file.';
+
+  @override
+  String get videoNoMetadata =>
+      'Video metadata is missing or invalid. Check the duration and reimport the video.';
+
+  @override
+  String get videoEditFailed =>
+      'Couldn’t save the video changes. Apply them again before publishing or scheduling.';
+
+  @override
+  String get videoTooShortIg => 'Reels must be at least 3 seconds long.';
+
+  @override
+  String get videoTooShortPin => 'Video Pins must be at least 4 seconds long.';
+
+  @override
+  String get videoTooLong => 'The video must be 15 minutes or shorter.';
+
+  @override
+  String get videoMissingPoster => 'Choose a cover frame for the Video Pin.';
+
+  @override
+  String get videoExportFailed =>
+      'Video export failed. Check the source and FFmpeg settings.';
+
+  @override
+  String get videoCover => 'Cover frame';
+
+  @override
+  String get videoStepBack => '−1s';
+
+  @override
+  String get videoStepForward => '+1s';
+
+  @override
+  String get videoApplyCover => 'Apply Cover Frame';
+
+  @override
+  String get videoKeyframes => 'VLM keyframes';
+
+  @override
+  String get videoExtract => 'Re-extract keyframes';
+
+  @override
+  String get videoFrameNote => 'CPU-extracted ≤768 px frames for local AI';
+
+  @override
+  String get videoNoFrames => 'Re-extract keyframes to generate captions.';
+
+  @override
+  String get videoGuide => 'Show Reels 9:16 safe-zone guide';
+
+  @override
+  String get videoGuideHint =>
+      'Shaded areas may be covered by the Reels header, caption and buttons.';
+
+  @override
+  String get videoProfile => 'Export profile';
+
+  @override
+  String get videoCpu => 'CPU libx264 (default)';
+
+  @override
+  String get videoHardware => 'Hardware encoding (opt-in)';
+
+  @override
+  String get videoAuto => 'Auto-transcode for Telegram ≤ 50 MB';
+
+  @override
+  String get videoStrip => 'Strip video GPS & metadata';
+
+  @override
+  String get videoSettings => 'Video & FFmpeg';
+
+  @override
+  String get videoFfmpegPath => 'FFmpeg path';
+
+  @override
+  String get videoFfprobePath => 'FFprobe path';
+
+  @override
+  String get videoPathNote =>
+      'Leave paths blank to use the system PATH. Probing and frame extraction use the CPU.';
+
+  @override
+  String get videoCheck => 'Check tools';
+
+  @override
+  String get videoToolsMissing =>
+      'FFmpeg or FFprobe is unavailable. Check the installation and paths.';
+
+  @override
+  String videoVersions(Object ffmpeg, Object ffprobe) {
+    return 'FFmpeg $ffmpeg · FFprobe $ffprobe';
+  }
+
+  @override
+  String get videoSettingsStrip => 'Strip video GPS & container metadata';
+
+  @override
+  String get videoSettingsAuto =>
+      'Auto-transcode videos over 50 MB for Telegram';
+
+  @override
+  String get videoSettingsHardware =>
+      'Enable hardware video encoding (NVENC / VAAPI)';
+
+  @override
+  String get videoHardwareWarning =>
+      'Hardware detection and encoding may wake a discrete GPU on hybrid laptops.';
+
+  @override
+  String get videoDetect => 'Detect hardware encoders';
+
+  @override
+  String get videoNoHardware =>
+      'No hardware encoders detected. CPU encoding is available.';
+
+  @override
+  String videoEncoders(Object encoders) {
+    return 'Detected encoders · $encoders';
+  }
+
+  @override
+  String get actionImportPhotos => '+ Import';
 
   @override
   String get actionImportFiles => 'Import Files…';
@@ -39,7 +251,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String importProgressLabel(int done, int total) {
-    return 'Importing photos ($done / $total)…';
+    return 'Importing media ($done / $total)…';
   }
 
   @override
@@ -81,11 +293,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Try clearing the filter or create a new post.';
 
   @override
-  String get emptyWorkspaceTitle => 'No photos yet';
+  String get emptyWorkspaceTitle => 'No media yet';
 
   @override
   String get emptyWorkspaceSubtitle =>
-      'Import photos or a folder, or create a text-only post to get started.';
+      'Import photos, videos or a folder, or create a text-only post.';
 
   @override
   String get actionClearFilter => 'Clear filter';
@@ -259,7 +471,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String aiProgressPreparing(int done, int total) {
-    return 'Preparing photos ($done / $total)…';
+    return 'Preparing frames ($done / $total)…';
   }
 
   @override
@@ -367,7 +579,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deliveryTgPostedWithOriginals(int count) {
-    return 'Posted + $count originals in comments';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Posted + $count originals in comments',
+      one: 'Posted + 1 original in comments',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1107,6 +1325,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortcutSetCover => 'Set active photo as cover';
 
   @override
+  String get shortcutWatermarkStudio => 'Open Watermark Studio';
+
+  @override
+  String get shortcutReviewCulls => 'Open Review Culls';
+
+  @override
   String get shortcutToggleHelp => 'Toggle shortcuts overlay';
 
   @override
@@ -1190,27 +1414,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String noticeImportedBatch(int count, int groups) {
-    return 'Imported $count photos into $groups groups';
+    return 'Imported $count files into $groups groups';
   }
 
   @override
   String noticeImportedBatchWithSkipped(int count, int skipped) {
-    return 'Imported $count photos ($skipped unsupported skipped)';
+    return 'Imported $count files ($skipped unsupported skipped)';
   }
 
   @override
   String noticeImportUnsupportedOnly(int skipped) {
-    return 'No supported photos found ($skipped unsupported skipped; JPEG/PNG/WebP only)';
+    return 'No supported photos or videos found ($skipped skipped)';
   }
 
   @override
-  String get noticeImportNoneFound => 'No images found in selection';
+  String get noticeImportNoneFound => 'No photos or videos found in selection';
 
   @override
-  String get noticeImportCancelled => 'Photo import cancelled';
+  String get noticeImportCancelled => 'Import cancelled';
 
   @override
-  String get noticeImportFailed => 'Failed to import selected images';
+  String get noticeImportFailed => 'Failed to import selected files';
 
   @override
   String get noticeMediaCoreUnavailable => 'Native media core is unavailable';
@@ -1560,4 +1784,452 @@ class AppLocalizationsEn extends AppLocalizations {
   String historyTargetWithDestination(String platform, String destination) {
     return '$platform · $destination';
   }
+
+  @override
+  String get navSchedule => 'Schedule';
+
+  @override
+  String get scheduleQueue => 'Schedule queue';
+
+  @override
+  String get scheduleAgenda => 'Agenda';
+
+  @override
+  String get schedulePost => 'Schedule post';
+
+  @override
+  String get scheduleOffline =>
+      'Keep the app open to publish on time. Missed posts wait for your review.';
+
+  @override
+  String get scheduleMissed => 'Missed';
+
+  @override
+  String get scheduleReview =>
+      'Check the destination before sending again. A previous attempt may have succeeded.';
+
+  @override
+  String get scheduleScheduled => 'Scheduled';
+
+  @override
+  String get scheduleCancelled => 'Cancelled';
+
+  @override
+  String get scheduleNow => 'Publish now';
+
+  @override
+  String get scheduleReschedule => 'Reschedule';
+
+  @override
+  String get scheduleOpenHistory => 'Open in History';
+
+  @override
+  String get scheduleAllDays => 'All days';
+
+  @override
+  String get scheduleEmpty => 'No posts in this view';
+
+  @override
+  String get scheduleStudio => 'Go to Studio';
+
+  @override
+  String get scheduleHour => 'In 1 hour';
+
+  @override
+  String get scheduleMorning => 'Tomorrow 09:00';
+
+  @override
+  String get scheduleEvening => 'Tomorrow 18:00';
+
+  @override
+  String get scheduleTargets => 'Saved destinations';
+
+  @override
+  String get schedulePast => 'Choose a time in the future.';
+
+  @override
+  String get scheduleInvalid =>
+      'Check the enabled accounts, channel, board and post content in Studio.';
+
+  @override
+  String get scheduleMedia =>
+      'An original is missing or has changed. Import it again in Studio.';
+
+  @override
+  String get scheduleBusy => 'This post is already being processed.';
+
+  @override
+  String get scheduleUnavailable =>
+      'Schedule unavailable. Check local storage and close other instances of the app.';
+
+  @override
+  String get scheduleSaved => 'Post scheduled';
+
+  @override
+  String get scheduleShortcut => 'Open Schedule';
+
+  @override
+  String get scheduleMove => 'Schedule · Select next or previous post';
+
+  @override
+  String get scheduleEnter => 'Schedule · Reschedule or open in History';
+
+  @override
+  String get scheduleClear => 'Schedule · Clear filters';
+
+  @override
+  String scheduleCounts(int scheduled, int missed) {
+    return 'Scheduled $scheduled, missed $missed';
+  }
+
+  @override
+  String get mediaToolsTitle => 'Media Tools & Caption Languages';
+
+  @override
+  String get mediaTools => 'Media tools';
+
+  @override
+  String get reviewCulls => 'Review Culls';
+
+  @override
+  String get watermarkStudio => 'Watermark Studio';
+
+  @override
+  String get cullingLabel => 'Culling';
+
+  @override
+  String get sharpStatus => 'Sharp';
+
+  @override
+  String get cullUnscored => 'Unscored';
+
+  @override
+  String cullSummary(int flagged, int culled) {
+    return '$flagged flagged · $culled culled';
+  }
+
+  @override
+  String cullKept(int kept, int total) {
+    return '$kept of $total kept';
+  }
+
+  @override
+  String get allCulled => 'Restore at least one photo to continue.';
+
+  @override
+  String get cullSafety =>
+      'Excluded frames stay on disk. You can restore them at any time.';
+
+  @override
+  String get cullApply => 'Apply recommended';
+
+  @override
+  String get cullRestore => 'Restore all';
+
+  @override
+  String get cullAction => 'Cull';
+
+  @override
+  String get keepAction => 'Keep';
+
+  @override
+  String get culledBadge => 'Culled';
+
+  @override
+  String get cullBlur => 'Below blur threshold';
+
+  @override
+  String get cullBest => 'Best';
+
+  @override
+  String get cullDuplicate => 'Burst duplicate';
+
+  @override
+  String cullBurst(int number) {
+    return 'Burst $number';
+  }
+
+  @override
+  String get cullOther => 'Other frames';
+
+  @override
+  String get sharpnessLabel => 'Sharpness';
+
+  @override
+  String get cullDefaults => 'Auto-culling thresholds';
+
+  @override
+  String get blurThreshold => 'Blur score threshold';
+
+  @override
+  String get burstThreshold => 'Burst similarity threshold';
+
+  @override
+  String get thresholdHelp =>
+      'Flag scores below the sharpness threshold. A higher Hamming distance groups more similar frames into bursts.';
+
+  @override
+  String get watermarkLabel => 'Watermark';
+
+  @override
+  String get watermarkDefault => 'Default watermark';
+
+  @override
+  String get useSettingsDefault => 'Use Settings default';
+
+  @override
+  String get watermarkInherit => 'Editing creates an override for this post.';
+
+  @override
+  String get watermarkText => 'Watermark text';
+
+  @override
+  String get watermarkPng => 'PNG';
+
+  @override
+  String get choosePng => 'Choose PNG';
+
+  @override
+  String get invalidWatermark => 'Complete the watermark or switch it off.';
+
+  @override
+  String get watermarkInvalid =>
+      'Check the watermark settings and PNG logo file.';
+
+  @override
+  String get watermarkUnavailable =>
+      'The media engine is unavailable. The watermark could not be applied.';
+
+  @override
+  String get watermarkLogoTampered =>
+      'The PNG logo has changed. Restore the original file before retrying.';
+
+  @override
+  String get watermarkCorrupt =>
+      'The saved watermark settings are damaged. Create a new post to publish safely.';
+
+  @override
+  String get watermarkNeedText => 'Enter watermark text.';
+
+  @override
+  String get watermarkNeedLogo => 'Choose a PNG logo.';
+
+  @override
+  String get watermarkMissingLogo =>
+      'Cannot open this PNG. Choose another file.';
+
+  @override
+  String get watermarkAnchor => 'Anchor';
+
+  @override
+  String get anchorTopLeft => 'Top left';
+
+  @override
+  String get anchorTopCenter => 'Top center';
+
+  @override
+  String get anchorTopRight => 'Top right';
+
+  @override
+  String get anchorCenterLeft => 'Center left';
+
+  @override
+  String get anchorCenter => 'Center';
+
+  @override
+  String get anchorCenterRight => 'Center right';
+
+  @override
+  String get anchorBottomLeft => 'Bottom left';
+
+  @override
+  String get anchorBottomCenter => 'Bottom center';
+
+  @override
+  String get anchorBottomRight => 'Bottom right';
+
+  @override
+  String get watermarkOpacity => 'Opacity';
+
+  @override
+  String get watermarkScale => 'Scale';
+
+  @override
+  String get watermarkMargin => 'Margin';
+
+  @override
+  String get watermarkOriginals =>
+      'Apply to Telegram original files in comments';
+
+  @override
+  String get watermarkOriginalsHelp =>
+      'Originals are sent without a watermark by default. This option also marks the attached copies.';
+
+  @override
+  String get captionLanguages => 'Caption languages';
+
+  @override
+  String get captionDefaults => 'Default caption languages';
+
+  @override
+  String languageSummary(String tg, String ig, String pin) {
+    return 'TG $tg · IG $ig · PIN $pin';
+  }
+
+  @override
+  String get captionPrimary => 'Primary language';
+
+  @override
+  String get captionSecondary => 'Second language';
+
+  @override
+  String get captionNone => 'None';
+
+  @override
+  String get captionSaved => 'Saved variants';
+
+  @override
+  String get captionHelp =>
+      'Caption languages are independent of the app language.';
+
+  @override
+  String get appUpdateTitle => 'App Updates';
+
+  @override
+  String appUpdateVersion(String version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get appUpdateLinux => 'Linux tarball';
+
+  @override
+  String get appUpdateInstaller => 'Windows installer';
+
+  @override
+  String get appUpdatePortable => 'Windows portable';
+
+  @override
+  String get appUpdateMac => 'macOS bundle';
+
+  @override
+  String get appUpdateManual => 'Manual build';
+
+  @override
+  String get appUpdateCheck => 'Check now';
+
+  @override
+  String get appUpdateChecking => 'Checking…';
+
+  @override
+  String get appUpdateCurrent => 'You’re up to date';
+
+  @override
+  String appUpdateLastCheck(String date) {
+    return 'Last checked $date';
+  }
+
+  @override
+  String appUpdateAvailable(String appName, String version) {
+    return '$appName $version is available';
+  }
+
+  @override
+  String appUpdateVersions(String installed, String version) {
+    return '$installed -> $version';
+  }
+
+  @override
+  String appUpdateReleased(String date) {
+    return 'Released $date';
+  }
+
+  @override
+  String get appUpdateSigned => 'Signed (Ed25519)';
+
+  @override
+  String get appUpdateVerified => 'Ed25519 verified';
+
+  @override
+  String appUpdateDownloading(String version, int percent) {
+    return 'Downloading $version · $percent%';
+  }
+
+  @override
+  String appUpdateBytes(String received, String total) {
+    return '$received of $total bytes';
+  }
+
+  @override
+  String get appUpdateVerifying => 'Verifying the download…';
+
+  @override
+  String get appUpdateReady => 'Archive verified and ready';
+
+  @override
+  String get appUpdateRestarting => 'Applying update and restarting…';
+
+  @override
+  String get appUpdateInstalling => 'Installing and relaunching…';
+
+  @override
+  String get appUpdateRestart => 'Download & restart';
+
+  @override
+  String get appUpdateInstall => 'Download & install';
+
+  @override
+  String get appUpdateArchive => 'Download archive';
+
+  @override
+  String get appUpdateReveal => 'Reveal file';
+
+  @override
+  String get appUpdateRelease => 'Open release page';
+
+  @override
+  String get appUpdateLater => 'Later';
+
+  @override
+  String get appUpdateChanges => 'What\'s new';
+
+  @override
+  String get appUpdateAutomatic => 'Check for updates automatically';
+
+  @override
+  String get appUpdateNotify => 'Show update notifications';
+
+  @override
+  String get appUpdateNetworkError =>
+      'Couldn’t reach GitHub. Check your connection and try again.';
+
+  @override
+  String get appUpdateVerificationError =>
+      'Update verification failed. Nothing was installed.';
+
+  @override
+  String get appUpdateReplayError =>
+      'This release is older than a build already seen. Check again later.';
+
+  @override
+  String get appUpdateBusyError =>
+      'Wait for active work to finish, then try again.';
+
+  @override
+  String get appUpdateStorageError =>
+      'Couldn’t access update data. Check free space and permissions.';
+
+  @override
+  String get appUpdateInstallError =>
+      'Couldn’t install the update. Try again or open the release page.';
+
+  @override
+  String get appUpdateOpenError => 'Couldn’t open the release page.';
+
+  @override
+  String get appUpdateStartupError =>
+      'The updated version didn’t start. The previous version is running.';
+
+  @override
+  String get appUpdateUnavailable => 'Updates are unavailable for this build.';
 }

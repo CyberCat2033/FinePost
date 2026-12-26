@@ -79,7 +79,6 @@ import 'stub.dart' if (dart.library.io) 'package:http/http.dart';
         self.check(*errors)
 
     def test_media_core_boundaries(self):
-        errors = []
         blocked = {name: ["finepost_media_core"]
                    for name in ("domain", "design_system", "storage", "ai_client")}
         blocked["domain"].append("ffi")
@@ -87,6 +86,20 @@ import 'stub.dart' if (dart.library.io) 'package:http/http.dart';
             "flutter", "finepost_desktop", "finepost_design_system",
             "finepost_storage", "finepost_ai_client", "finepost_platforms",
         ]
+        self.assert_blocked_edges(blocked)
+
+    def test_app_update_boundaries(self):
+        blocked = {name: ["finepost_app_update"]
+                   for name in ("domain", "design_system", "storage", "ai_client", "platforms", "media_core")}
+        blocked["domain"].append("ffi")
+        blocked["app_update"] = [
+            "flutter", "finepost_desktop", "finepost_design_system",
+            "finepost_storage", "finepost_ai_client", "finepost_platforms", "finepost_media_core",
+        ]
+        self.assert_blocked_edges(blocked)
+
+    def assert_blocked_edges(self, blocked):
+        errors = []
         for package, deps in blocked.items():
             root = f"packages/{package}"
             self.write(f"{root}/pubspec.yaml", "dependencies:\n" +
@@ -149,6 +162,8 @@ import 'stub.dart' if (dart.library.io) 'package:http/http.dart';
     def test_secrets_are_redacted(self):
         errors = []
         secrets = {
+            ".github/workflows/release.yml": "FINEPOST_UPDATE_SIGNING_KEY: " + "x" * 43,
+            "tool/app_update_manifest.dart": "FINEPOST_UPDATE_SIGNING_KEY = " + "y" * 43,
             "apps/desktop/lib/a.dart": "12345678:AA" + "x" * 30,
             "apps/mobile/test/a.txt": "-----BEGIN RSA PRIVATE KEY-----",
             "packages/storage/lib/a.dart": "AKIA" + "X" * 16,

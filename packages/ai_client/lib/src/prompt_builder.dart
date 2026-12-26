@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:finepost_domain/finepost_domain.dart';
 
+import 'video_frames.dart';
+
 enum ResponseFormatMode { jsonSchema, jsonObject, none }
 
 abstract final class VlmPromptBuilder {
@@ -13,7 +15,7 @@ abstract final class VlmPromptBuilder {
   }) {
     final schema = buildJsonSchema(request);
     final systemPrompt = _buildSystemPrompt(request, schema);
-    final userText = _buildUserPrompt(request);
+    final userText = _buildUserPrompt(request, request.mediaItems);
 
     final Object userContent;
     if (request.images.isEmpty) {
@@ -61,7 +63,9 @@ abstract final class VlmPromptBuilder {
   }
 
   static bool hasVisualTargets(VlmGenerationRequest request) =>
-      request.group.mediaIds.isNotEmpty || request.images.isNotEmpty;
+      request.group.mediaIds.isNotEmpty ||
+      request.images.isNotEmpty ||
+      request.mediaItems.isNotEmpty;
 
   static Map<String, Object?> buildJsonSchema(VlmGenerationRequest request) {
     final properties = <String, Object?>{};
@@ -174,15 +178,15 @@ abstract final class VlmPromptBuilder {
     VlmGenerationRequest request,
     Map<String, Object?> schema,
   ) {
-    final language = _languageInstruction(request.localeCode);
-    final keys = (schema['required'] as List<String>).join(', ');
+    final fields = schema['required'] as List<String>;
+    final keys = fields.join(', ');
     return '''
 You are FinePost, a local editorial copywriter for photographers publishing to Telegram, Instagram, and Pinterest.
 Reply ONLY with a valid JSON object containing these exact keys: $keys.
 Do not wrap the JSON in markdown fences or add extra commentary.
-Language: $language.
+${_languageRules(request, fields)}
 Rules:
-- Ground every detail in the provided photos and photographer context; never invent locations, people, or camera gear not provided.
+- Ground every detail in the provided visuals and photographer context; never invent locations, people, or camera gear not provided.
 - Never mention GPS coordinates or private metadata.
 - Keep hashtags specific, lowercase or camelCase without spaces, each prefixed with #, and never repeat the same tag.
 - If suggested_board_id is requested, choose strictly one exact id from the provided Pinterest boards list, or null when no board fits.
@@ -190,7 +194,10 @@ Rules:
         .trim();
   }
 
-  static String _buildUserPrompt(VlmGenerationRequest request) {
+  static String _buildUserPrompt(
+    VlmGenerationRequest request,
+    List<MediaItem> mediaItems,
+  ) {
     final group = request.group;
     final buf = StringBuffer()
       ..writeln('Task: ${_taskDescription(request)}')
@@ -202,7 +209,28 @@ Rules:
     }
 
     final totalMedia = request.totalMediaCount ?? group.mediaIds.length;
-    if (totalMedia > 0) {
+    final videos = mediaItems.where((item) => item.isVideo);
+    if (videos.isNotEmpty) {
+      buf.writeln(
+        'Media: video keyframes. Write for the requested Telegram video, Instagram Reels or Pinterest video Pin. Describe only visible action. Do not infer speech or music.',
+      );
+      for (final item in videos) {
+        final meta = item.video;
+        if (meta == null) continue;
+        final ratio = meta.effectiveAspectRatio(item.width, item.height);
+        final format = meta.isVertical9x16(item.width, item.height)
+            ? 'vertical 9:16'
+            : switch (ratio) {
+                null => 'unknown orientation',
+                > 1 => 'landscape',
+                1 => 'square',
+                _ => 'vertical',
+              };
+        buf.writeln(
+          'Video: ${meta.durationMs / 1000} seconds, $format, ${meta.hasAudio ? 'audio present' : 'no audio'}.',
+        );
+      }
+    } else if (totalMedia > 0) {
       if (request.images.isNotEmpty && request.images.length < totalMedia) {
         buf.writeln(
           'Media: photo series of $totalMedia frames '
@@ -226,7 +254,7 @@ Rules:
       buf.writeln('Photographer context hint: $hint');
     }
 
-    if (group.tgAttachOriginals && totalMedia > 0) {
+    if (group.tgAttachOriginals && totalMedia > 0 && videos.isEmpty) {
       final includesTelegram =
           request.target == VlmGenerationTarget.allPlatforms ||
           (request.target == VlmGenerationTarget.singlePlatform &&
@@ -336,6 +364,59 @@ Rules:
     CaptionStylePreset.custom =>
       'Custom — follow the photographer context hint closely in a clean, natural voice.',
   };
+
+  static String _languageRules(
+    VlmGenerationRequest request,
+    List<String> fields,
+  ) {
+    final locale = normalizeCaptionLanguageCode(request.localeCode) ?? 'en';
+    if (request.platformLanguages.isEmpty) {
+      return 'Language: ${_languageInstruction(locale)}.';
+    }
+
+    final rules = <String>[];
+    for (final platform in PlatformKind.values) {
+      final keys = fields.where((key) => key.startsWith('${platform.name}_'));
+      if (keys.isEmpty) continue;
+      final config =
+          request.platformLanguages[platform] ??
+          PlatformLanguageConfig(primaryLanguage: locale);
+      final primary = _targetLanguage(config.primaryLanguage);
+      if (!config.isBilingual) {
+        rules.add('- ${keys.join(', ')}: use $primary only.');
+        continue;
+      }
+
+      final secondary = _targetLanguage(config.secondaryLanguage!);
+      for (final key in keys) {
+        if (key.endsWith('_hashtags')) {
+          rules.add(
+            '- $key: include relevant hashtags in both $primary and $secondary.',
+          );
+        } else {
+          final limit = key == 'pinterest_title'
+              ? ' Keep the entire bilingual title under 100 characters.'
+              : '';
+          rules.add(
+            '- $key: write $primary first, then $secondary in the same string, '
+            'separated by exactly ${jsonEncode(config.bilingualSeparator)} (JSON notation).$limit',
+          );
+        }
+      }
+    }
+    return rules.join('\n');
+  }
+
+  static String _targetLanguage(String code) {
+    final base = code.split('-').first;
+    final name = base == 'ru'
+        ? 'Russian (Русский)'
+        : defaultCaptionLanguages
+              .where((option) => option.code == base)
+              .firstOrNull
+              ?.name;
+    return name == null ? 'locale "$code"' : '$name [$code]';
+  }
 
   static String _languageInstruction(String localeCode) =>
       switch (localeCode.toLowerCase().split(RegExp('[-_]')).first) {

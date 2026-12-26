@@ -223,6 +223,33 @@ void main() {
     },
   );
 
+  test('legacy SigLIP imports match only the same re-embedding model', () {
+    final imported = photo(
+      'a',
+      minute: null,
+      vector: x,
+    ).copyWith(embeddingModel: 'siglip-onnx');
+    final reembedded = photo(
+      'b',
+      minute: null,
+      vector: x,
+    ).copyWith(embeddingModel: 'siglip-base-patch16-224-q8');
+    final other = photo(
+      'c',
+      minute: null,
+      vector: x,
+    ).copyWith(embeddingModel: 'siglip-other');
+    final groups = PhotoClusterer.cluster([
+      imported,
+      reembedded,
+      other,
+    ], sensitivity: 1);
+    expect(groups.map((group) => group.mediaIds), [
+      ['a', 'b'],
+      ['c'],
+    ]);
+  });
+
   test('incompatible models use time alone, even at equal dimensions', () {
     final a = photo('a', vector: x).copyWith(embeddingModel: 'siglip');
     for (final minute in [1, 20, null]) {

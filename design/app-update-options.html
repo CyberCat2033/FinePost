@@ -1,0 +1,1015 @@
+<!doctype html>
+<html lang="ru" data-brightness="dark" data-canvas="neutral">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Обновления FinePost — три варианта интерфейса</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+:root{
+  color-scheme:dark;
+  --bg:#101010;--surface:#161616;--s1:#1c1c1c;--s2:#232323;--s3:#2d2d2d;--high:#363636;
+  --ink:#f1f1f1;--muted:#aeaeae;--line:#303030;--outline:#494949;
+  --primary:#a6c8ff;--on:#092f61;--container:#203959;--on-container:#d8e7ff;
+  --good:#91d6aa;--bad:#ffada5;--warm:#f6cb80;--shadow:0 12px 40px #0005;
+  --ease:cubic-bezier(.2,0,0,1);--edge:clamp(16px,3.8vw,72px);--bar:106px;
+  font:14px/1.45 Inter,Roboto,system-ui,sans-serif;
+}
+[data-brightness=light]{
+  color-scheme:light;
+  --bg:#ededed;--surface:#fafafa;--s1:#fff;--s2:#f2f2f2;--s3:#e9e9e9;--high:#dedede;
+  --ink:#191919;--muted:#606060;--line:#dedede;--outline:#bcbcbc;
+  --primary:#1a5fc4;--on:white;--container:#d6e4ff;--on-container:#0b326a;
+  --good:#176339;--bad:#af2f22;--warm:#895200;--shadow:0 10px 38px #211b1212
+}
+[data-canvas=dynamic]{
+  --bg:#14100d;--surface:#191410;--s1:#211a15;--s2:#2a211b;--s3:#342921;--high:#48352a;
+  --ink:#f3e8df;--muted:#c4b0a2;--line:#402f25;--outline:#634c3c;
+  --primary:#ffb77c;--on:#4b2700;--container:#673620;--on-container:#ffddc6
+}
+[data-brightness=light][data-canvas=dynamic]{
+  --bg:#f3eae2;--surface:#fff8f3;--s1:#fffbf8;--s2:#f7ece3;--s3:#efdfd3;--high:#e6d4c5;
+  --ink:#231912;--muted:#695348;--line:#e6d7cb;--outline:#bfa898;
+  --primary:#934516;--on:white;--container:#ffdcc2;--on-container:#552707
+}
+body,h1,h2,h3,h4,p,figure{margin:0}
+body{background:var(--bg);color:var(--ink)}
+h1,h2,h3,h4{line-height:1.23;font-weight:600;letter-spacing:-.025em}
+h1{font-size:clamp(22px,2.2vw,34px)}h2{font-size:clamp(19px,1.55vw,25px)}h3{font-size:20px}h4{font-size:15px}
+small,.sub{color:var(--muted);font-size:12px;font-weight:450;letter-spacing:normal}
+strong,b{font-weight:600}
+svg{display:block;flex:none}
+.icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.down{width:15px}
+button,select,.jump a{
+  font:550 13px/1.3 Inter,Roboto,system-ui,sans-serif;cursor:pointer;background:transparent;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;
+  color:inherit;border:0;border-radius:100px;padding:7px 14px;transition:background-color .2s,color .2s,transform .2s var(--ease)
+}
+button:hover:enabled,.jump a:hover,select:hover{background-image:linear-gradient(#8882,#8882)}
+button:active:enabled,.jump a:active{transform:scale(.97)}
+button:disabled,option:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+[hidden]{display:none!important}
+.row,.spread,.seg,.jump,.actions,.badge,.label,.brandName,.tile,.rail button,.pros p{display:flex;align-items:center;gap:10px}
+.spread{justify-content:space-between}
+.wrap,.actions{flex-wrap:wrap}
+.grow{flex:1}
+.stack{display:flex;flex-direction:column;gap:14px}
+.solid{background:var(--primary);color:var(--on);font-weight:620}
+.tone,.seg [aria-pressed=true],.rail [aria-pressed=true] span,.jump a.active{background-color:var(--container);color:var(--on-container)}
+.outline{border:1px solid var(--outline)}
+.link,.accent{color:var(--primary)}
+.link{padding-inline:8px}
+.circle{width:36px;height:36px;padding:0;flex:none}
+.segment-wrap{display:flex;flex-direction:column;gap:6px;position:relative}
+.seg,.jump{gap:2px;border-radius:32px;background:var(--s1);border:1px solid var(--outline);padding:3px}
+.seg button,.jump a{font-size:12px;min-height:30px;padding:6px 12px;color:var(--muted)}
+.seg button{flex:auto;white-space:nowrap}
+.seg .icon,.badge .icon,.link .icon{width:16px;height:16px}
+.badge{display:inline-flex;font-size:12px;font-weight:550;line-height:1.35;gap:6px;padding:5px 10px;border-radius:100px;background:var(--s3)}
+.good{background:color-mix(in srgb,var(--good) 13%,transparent);color:var(--good)}
+.error{color:var(--bad)}
+.label{font-size:11px;font-weight:650;letter-spacing:.085em;text-transform:uppercase;color:var(--muted)}
+/* Review controls */
+.width{width:min(calc(100% - var(--edge)*2),1500px);margin:auto}
+.intro{padding:28px 0 10px;display:flex;gap:15px;align-items:center}
+.intro .brand{width:52px;height:52px}
+.intro p{color:var(--muted);margin-top:5px;font-size:13px}
+.controls{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.control-grid{display:grid;grid-template-columns:auto auto minmax(174px,1fr) minmax(212px,1.16fr) auto;align-items:end;gap:clamp(10px,1.5vw,25px);padding:12px 0 16px}
+.control-grid .label{padding-left:6px}
+select{appearance:none;display:block;width:100%;height:38px;padding-right:32px;text-overflow:ellipsis;border:1px solid var(--outline);border-radius:12px;background:var(--s1)}
+.segment-wrap>.icon{position:absolute;bottom:10px;right:13px;pointer-events:none}
+.jumpBox{align-items:center}.jump a{width:34px;text-decoration:none}
+.jumpBox:has(#restore:not([hidden])) .label{display:none}
+#restore{padding:0 2px;min-height:16px;order:-1;font-size:12px}
+.jump a.active{background:var(--primary);color:var(--on)}
+#extra{padding-bottom:12px;gap:12px;font-size:13px}
+#extra .link{margin-left:auto}
+.proposal{padding:30px 0 34px;scroll-margin-top:var(--bar)}
+.proposal+.proposal{border-top:1px solid var(--outline)}
+.variantHead{margin-bottom:17px;gap:12px}
+.variantHead .label{color:var(--primary)}
+.variantHead>div>div{margin-bottom:7px}
+.variantHead .badge{font-size:11px;padding:3px 9px;letter-spacing:.01em}
+.variantHead .badge svg{width:14px;height:14px}
+.variantHead button{flex:none}
+.pros{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:10px 28px;color:var(--muted);font-size:13px}
+.pros p{align-items:flex-start}
+.pros b{font-size:18px;color:var(--good);line-height:1}
+.pros p+p b{color:var(--warm)}
+/* DesktopShell */
+.frame{position:relative;isolation:isolate;border-radius:22px;border:1px solid var(--outline);background:var(--surface);
+  box-shadow:var(--shadow);overflow:hidden;container-type:inline-size}
+.window{display:flex;flex-direction:column;height:clamp(622px,75vh,760px)}
+.toolbar{min-height:64px;gap:12px;padding:10px 18px;border-bottom:1px solid var(--line)}
+.brandName{font-weight:620;font-size:20px;letter-spacing:-.6px;margin-right:10px}
+.brand{width:35px;height:35px}
+.preset{background:var(--s3)}
+.preset i,.ready i{width:7px;height:7px;background:var(--primary);border-radius:50%}
+.ready i{background:currentColor}
+.ready{white-space:nowrap;padding:8px 12px}
+.divider{height:24px;width:1px;background:var(--line)}
+.pill{animation:appear .38s var(--ease);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--primary) 36%,transparent)}
+.status{font-size:12px;color:var(--primary);padding:6px 12px}
+.shell{display:grid;grid-template-columns:82px 1fr;grid-template-rows:minmax(0,1fr);flex:1;min-height:0}
+.rail{display:flex;flex-direction:column;gap:15px;border-right:1px solid var(--line);padding:18px 5px}
+.rail button{flex-direction:column;gap:4px;padding:3px;border-radius:16px;color:var(--muted);font-size:12px}
+.rail span{width:55px;height:33px;display:grid;place-items:center;position:relative;border-radius:24px}
+.rail button[aria-pressed=true]{color:var(--ink)}
+.rail svg{width:21px;height:21px}
+.dot:after{content:"";position:absolute;right:9px;top:3px;width:8px;height:8px;border-radius:50%;background:var(--primary);border:2px solid var(--surface)}
+.scroll,.panel{overflow:auto;scrollbar-color:var(--outline) transparent;scrollbar-width:thin}
+/* Platform Lab */
+.lab{display:grid;grid-template-columns:108px minmax(360px,41%) 1fr;grid-template-rows:minmax(0,1fr)}
+.groups,.editor{border-right:1px solid var(--line);background:var(--s1)}
+.groups{padding:20px 10px;align-items:center;gap:12px}
+.group{display:block;flex:none;width:100%;padding:5px 5px 7px;font-size:12px;border:2px solid transparent;border-radius:14px}
+.group[aria-pressed=true]{border-color:var(--primary);background:var(--container);color:var(--on-container)}
+.group .art{position:relative;display:block;height:68px;overflow:hidden;border-radius:9px;margin-bottom:6px}
+.float{position:absolute;right:5px;bottom:5px;padding:2px 6px;border-radius:6px;background:#0c0c0cbd;color:white;font-size:11px}
+.photo{width:100%;height:100%;display:block;object-fit:cover}
+.editor{padding:20px clamp(15px,1.7cqw,26px);gap:18px}
+.editor h3{margin-top:3px;font-size:23px}
+.film{gap:12px}
+.shot{width:30%;height:clamp(66px,7cqw,94px);padding:0;overflow:hidden;border-radius:11px;position:relative}
+.shot[aria-pressed=true]{box-shadow:0 0 0 2px var(--s1),0 0 0 4px var(--primary)}
+.shot .float{left:5px;right:auto;top:5px;bottom:auto;color:#ffdd81;padding:4px}
+.shot svg{width:14px;height:14px;fill:currentColor}
+.targets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.targets button,.channels button{padding:7px 5px;font-size:12px;gap:5px}
+.targets button{border-radius:10px}
+.targets small{text-align:center}
+.caption{border:1px solid var(--outline);padding:14px;border-radius:14px;line-height:1.6;font-size:13px}
+.caption .spread{margin-bottom:12px}
+.caption p+p{margin-top:7px}
+.send{margin-top:auto;border-top:1px solid var(--line);padding-top:14px}
+.stage{padding:18px clamp(15px,2cqw,32px);background:var(--bg);gap:15px;align-items:center}
+.stage>.spread,.device{width:100%}
+.stage>.spread small{margin-left:7px}
+.device{max-width:680px;flex:1;min-height:270px;display:flex;flex-direction:column;border-radius:19px;background:var(--s1);border:1px solid var(--line);overflow:hidden}
+.device.phone{max-width:335px;border:4px solid var(--high);border-radius:26px}
+.author,.proof{padding:12px 16px}
+.author small{display:block}
+.author .brand{border-radius:50%}
+.proof{font-size:13px}
+.landscape{position:relative;flex:1;min-height:150px;overflow:hidden}
+.landscape .photo{position:absolute}
+.landscape .circle{position:absolute;top:calc(50% - 17px);background:#10101077;color:white;border:1px solid #fff3;min-height:32px;width:32px;height:32px}
+.prev{left:12px}.next{right:12px}
+.landscape .float{right:12px;bottom:12px;border-radius:20px;padding:4px 10px}
+.channels{width:min(390px,100%);flex:none}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:19px;padding:20px}
+.settings{max-width:900px;margin:auto;padding:24px 4%;gap:16px}
+.settings h3{font-size:24px}
+.settings h4{font-size:17px}
+.tile{width:40px;height:40px;border-radius:13px;justify-content:center;flex:none}
+.tile svg{width:22px;height:22px}
+.toggle{width:100%;justify-content:space-between;text-align:left;border-radius:10px;font-weight:500;min-height:44px;padding:6px 4px}
+.switch{display:flex;align-items:center;flex:none;width:42px;height:25px;border:2px solid var(--muted);border-radius:20px;padding:3px}
+.switch:before{content:"";width:13px;height:13px;border-radius:50%;background:var(--muted);transition:transform .22s var(--ease)}
+[aria-checked=true] .switch{background:var(--primary);border-color:var(--primary)}
+[aria-checked=true] .switch:before{background:var(--on);width:17px;height:17px;transform:translateX(15px)}
+.preferences{border-top:1px solid var(--line);padding-top:8px}
+.archive{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.archive .card{padding:10px}
+.archive img{height:160px;border-radius:12px;margin-bottom:10px}
+/* Updates */
+.banner{background:var(--container);color:var(--on-container);padding:10px 20px;gap:14px;min-height:56px}
+.banner .lead,.summary .lead{flex:none;width:23px;height:23px}
+.banner .actions{gap:4px}
+.banner p{font-size:12px;margin-top:2px}
+.summary{padding:14px 16px;border-radius:14px;background:var(--s2);gap:10px}
+.summary p{margin-top:4px;font-size:13px;color:var(--muted)}
+.danger{background:color-mix(in srgb,var(--bad) 13%,var(--s1));color:var(--bad)}
+.danger .solid{background:var(--bad);color:var(--surface)}
+.progress{display:block;width:100%;height:6px;border-radius:10px;overflow:hidden;background:color-mix(in srgb,currentColor 16%,transparent);margin:7px 0 2px}
+.progress:before{content:"";display:block;width:var(--p);height:100%;background:var(--primary);border-radius:10px;transition:width .14s linear}
+.progress.wait:before{width:35%;animation:waiting 1.25s infinite ease-in-out}
+.ring{transform:rotate(-90deg);height:19px;width:19px;fill:none;stroke:currentColor;stroke-width:3}
+.ring .meter{stroke-dasharray:var(--p) 100;transition:stroke-dasharray .15s linear}
+.spin{animation:spin 1s linear infinite}
+.scrim{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr);place-items:center;z-index:2;background:#0006;padding:16px}
+.panel{padding:24px;width:min(470px,100%);max-height:100%;border-radius:26px;background:var(--s1);border:1px solid var(--outline);box-shadow:0 12px 48px #0005;animation:appear .24s var(--ease);gap:16px;display:block}
+.panel>*+*{margin-top:16px}
+.panel h3{font-size:21px}
+.panel .actions{justify-content:flex-end;gap:6px}
+.panel .summary{padding:13px}
+.panel ul{padding-left:20px;margin:9px 0 0;font-size:13px}
+.panel li{padding-left:2px;margin:6px 0}
+.panel li::marker{color:var(--primary)}
+.panel details{border-top:1px solid var(--line);padding-top:12px}
+.panel summary{cursor:pointer;font-size:13px;font-weight:550}
+.panel .versions{font-size:20px;letter-spacing:-.03em}
+.versions .icon{color:var(--muted)}
+.scrim.drawer{justify-items:end;padding:0;background:#0004}
+.drawer .panel{border-radius:26px 0 0 26px;width:min(438px,97%);height:100%;animation:slide .32s var(--ease)}
+.drawer .actions{border-top:1px solid var(--line);padding-top:16px}
+.scrim.pop{background:transparent;display:block}
+.pop .panel{position:absolute;top:var(--top,60px);right:var(--end,12px);max-width:calc(100% - 24px);width:394px;max-height:calc(100% - var(--top,60px) - 12px);padding:18px;border-radius:20px;transform-origin:top right}
+.pop .panel>*+*{margin-top:12px}
+kbd{font:12px ui-monospace,monospace;padding:4px 8px;background:var(--s3);border:1px solid var(--outline);border-radius:6px}
+.shortcut{font-size:13px;margin-top:8px}
+.toast{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:12px 18px;font-size:13px;border-radius:10px;z-index:4;box-shadow:var(--shadow);pointer-events:none}
+@keyframes waiting{from{transform:translateX(-105%)}to{transform:translateX(300%)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes slide{from{transform:translateX(100%)}}
+@keyframes appear{from{opacity:0;transform:translateY(-5px) scale(.96)}}
+@media(max-width:1170px){
+  :root{--edge:18px}
+  .control-grid{gap:10px}
+  .seg button{padding-inline:9px}
+  .control-grid .seg svg{display:none}
+}
+@media(max-width:990px){
+  .control-grid{grid-template-columns:1fr 1.4fr auto;gap:9px 15px}
+  .control-grid .jumpBox{grid-column:3;grid-row:1/3;align-self:center}
+  .segment-wrap{gap:3px}
+  .control-grid .label{font-size:10px}
+  .control-grid .seg svg{display:block}
+  .variantHead{flex-wrap:wrap}
+}
+@media(max-width:650px){
+  :root{--edge:10px}
+  .intro{padding-top:15px}.intro .brand{width:38px;height:38px}
+  .control-grid{grid-template-columns:1fr 1.3fr;gap:7px;padding:8px 0}
+  .control-grid .seg svg{display:none}
+  .control-grid .seg button{font-size:11px;padding:4px}
+  .control-grid select{font-size:12px;padding-left:9px}
+  .control-grid .jumpBox{grid-column:1/3;grid-row:3;flex-direction:row;align-items:center;gap:10px}
+  .jump a{min-height:24px;padding:2px}
+  #restore{order:1;margin-left:auto;min-height:28px}
+  #extra{flex-wrap:wrap;gap:6px}
+  .pros{grid-template-columns:1fr}
+  .proposal{padding:20px 0}
+}
+@container(max-width:1020px){
+  .lab{grid-template-columns:88px minmax(330px,44%) 1fr}
+  .groups{padding-inline:6px}
+  .toolbar{gap:7px;padding-inline:12px}
+  .brandName{margin-right:0}
+  .stage>.spread small,.divider{display:none}
+  .stage{padding:14px 10px}
+  .shell{grid-template-columns:72px 1fr}
+  .banner{padding:9px 12px;gap:8px}
+  .banner button{padding-inline:10px}
+  .channels button{font-size:11px}
+}
+@container(max-width:850px){
+  .toolbar,.banner{flex-wrap:wrap}
+  .toolbar .grow{display:none}
+  .brandName{margin-right:auto}
+  .lab{grid-template-columns:84px 1fr}
+  .editor{display:none}
+  .banner .grow{flex-basis:190px}
+  .banner .actions{margin-left:auto}
+  .archive{grid-template-columns:1fr 1fr}
+}
+@container(max-width:590px){
+  .window{height:740px}
+  .toolbar{padding:9px;gap:6px}
+  .toolbar button,.toolbar .ready,.banner button{font-size:11px;padding:6px 8px;gap:4px}
+  .brandName{font-size:16px;gap:6px}.brandName svg{width:28px;height:28px}
+  .shell{grid-template-columns:60px 1fr}
+  .lab,.archive{grid-template-columns:1fr}
+  .groups,.channels svg,.stage>.spread .seg{display:none}
+  .channels button{padding-inline:3px;font-size:10px}
+  .rail button{font-size:10px}.rail span{width:46px}
+  .banner .actions{margin:auto;justify-content:center}
+  .banner .solid svg{display:none}
+  .settings{padding:15px 8px}.card{padding:12px}.summary{padding:10px}
+  .panel{padding:16px}.settings .tile{display:none}
+  .panel h3{font-size:18px}
+  .stage{padding-inline:7px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="afterglow" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="mask">
+      <path d="M128 0C232 0 256 24 256 128S232 256 128 256 0 232 0 128 24 0 128 0Z"/>
+    </clipPath>
+    <radialGradient id="case" cx=".24" cy=".08" r=".96">
+      <stop offset="0" stop-color="#474956"/>
+      <stop offset=".48" stop-color="#1b1d26"/>
+      <stop offset="1" stop-color="#08090c"/>
+    </radialGradient>
+    <linearGradient id="steel" x2="1" y2="1">
+      <stop offset="0" stop-color="#676974"/>
+      <stop offset=".15" stop-color="#f5f4ed"/>
+      <stop offset=".33" stop-color="#3d404c"/>
+      <stop offset=".55" stop-color="#11131d"/>
+      <stop offset=".85" stop-color="#9e9fa8"/>
+      <stop offset="1" stop-color="#3e3a44"/>
+    </linearGradient>
+    <linearGradient id="optic" x2="1" y2="1">
+      <stop offset="0" stop-color="#11121a"/>
+      <stop offset=".47" stop-color="#4a4b59"/>
+      <stop offset=".52" stop-color="#12131b"/>
+      <stop offset="1" stop-color="#333540"/>
+    </linearGradient>
+    <linearGradient id="dusk" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a234a"/>
+      <stop offset=".34" stop-color="#a44456"/>
+      <stop offset=".55" stop-color="#ff8227"/>
+      <stop offset=".68" stop-color="#ffe785"/>
+      <stop offset=".74" stop-color="#e85e26"/>
+      <stop offset="1" stop-color="#4a2650"/>
+    </linearGradient>
+    <linearGradient id="glare" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff3e1" stop-opacity=".58"/>
+      <stop offset="1" stop-color="#f6eaea" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#mask)">
+    <rect width="256" height="256" fill="url(#case)"/>
+    <circle cx="128" cy="128" r="103" fill="#080a0f" stroke="url(#steel)" stroke-width="5"/>
+    <circle cx="128" cy="128" r="94" fill="url(#optic)"/>
+    <circle cx="128" cy="128" r="85" fill="#090912" stroke="#090913" stroke-width="3"/>
+    <circle cx="128" cy="128" r="76" fill="url(#dusk)"/>
+    <circle cx="135" cy="131" r="32" fill="#fff5bd"/>
+    <path d="M56 152L78 132 90 137 103 131 127 151 161 141 202 150A77 77 0 0 1 56 152Z" fill="#853546"/>
+    <path d="M57 157L92 146 117 160 148 149 183 124 204 130A76 76 0 0 1 57 157Z" fill="#301c36"/>
+    <path d="M65 170Q111 149 151 171L188 174A76 76 0 0 1 65 170Z" fill="#161322"/>
+    <circle cx="128" cy="128" r="79" fill="none" stroke="#0a0b11" stroke-width="7"/>
+    <path d="M64 115A67 67 0 0 1 148 65Q86 82 64 115Z" fill="url(#glare)"/>
+    <path d="M68 67A85 85 0 0 1 127 43" fill="none" stroke="#ffe0bf" stroke-width="2" opacity=".75"/>
+    <g fill="none" stroke="#fff" stroke-opacity=".15" stroke-width="3">
+      <path d="M128 0C232 0 256 24 256 128S232 256 128 256 0 232 0 128 24 0 128 0Z"/>
+    </g>
+  </g>
+  </symbol>
+</svg>
+<header class="intro width">
+  <svg class="brand" aria-hidden="true"><use href="#afterglow"/></svg>
+  <div><h1>Обновления FinePost</h1>
+  <p>Три варианта для рабочего стола. Переключатели меняют все окна, действия внутри — только выбранное окно. Загрузка и установка имитируются.</p></div>
+</header>
+<div class="controls">
+  <div class="width control-grid">
+    <div class="segment-wrap"><span class="label">Тема</span><div class="seg" id="brightness" role="group" aria-label="Тема"></div></div>
+    <div class="segment-wrap"><span class="label">Холст</span><div class="seg" id="canvas" role="group" aria-label="Холст"></div></div>
+    <label class="segment-wrap"><span class="label">Состояние</span>
+      <select id="state">
+        <option value="current" title="Up to date">Версия актуальна</option>
+        <option value="available" title="Update available" selected>Есть обновление</option>
+        <option value="downloading" title="Downloading">Загрузка</option>
+        <option value="busy" title="Installing / Busy">Установка / занято</option>
+        <option value="error" title="Error">Ошибка</option>
+      </select>
+    </label>
+    <label class="segment-wrap"><span class="label">Платформа и сборка</span>
+      <select id="platform">
+        <option value="linux">Linux · .tar.gz с автоустановкой</option>
+        <option value="win">Windows · Inno Setup</option>
+        <option value="zip">Windows · переносная .zip</option>
+        <option value="mac">macOS · архив .tar.gz</option>
+        <option value="dev">Разработка / пакет · уведомления</option>
+      </select>
+    </label>
+    <div class="segment-wrap jumpBox"><span class="label">К вариантам</span>
+      <nav class="jump" aria-label="К вариантам"><a href="#A">A</a><a href="#B">B</a><a href="#C">C</a></nav>
+      <button class="link" id="restore" title="Вернуть скрытые уведомления в макете" hidden>Показать снова</button>
+    </div>
+  </div>
+  <div class="width row wrap" id="extra" hidden>
+    <div class="seg" id="errors" role="group" aria-label="Тип ошибки"></div>
+    <span id="note"></span>
+  </div>
+</div>
+<main class="width"></main>
+<script>
+'use strict';
+(() => {
+const $ = (s, root=document) => root.querySelector(s);
+const $$ = (s, root=document) => Array.from(root.querySelectorAll(s));
+const paths = {
+  studio:'M4 3h16q1 0 1 1v16q0 1-1 1H4q-1 0-1-1V4q0-1 1-1ZM9 3v18m0-11h12',
+  history:'M3 5v5h5M3 10a9 9 0 1 1 2 8m7-11v6l3 2',
+  settings:'M9 4l1-2h4l1 2 2 1 2-.2 2 3.5-1.3 2v3.4l1.3 2-2 3.5-2-.2-2 1-1 2h-4l-1-2-2-1-2 .2-2-3.5 1.3-2v-3.4L3 8.3l2-3.5L7 5ZM15.5 12a3.5 3.5 0 1 0-7 0 3.5 3.5 0 1 0 7 0',
+  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9.1 9a3 3 0 1 1 5 2.4c-1.3.8-2.1 1.1-2.1 2.5m0 3h.01',
+  search:'M18 10.5A7.5 7.5 0 1 1 3 10.5a7.5 7.5 0 1 1 15 0Zm-2 5.5 5 5',
+  down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6',left:'m15 6-6 6 6 6',close:'M6 6l12 12M6 18 18 6',
+  sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+  moon:'M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z',
+  palette:'M12 3a9 9 0 0 0 0 18c5 0-2-6 4-6 8 0 6-12-4-12ZM7 11h.2M10 7.5h.2M15 8.5h.2M7.5 15h.2',
+  plus:'M5 12h14M12 5v14',check:'m5 12 4 4L19 6',reset:'M4 4v6h6M4 10a8.5 8.5 0 1 1 1.5 7',
+  tg:'M2.5 11 22 3l-4 18-7-5-4 3v-6Zm4.5 2 10-6-6 9',
+  ig:'M8 3h8q5 0 5 5v8q0 5-5 5H8q-5 0-5-5V8q0-5 5-5ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0Zm1-5h.1',
+  pin:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 21l2.5-11M8 14c-3-7 7-11 9-5s-4 10-6 5',
+  comment:'M21 13a5 5 0 0 1-5 5H9l-5 3v-5q-1-1-1-3V8a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5ZM8 9h8m-8 4h5',
+  alert:'M10 4q2-3 4 0l8 14q1 2-2 2H4q-3 0-2-2ZM12 9v4m0 3h.01',
+  info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v5m0-9h.01',
+  eye:'M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  board:'M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z',
+  lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
+  file:'M6 2h8l5 5v15H6ZM14 2v6h5M9 13h7m-7 4h5',
+  edit:'m4 16 12-12 4 4-12 12-5 1ZM13 7l4 4',
+  collapse:'m6 8 6-5 6 5M6 16l6 5 6-5',
+  send:'M3 4l19 8-19 8 3-8Zm3 8h16',
+  layers:'m2 8 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5'
+};
+const icon = name => `<svg class="icon${name==='down'?' down':''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+const logo = '<svg class="brand" role="img" aria-label="Afterglow"><use href="#afterglow"/></svg>';
+const btn = (act,html,cls='',attrs='') => `<button type="button" class="${cls}" data-act="${act}" ${attrs}>${html}</button>`;
+const pressed = value => `aria-pressed="${!!value}"`;
+
+Object.assign(paths,{
+  download:'M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4',
+  update:'M5 6a9 9 0 1 1-2 7M3 3v5h5m4 9V8m-4 4 4-4 4 4',
+  shield:'M12 2 3.8 5v6q0 7 8.2 11 8.2-4 8.2-11V5ZM8.5 12l2.5 2.5 4.8-5.2',
+  star:'m12 2 3 6.4 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3L7 14.4l-5-5 7-1Z',
+  spark:'m10 4 2.6 6.4L19 13l-6.4 2.6L10 22l-2.6-6.4L1 13l6.4-2.6ZM19 2v6m-3-3h6',
+  folder:'M2 5h8l2 3h10v12H2Z',
+  open:'M13 4h7v7M20 4 9 15M9 5H4v15h15v-5',
+  arrow:'M4 12h16m-6-6 6 6-6 6',
+  clock:'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18Zm0 4v5l3 2'
+});
+const hint = text => 'title="'+text+'" aria-label="'+text+'"';
+const circle = (key,id,label) => btn(key,icon(id),'circle',hint(label));
+const versions = {
+  linux:['Linux · .tar.gz','Download &amp; restart','Restart to apply','After verification, restart to replace the app atomically.'],
+  win:['Windows · Inno Setup','Download &amp; install','Install &amp; relaunch','Inno Setup will run silently and reopen FinePost.'],
+  zip:['Windows · Portable .zip','Download archive','Reveal in Explorer','Extract the archive to a new folder before opening FinePost.'],
+  mac:['macOS · .tar.gz','Download archive','Reveal in Finder','Extract the archive and move FinePost to Applications.'],
+  dev:['Dev / Package build','Open release page','','Notifications only. Use your package manager or the release page to update.']
+};
+const proposals = [
+  ['A','Карточка в настройках, компактный баннер и диалог изменений',
+   'Обновление видно сразу. Баннер можно скрыть, а вернуться к загрузке — через настройки.',
+   'Пока баннер открыт, для превью остаётся меньше высоты. Длинный список изменений перекрывает холст.'],
+  ['B','Метка у настроек и выезжающая панель обновлений',
+   'Над холстом нет баннера. В боковой панели удобно сравнивать несколько выпусков и следить за загрузкой.',
+   'Точку у настроек легко пропустить. Открытая панель закрывает часть превью.'],
+  ['C','Пилюля в верхней панели и всплывающая карточка',
+   'Кнопка показывает версию и ход загрузки, не занимая места над фотографиями.',
+   'На узком экране кнопка конкурирует за место с пресетом и импортом. Длинное описание приходится прокручивать.']
+];
+const root=document.documentElement;
+const state=$('#state'), platform=$('#platform');
+const views=proposals.map(([id,name,pro,con])=>{
+  $('main').insertAdjacentHTML('beforeend',`<section class="proposal" id="${id}">
+    <div class="variantHead spread">
+      <div><div class="row"><span class="label">Вариант ${id}</span>${id==='A'?'<span class="badge good">'+icon('star')+'Рекомендуемый</span>':''}</div>
+      <h2>${name}</h2></div>
+      <button class="outline" data-act="demo"></button>
+    </div>
+    <div class="frame" lang="en" role="region" aria-label="FinePost ${id}"></div>
+    <div class="pros"><p><b>+</b>${pro}</p><p><b>−</b>${con}</p></div>
+  </section>`);
+  const section=$('#'+id);
+  return {id,section,frame:$('.frame',section),page:'Studio',auto:true,notify:true,group:0,photo:0,channel:0,preset:0};
+});
+
+// Local landscape illustrations for the photo canvas. Each scene is painted once.
+const groups=[
+  ['Afterglow','Last light on the lake. The ridge went quiet just before the sun slipped away.','#goldenhour #landscape'],
+  ['Blue hour','Still water and the first blue shadows below the peaks.','#bluehour #alpine'],
+  ['Highlands','Morning mist between the pines.','#highlands #nature']
+];
+const scenes=new Map();
+function landscape(index){
+  if (scenes.has(index)) return scenes.get(index);
+  const c=document.createElement('canvas'), ctx=c.getContext('2d');
+  const w=c.width=1000,h=c.height=630,water=420;
+  let seed=index*1231+227;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const palette=[
+    ['#414a71','#da7770','#ffc073','#ffe9b0','#c17760','#994d4a','#583747','#252439','#101825'],
+    ['#26365b','#82779c','#e68774','#ffce97','#a46575','#694261','#403256','#21223b','#101328'],
+    ['#654543','#e26b38','#ffb43f','#ffe18e','#ca692f','#94432c','#61312a','#351e23','#180f17'],
+    ['#163657','#6493b2','#efb3a5','#ffdfbf','#8e849f','#575d83','#314569','#15293e','#0f1b27'],
+    ['#3b5b67','#97aaa2','#f8c986','#ffeabf','#8a9482','#667774','#364747','#213636','#142223']
+  ][index];
+  function gradient(y1,y2,colors){
+    const g=ctx.createLinearGradient(0,y1,0,y2);
+    colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));
+    return g;
+  }
+  ctx.fillStyle=gradient(0,water,palette.slice(0,4));ctx.fillRect(0,0,w,h);
+  const sun=[642,323,485,735,421][index],sy=[208,173,237,196,156][index];
+  const glow=ctx.createRadialGradient(sun,sy,8,sun,sy,355);
+  glow.addColorStop(0,'#ffec9dce');glow.addColorStop(1,'#ff9b4200');
+  ctx.fillStyle=glow;ctx.fillRect(0,0,w,water);
+  ctx.fillStyle='#fff4c4';ctx.beginPath();ctx.arc(sun,sy,36,0,Math.PI*2);ctx.fill();
+  for(let i=0;i<130;i++){
+    const x=rand()*w,y=rand()*250;
+    ctx.fillStyle='#ffe2c616';ctx.beginPath();ctx.ellipse(x,y,rand()*125,rand()*2.2,-.045,0,Math.PI*2);ctx.fill();
+  }
+  function pine(x,y,size){
+    ctx.fillRect(x-size*.014,y-size,size*.028,size);
+    for(let i=1;i<21;i++){
+      const span=size*i*.008*(.6+rand()*.65),top=y-size+i*size/22;
+      ctx.beginPath();ctx.moveTo(x,top-size*.11);ctx.lineTo(x-span,top);ctx.lineTo(x+span,top);ctx.fill();
+    }
+  }
+  for(let k=0;k<5;k++){
+    const side=k%2?1:-1;
+    const points=[];
+    for(let i=0;i<=16;i++){
+      const slope=side*(i/16-.5);
+      points.push(212+k*50+rand()*53+slope*(135+k*31)+Math.sin(i*.65+k)*29);
+    }
+    ctx.fillStyle=gradient(186,water,[palette[4+k],palette[4+k],k<3?palette[3]:palette[4+k]]);
+    let rough=0;
+    for(let x=0;x<w;x++){
+      const t=x*16/w,j=Math.floor(t);
+      rough=rough*.955+(rand()-.5)*5;
+      const y=Math.round(points[j]+(points[j+1]-points[j])*(t-j)+rough);
+      if(y>water)continue;
+      ctx.fillRect(x,y,1,water-y+1);
+      if(k>=3 && rand()>.35)pine(x,y+3,(4+rand()*22)*(k-2)*.65);
+    }
+  }
+  ctx.fillStyle=palette[3];ctx.fillRect(0,water,w,h-water);
+  for(let y=0;y<h-water;y++){
+    const wave=rand()*y*.08;
+    ctx.drawImage(c,0,water-1-Math.floor(y*.91),w,1, -wave,water+y,w+2*wave,1);
+  }
+  ctx.fillStyle=gradient(water,h,['#ffc48421','#23142b99']);ctx.fillRect(0,water,w,h-water);
+  for(let i=0;i<3100;i++){
+    const y=rand()*210,x=rand()*w;
+    ctx.fillStyle=Math.abs(x-sun)<rand()*(26+y*.38)?'#fff2adab':'#ffd9a32e';
+    ctx.fillRect(x,water+y,rand()*28,rand()*1.8);
+  }
+  ctx.fillStyle=palette[8];
+  for(let x=0;x<w;x++){
+    const y=513+Math.sin(x*.021)*6+Math.min(x,w-x)*.47;
+    ctx.fillRect(x,y,1,Math.max(0,h-y));
+    if((x<152||x>890)&&rand()>.79)pine(x,y+8,(40+rand()*225)*(1-Math.min(x,w-x)/170));
+  }
+  ctx.lineWidth=2;ctx.strokeStyle=palette[7];
+  for(let i=0;i<6;i++){
+    const x=(sun>500?280:680)+rand()*125,y=110+rand()*55;
+    ctx.beginPath();ctx.moveTo(x-9,y-3);ctx.quadraticCurveTo(x-4,y-4,x,y);ctx.quadraticCurveTo(x+4,y-6,x+9,y-6);ctx.stroke();
+  }
+  const pixels=ctx.getImageData(0,0,w,h);
+  for(let i=0;i<pixels.data.length;i+=4){
+    const n=(rand()-.5)*13;
+    for(let j=0;j<3;j++)pixels.data[i+j]+=n;
+  }
+  ctx.putImageData(pixels,0,0);
+  scenes.set(index,c.toDataURL('image/jpeg',.91));
+  return scenes.get(index);
+}
+const images=[[0,1,2],[3,1],[4,2]];
+const photo=n=>`<img class="photo" src="${landscape(n)}" alt="${['Sunset lake','Violet dusk','Amber hills','Blue mountains','Pine forest'][n]}">`;
+const channels=['Telegram','Instagram','Pinterest'];
+const social=n=>icon(['tg','ig','pin'][n])+channels[n];
+const preset=v=>['Landscape','Travel'][v.preset];
+function studio(v){
+  const [name,caption,tags]=groups[v.group],photos=images[v.group];
+  return `<div class="lab">
+    <aside class="groups stack scroll"><div class="label">Groups</div>
+      ${groups.map(([name],i)=>btn('group:'+i,`<span class="art">${photo(images[i][0])}<span class="float">${images[i].length}</span></span>${name}`,'group',pressed(i===v.group))).join('')}
+    </aside>
+    <div class="editor stack scroll">
+      <div class="spread"><div><small>Group ${v.group+1} · ${photos.length} photos</small><h3>${name}</h3></div><span class="badge">Draft</span></div>
+      <div class="film row">${photos.map((n,i)=>btn('photo:'+i,photo(n)+(i?'':'<span class="float">'+icon('star')+'</span>'),'shot',pressed(v.photo===i)+' title="Photo '+(i+1)+'"')).join('')}</div>
+      <div><div class="spread"><h4>Publish to</h4>${btn('preset',icon('layers')+preset(v)+icon('down'),'link')}</div>
+        <div class="targets">${channels.map((_,i)=>btn('target:'+i,(v.selected[i]?icon('check'):'')+social(i),v.selected[i]?'tone':'outline',pressed(v.selected[i]))).join('')}
+          ${(v.preset?['Travel log','@travels','Places']:['Field notes','@afterglow','Landscapes']).map(t=>'<small>'+t+'</small>').join('')}
+        </div>
+      </div>
+      <div class="caption"><div class="spread"><strong class="row">${social(v.channel)}</strong>${btn('generate',icon('spark')+'Generate','link')}</div>
+        <p>${caption}</p><p class="accent">${tags}</p></div>
+      <div class="spread send"><small class="row">${icon('lock')}GPS removed · ${v.selected.filter(Boolean).length} selected</small>
+        ${btn('publish',icon('send')+'Publish','solid',v.selected.some(Boolean)?'':'disabled')}</div>
+    </div>
+    <div class="stage stack scroll">
+      <div class="spread"><h4>${channels[v.channel]} <small>Live preview</small></h4>
+        <div class="seg">${['Phone','Wide'].map((t,i)=>btn('size:'+i,t,'',pressed(!!v.phone===!i))).join('')}</div></div>
+      <article class="device ${v.phone?'phone':''}">
+        <div class="author row">${logo}<div class="grow"><b>${v.preset?'Travel log':'Field notes'}</b><small>${v.preset?'@travels':'@afterglow'}</small></div>${icon(['tg','ig','pin'][v.channel])}</div>
+        <div class="landscape">${photo(photos[v.photo])}
+          ${btn('prev',icon('left'),'circle prev',hint('Previous photo'))}${btn('next',icon('right'),'circle next',hint('Next photo'))}
+          <span class="float">${v.photo+1} / ${photos.length}</span></div>
+        <div class="proof">${caption} <span class="accent">${tags}</span></div>
+      </article>
+      <div class="seg channels">${channels.map((_,i)=>btn('channel:'+i,social(i),'',pressed(v.channel===i))).join('')}</div>
+    </div>
+  </div>`;
+}
+function history(){
+  return `<div class="scroll"><div class="settings stack"><h3>History</h3><div class="archive">${groups.map(([name],i)=>`<figure class="card">${photo(images[i][0])}<figcaption><b>${name}</b><br><small>${channels[i]} · Published</small></figcaption></figure>`).join('')}</div></div></div>`;
+}
+
+// A preset selected above seeds three independent simulations.
+const dev=()=>platform.value==='dev';
+const manual=()=>['zip','mac'].includes(platform.value);
+const isError=v=>['net','sig','hash'].includes(v.stage);
+const running=v=>['checking','downloading','verifying','installing'].includes(v.stage);
+const showNotice=v=>!v.dismissed && (v.notify||running(v)||v.stage==='ready');
+const hasRelease=v=>!['current','checking','net','sig'].includes(v.stage);
+const progressText=v=>Math.round(v.p)+'% · '+(v.p*44.2/100).toFixed(1)+' / 44.2 MB';
+const statusText=v=>({
+  current:'FinePost '+v.version+' is up to date',checking:'Checking for updates…',
+  available:'FinePost 0.2.0 is available',downloading:'Downloading 0.2.0',verifying:'Verifying SHA-256…',
+  busy:'Update paused while publishing',ready:manual()?'Archive ready':'FinePost 0.2.0 is ready',
+  installing:platform.value==='win'?'Installing silently and relaunching…':'Applying update and restarting…',
+  net:'Network error',sig:'Signature verification failed',hash:'SHA-256 verification failed'
+})[v.stage];
+const detail=v=>({
+  current:v.version==='0.1.0'?'Checked 2 min ago':'Updated just now',
+  available:dev()?versions.dev[3]:'44.2 MB · '+versions[platform.value][3],
+  busy:'Wait for publishing to finish before restarting. Your draft will be preserved.',
+  ready:versions[platform.value][3],net:'Check your connection and try again. Last successful check 2 min ago.',
+  sig:'The manifest could not be verified. No update was downloaded.',
+  hash:'The file did not match the signed manifest. The download was discarded.',
+  verifying:'Comparing the download with the signed manifest.',
+  installing:'Your work is saved. FinePost will reopen automatically.'
+})[v.stage]||'';
+function lead(v){
+  const name=isError(v)?'alert':({current:'check',busy:'clock',available:'update',downloading:'download',ready:'check'})[v.stage]||'reset';
+  return icon(name).replace('class="icon','class="icon lead '+(name==='reset'?'spin':''));
+}
+function meter(v){
+  if(!running(v))return '';
+  const dl=v.stage==='downloading';
+  return `<span class="progress ${dl?'':'wait'}" role="progressbar" aria-label="Update progress" ${dl?'aria-valuenow="'+Math.round(v.p)+'"':''} style="--p:${v.p}%"></span>`;
+}
+function action(v){
+  const [,download,ready]=versions[platform.value];
+  switch(v.stage){
+    case 'current':return btn('check',icon('reset')+'Check now','outline');
+    case 'available':return btn(dev()?'release':'download',icon(dev()?'open':'download')+download,'solid');
+    case 'downloading':return btn('cancel','Cancel','outline');
+    case 'busy':return btn('apply',icon('clock')+'Restart to apply','solid','disabled');
+    case 'ready':return btn(manual()?'reveal':'apply',icon(manual()?'folder':'reset')+ready,'solid');
+    case 'net':case 'sig':case 'hash':return btn('check',icon('reset')+'Try again','solid');
+    default:return '';
+  }
+}
+function summary(v,compact=false){
+  return `<div class="${compact?'banner row':'summary stack'} ${isError(v)?'danger':''}">
+    <div class="row grow">${lead(v)}<div class="grow">
+      <strong role="status">${statusText(v)}</strong>
+      ${v.stage==='downloading'?' <span data-progress>'+progressText(v)+'</span>':''}
+      ${detail(v)&&(!compact||isError(v)||v.stage==='current'||v.stage==='busy')?'<p>'+detail(v)+'</p>':''}
+      ${meter(v)}
+    </div></div>
+    ${compact?buttons(v,true):''}
+  </div>`;
+}
+function buttons(v,banner=false){
+  const later=!running(v)&&v.stage!=='current';
+  return `<div class="actions">
+    ${banner&&hasRelease(v)?btn('notes',"What's new",''):''}
+    ${!banner&&later?btn('later','Later','link'):''}
+    ${action(v)}
+    ${banner&&later?btn('later','Later',''):''}
+  </div>`;
+}
+const chip=()=>'<span class="badge">'+versions[platform.value][0]+'</span>';
+const verified=v=>hasRelease(v)?`<div class="row wrap"><span class="badge good" title="Release manifest signature verified">${icon('shield')}Ed25519 verified</span>
+  ${['busy','ready','installing'].includes(v.stage)?'<span class="badge good">'+icon('check')+'SHA-256 verified</span>':''}</div>`:'';
+const toggle=(key,text,on)=>btn(key,text+'<span class="switch"></span>','toggle','role="switch" aria-checked="'+on+'"');
+function settings(v){
+  return `<div class="scroll"><div class="settings stack"><h3>Settings</h3>
+    <section class="card stack">
+      <div class="spread wrap"><div class="row wrap"><span class="tile tone">${icon('update')}</span>
+        <div><h4>App Updates</h4><small>Current version · ${v.version}</small></div>${chip()}</div>
+        ${btn('check',icon('reset')+(v.stage==='checking'?'Checking…':'Check now'),'outline',running(v)||['busy','ready'].includes(v.stage)?'disabled':'')}</div>
+      ${summary(v)}
+      ${v.id==='A'?verified(v):''}
+      <div class="actions">
+        ${hasRelease(v)?btn('notes',"What's new"+icon('right'),'link'):''}
+        <span class="grow"></span>
+        ${v.stage==='current'?'':v.id==='A'?action(v):btn('notes',icon('update')+(v.id==='B'?'Open updates':'Update details'),'tone')}
+      </div>
+      <div class="preferences">
+        ${toggle('auto','Check for updates automatically',v.auto)}
+        ${toggle('notify','Show update notifications',v.notify)}
+      </div>
+    </section>
+    <section class="card stack"><div class="row"><span class="tile tone">${icon('palette')}</span><h4>Appearance</h4></div>
+      <div class="spread wrap"><span>Photo canvas</span><div class="seg">${['Neutral Canvas','Dynamic Material You'].map((t,i)=>btn('canvas:'+(i?'dynamic':'neutral'),t,'',pressed(root.dataset.canvas===(i?'dynamic':'neutral')))).join('')}</div></div>
+    </section>
+  </div></div>`;
+}
+
+function statusButton(v){
+  if(v.id==='A'||(!showNotice(v)&&v.overlay!=='notes'))return '';
+  const dl=v.stage==='downloading';
+  const compact=v.id==='B';
+  const label={
+    available:compact?'Updates':'Update 0.2.0',current:'Up to date',checking:'Checking…',
+    verifying:'Verifying…',ready:manual()?'Archive ready':'Restart to update',installing:'Installing…',
+    busy:'Update paused'
+  }[v.stage]||'Update error';
+  const ring=`<svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" opacity=".22"/><circle class="meter" pathLength="100" cx="12" cy="12" r="9" style="--p:${v.p}"/></svg>`;
+  return btn('notes',dl?ring+'<span data-percent>'+Math.round(v.p)+'%</span>':lead(v)+label,
+    (compact?'status outline':'pill tone')+(isError(v)?' danger':''),
+    'aria-haspopup="dialog" aria-expanded="'+(v.overlay==='notes')+'" title="'+statusText(v)+'"');
+}
+function toolbar(v){
+  return `<header class="toolbar row">
+    <div class="brandName">${logo}FinePost</div>
+    ${btn('preset','<i></i>'+preset(v)+icon('down'),'preset','title="Active preset"')}
+    <span class="grow"></span>
+    ${statusButton(v)}
+    ${btn('import',icon('plus')+'Import'+icon('down'),'tone')}
+    <span class="divider"></span><span class="badge ready good"><i></i>AI Ready</span>
+    ${circle('keys','help','Keyboard shortcuts (?)')}
+  </header>`;
+}
+function rail(v){
+  return `<nav class="rail" aria-label="Navigation">${['Studio','History','Settings'].map(page=>{
+    const dot=v.id==='B'&&page==='Settings'&&showNotice(v)&&v.stage!=='current';
+    return btn('page:'+page,`<span class="${dot?'dot':''}">${icon(page.toLowerCase())}</span>${page}`,'',pressed(v.page===page));
+  }).join('')}</nav>`;
+}
+function releaseNotes(v){
+  const drawer=v.id==='B',pop=v.id==='C';
+  return `<div class="spread"><h3>${v.id==='A'?"What's new":'App Updates'}</h3>${circle('close','close','Close')}</div>
+    <div class="row wrap">
+      <strong class="row versions">${v.version} ${hasRelease(v)?icon('arrow')+'0.2.0':''}</strong>${chip()}
+    </div>
+    ${verified(v)}
+    ${summary(v)}
+    ${hasRelease(v)?`<section>
+      <h4>${pop?"What's new":'FinePost 0.2.0'}</h4>
+      <ul><li>Save account presets for Telegram, Instagram and Pinterest.</li>
+      <li>Compare post performance in History.</li>
+      <li>Retry failed destinations without reposting to successful ones.</li></ul>
+    </section>
+    ${drawer?`<details open><summary>FinePost 0.1.0 · Installed</summary>
+      <ul><li>Group photos and generate captions locally.</li><li>Preview posts before publishing.</li></ul></details>`:''}`:''}
+    ${buttons(v)}`;
+}
+function shortcuts(){
+  return `<div class="spread"><h3>Keyboard Shortcuts</h3>${circle('close','close','Close')}</div>
+    ${[['Next / prev group','j / k'],['Next / prev photo','l / h'],['Switch preview channel','1–3'],
+       ['Move focus between controls','Tab / Shift+Tab'],['Neutral / Dynamic theme','m'],
+       ['Toggle shortcuts overlay','?'],['Close dialog or panel','Esc']].map(([label,key])=>
+       `<div class="spread shortcut">${label}<kbd>${key}</kbd></div>`).join('')}`;
+}
+function overlay(v){
+  if(!v.overlay)return '';
+  const notes=v.overlay==='notes';
+  const type=notes?({A:'dialog',B:'drawer',C:'pop'})[v.id]:'dialog';
+  let content=notes?releaseNotes(v):shortcuts();
+  if(v.overlay==='preset'||v.overlay==='import'){
+    const presets=v.overlay==='preset';
+    content=`<div class="spread"><h3>${presets?'Active preset':'Import'}</h3>${circle('close','close','Close')}</div>
+      <div class="stack">${(presets?['Landscape','Travel']:['Import files…','Import folder…']).map((label,i)=>
+        btn((presets?'choose:':'sample:')+i,label,presets&&v.preset===i?'tone':'outline')).join('')}</div>`;
+  }
+  return `<div class="scrim ${type}"><div class="panel" role="dialog" aria-label="${notes?'App Updates':v.overlay}" tabindex="-1">${content}</div></div>`;
+}
+function placePanel(v){
+  const pop=$('.pop',v.frame);
+  if(!pop)return;
+  const anchor=$('.toolbar .pill',v.frame);
+  pop.style.setProperty('--top',anchor.offsetTop+anchor.offsetHeight+8+'px');
+  pop.style.setProperty('--end',Math.min(v.frame.clientWidth-anchor.offsetLeft-anchor.offsetWidth,
+    Math.max(12,v.frame.clientWidth-406))+'px');
+}
+function render(v,focusKey){
+  const frame=v.frame,old=document.activeElement;
+  const focused=frame.contains(old);
+  const oldPanel=$('.panel',frame);
+  const y=oldPanel?.scrollTop||0;
+  if(focused)focusKey??=old.dataset.act;
+  const banner=v.id==='A'&&v.page!=='Settings'&&showNotice(v);
+  frame.innerHTML=`<div class="window" ${v.overlay?'inert':''}>
+    ${toolbar(v)}${banner?summary(v,true):''}
+    <div class="shell">${rail(v)}${v.page==='Settings'?settings(v):v.page==='History'?history():studio(v)}</div>
+  </div>${overlay(v)}`;
+  placePanel(v);
+  const panel=$('.panel',frame);
+  if(panel&&oldPanel)panel.scrollTop=y;
+  const demo=$('[data-act=demo]',v.section);
+  demo.innerHTML=v.overlay?'Закрыть'+icon('close'):v.id==='A'?(v.page==='Settings'?'В студию':'В настройки')+icon('arrow'):
+    (v.id==='B'?'Открыть панель':'Открыть карточку')+icon('right');
+  if(focused||focusKey){
+    const target=$('[data-act="'+focusKey+'"]:enabled',panel||frame)||panel||$('.rail [aria-pressed=true]',frame);
+    target?.focus({preventScroll:true});
+  }
+  $('#restore').hidden=!views.some(item=>item.dismissed);
+}
+function toast(v,text){
+  $('.toast',v.frame)?.remove();
+  const el=document.createElement('div');
+  el.className='toast';el.role='status';el.textContent=text;v.frame.append(el);
+  setTimeout(()=>el.remove(),2900);
+}
+function stop(v){
+  clearInterval(v.timer);
+  clearTimeout(v.timer);
+  v.timer=null;
+}
+function change(v,stage){
+  stop(v);
+  v.stage=stage;
+  render(v);
+}
+function check(v){
+  v.dismissed=false;
+  if(v.id!=='A')v.overlay='notes';
+  change(v,'checking');
+  v.timer=setTimeout(()=>change(v,v.version==='0.1.0'?'available':'current'),1050);
+}
+function download(v,preview=false){
+  stop(v);
+  v.p=preview?64.25:0;
+  v.dismissed=false;
+  v.stage='downloading';
+  render(v);
+  v.timer=setInterval(()=>{
+    v.p=Math.min(100,v.p+(preview ? .35+Math.random()*.32:1.4+Math.random()*1.9));
+    $$('[data-progress]',v.frame).forEach(el=>el.textContent=progressText(v));
+    $$('[data-percent]',v.frame).forEach(el=>el.textContent=Math.round(v.p)+'%');
+    $$('.meter',v.frame).forEach(el=>el.style.setProperty('--p',v.p));
+    $$('.progress',v.frame).forEach(el=>{
+      el.style.setProperty('--p',v.p+'%');el.setAttribute('aria-valuenow',Math.round(v.p));
+    });
+    if(v.p===100){
+      stop(v);
+      v.timer=setTimeout(()=>{
+        change(v,'verifying');
+        v.timer=setTimeout(()=>change(v,'ready'),1000);
+      },350);
+    }
+  },preview?320:130);
+}
+function apply(v){
+  if(v.stage!=='ready'||manual()||dev())return;
+  change(v,'installing');
+  v.timer=setTimeout(()=>{
+    v.version='0.2.0';v.overlay=null;
+    change(v,'current');
+    toast(v,'FinePost 0.2.0 restarted successfully.');
+  },2100);
+}
+function open(v,type,key){
+  v.opener=key;
+  v.overlay=type;
+  render(v,'close');
+}
+function close(v){
+  v.overlay=null;
+  render(v,v.opener||'page:'+v.page);
+}
+function act(v,key){
+  const [cmd,arg]=key.split(':');
+  switch(cmd){
+    case 'demo':
+      if(v.overlay)return close(v);
+      if(v.id!=='A')return open(v,'notes','notes');
+      v.page=v.page==='Settings'?'Studio':'Settings';break;
+    case 'page':v.page=arg;break;
+    case 'keys':case 'notes':case 'preset':case 'import':return open(v,cmd,key);
+    case 'close':return close(v);
+    case 'auto':v.auto=!v.auto;break;
+    case 'notify':v.notify=!v.notify;v.dismissed=false;break;
+    case 'later':v.dismissed=true;v.overlay=null;break;
+    case 'check':return check(v);
+    case 'download':return download(v);
+    case 'cancel':return change(v,'available');
+    case 'apply':return apply(v);
+    case 'release':return toast(v,'Release page · Offline preview. No browser was opened.');
+    case 'reveal':return toast(v,platform.value==='mac'?'Finder preview · FinePost-0.2.0.tar.gz':'Explorer preview · FinePost-0.2.0.zip');
+    case 'group':v.group=+arg;v.photo=0;break;
+    case 'photo':v.photo=+arg;break;
+    case 'next':case 'prev':{
+      const n=images[v.group].length;
+      v.photo=(v.photo+(cmd==='next'?1:n-1))%n;break;
+    }
+    case 'channel':v.channel=+arg;break;
+    case 'target':v.selected[arg]=!v.selected[arg];break;
+    case 'size':v.phone=arg==='0';break;
+    case 'choose':v.preset=+arg;return close(v);
+    case 'sample':close(v);return toast(v,'Sample photos loaded. Your files stay untouched.');
+    case 'generate':return toast(v,'Preview only · No AI request sent.');
+    case 'publish':return toast(v,'Preview only · No posts sent.');
+    case 'canvas':return appearance('canvas',arg);
+    default:return;
+  }
+  render(v);
+}
+
+let errorMode='net';
+function segment(id,options,selected){
+  $('#'+id).innerHTML=options.map(([value,text,symbol,english])=>
+    btn(id+':'+value,(symbol?icon(symbol):'')+text,'',pressed(value===selected)+(english?' title="'+english+'"':''))).join('');
+}
+function controls(){
+  segment('brightness',[['dark','Тёмная','moon','Dark'],['light','Светлая','sun','Light']],root.dataset.brightness);
+  segment('canvas',[['neutral','Нейтральный','layers','Neutral Canvas'],['dynamic','Динамический','palette','Dynamic Material You']],root.dataset.canvas);
+  segment('errors',[['net','Сеть'],['sig','Подпись Ed25519'],['hash','Хеш SHA-256']],errorMode);
+}
+function appearance(key,value){
+  root.dataset[key]=value;
+  controls();
+  for(const v of views){
+    if(v.page==='Settings')render(v);
+  }
+}
+function scenario(event){
+  const blocked=dev()&&['busy','downloading'].includes(state.value);
+  const review=state.value==='error';
+  const unavailable=blocked||(review&&dev()&&errorMode==='hash');
+  const stage=unavailable?'available':review?errorMode:state.value==='busy'&&manual()?'ready':state.value;
+  $('#extra').hidden=!(review||dev()||state.value==='busy'||stage==='downloading');
+  $('#errors').hidden=!review;
+  $('#note').textContent=dev()?'У этой сборки нет встроенной загрузки и установки. Доступны уведомления и страница выпуска.':
+    state.value==='busy'?(manual()?'Архив устанавливается вручную. После проверки можно открыть папку с файлом.':'Идёт публикация. До её завершения перезапуск заблокирован.'):
+    stage==='downloading'?'Загрузка начнётся с 64 %. Чтобы увидеть её с начала, отмените и запустите снова.':
+    'Повторная проверка имитирует успешное соединение.';
+  for(const v of views){
+    stop(v);
+    Object.assign(v,{stage,p:0,dismissed:false,version:'0.1.0',notify:true,opener:null});
+    const keepNotes=event?.target===platform&&v.overlay==='notes';
+    v.overlay=keepNotes||(v.id!=='A'&&stage!=='available')?'notes':null;
+    if(stage==='downloading')download(v,true);
+    else render(v);
+  }
+}
+state.onchange=platform.onchange=scenario;
+$('#restore').onclick=()=>{
+  for(const v of views)if(v.dismissed){v.dismissed=false;v.notify=true;render(v)}
+};
+function visibleView(){
+  const top=$('.controls').getBoundingClientRect().bottom;
+  const visible=v=>{
+    const r=v.frame.getBoundingClientRect();
+    return Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(top,r.top));
+  };
+  return views.reduce((a,b)=>visible(a)>=visible(b)?a:b);
+}
+document.addEventListener('click',event=>{
+  const section=event.target.closest('.proposal');
+  const v=views.find(view=>view.section===section);
+  if(event.target.matches('.scrim'))return close(v);
+  const button=event.target.closest('[data-act]');
+  if(!button)return;
+  const key=button.dataset.act;
+  if(v)return act(v,key);
+  const [cmd,arg]=key.split(':');
+  if(cmd==='errors'){errorMode=arg;controls();scenario()}
+  else appearance(cmd,arg);
+  $('.controls [data-act="'+key+'"]')?.focus({preventScroll:true});
+});
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,textarea'))return;
+  const v=visibleView();
+  if(e.key==='Escape'){
+    if(v.overlay){e.preventDefault();close(v)}
+    return;
+  }
+  if(e.key==='?'){
+    e.preventDefault();
+    if(v.overlay==='keys')close(v);
+    else open(v,'keys','keys');
+    return;
+  }
+  if(e.target.matches('select'))return;
+  if(v.overlay){
+    if(e.key==='Tab'&&v.frame.contains(document.activeElement)){
+      const items=$$('.panel button:enabled,.panel summary',v.frame);
+      const first=items[0],last=items.at(-1);
+      if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
+      else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
+    }
+    return;
+  }
+  if(e.key==='m')return appearance('canvas',root.dataset.canvas==='neutral'?'dynamic':'neutral');
+  if(v.page!=='Studio')return;
+  const key=({j:'group:'+(v.group+1)%3,k:'group:'+(v.group+2)%3,h:'prev',l:'next',
+    '1':'channel:0','2':'channel:1','3':'channel:2'})[e.key];
+  if(key){e.preventDefault();act(v,key)}
+});
+function highlight(){
+  const current=visibleView().id;
+  $$('.jump a').forEach(el=>{
+    const active=el.hash==='#'+current;
+    el.classList.toggle('active',active);
+    if(active)el.setAttribute('aria-current','location');
+    else el.removeAttribute('aria-current');
+  });
+}
+function measure(){
+  root.style.setProperty('--bar',$('.controls').offsetHeight+'px');
+  views.forEach(placePanel);
+  highlight();
+}
+$$('label.segment-wrap').forEach(el=>el.insertAdjacentHTML('beforeend',icon('down')));
+views.forEach(v=>v.selected=[true,true,false]);
+controls();
+scenario();
+measure();
+new ResizeObserver(measure).observe($('.controls'));
+window.addEventListener('resize',measure);
+window.addEventListener('scroll',highlight,{passive:true});
+})();
+</script>
+</body>
+</html>

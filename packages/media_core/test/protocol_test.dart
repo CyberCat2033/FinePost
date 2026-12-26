@@ -5,6 +5,58 @@ import 'package:finepost_media_core/src/protocol.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('sharpness accepts integer, fractional and absent probe scores', () {
+    const item = {'source_path': 'a.png', 'file_name': 'a.png'};
+    expect(probeResult(item).sharpnessScore, isNull);
+    for (final score in [null, 0, 42.75]) {
+      expect(
+        probeResult({...item, 'sharpness_score': score}).sharpnessScore,
+        score?.toDouble(),
+      );
+    }
+  });
+
+  test('exports native watermark fields without Telegram policy', () {
+    for (final (mark, mode, anchor) in [
+      (const WatermarkConfig.off(), 'off', 'bottom_right'),
+      (
+        const WatermarkConfig(
+          mode: WatermarkMode.text,
+          text: '© Свет',
+          anchor: WatermarkAnchor.topCenter,
+          opacity: .8,
+          scale: .3,
+          marginRatio: .1,
+          applyToTelegramOriginals: true,
+        ),
+        'text',
+        'top_center',
+      ),
+      (
+        const WatermarkConfig(
+          mode: WatermarkMode.png,
+          logoPath: '/лого.png',
+          anchor: WatermarkAnchor.centerLeft,
+        ),
+        'png',
+        'center_left',
+      ),
+    ]) {
+      final payload = exportJson(
+        MediaExportRequest(sourcePath: 'a', outputPath: 'b', watermark: mark),
+      );
+      expect(payload['watermark'], {
+        'mode': mode,
+        'text': mark.text,
+        'logo_path': mark.logoPath,
+        'anchor': anchor,
+        'opacity': mark.opacity,
+        'scale': mark.scale,
+        'margin_ratio': mark.marginRatio,
+      });
+    }
+  });
+
   test('batch sends only selected paths and preserves Unicode and nulls', () {
     final request = MediaImportRequest(
       sourcePaths: ['a.png', '/путь/"1".jpg'],
@@ -90,16 +142,62 @@ void main() {
     },
   );
 
+  test('enabled exports require explicit native watermark confirmation', () {
+    final legacy = responseData('''{"ok":true,"data":{"output_path":"out.jpg",
+      "width":10,"height":15,"file_size_bytes":120,"gps_stripped":true}}''');
+    const request = MediaExportRequest(
+      sourcePath: 'a',
+      outputPath: 'out.jpg',
+      watermark: WatermarkConfig(mode: WatermarkMode.text, text: 'FP'),
+    );
+    for (final data in [
+      legacy,
+      {...legacy, 'watermark_applied': false},
+      {...legacy, 'watermark_applied': 'true'},
+    ]) {
+      expect(
+        () => exportResult(data, request: request),
+        throwsA(
+          allOf(
+            isA<MediaCoreException>(),
+            isA<WatermarkUnavailableException>(),
+          ),
+        ),
+      );
+    }
+    expect(
+      exportResult({
+        ...legacy,
+        'watermark_applied': true,
+      }, request: request).width,
+      10,
+    );
+    expect(
+      exportResult(
+        legacy,
+        request: const MediaExportRequest(
+          sourcePath: 'a',
+          outputPath: 'out.jpg',
+          watermark: WatermarkConfig.off(),
+        ),
+      ).width,
+      10,
+    );
+  });
+
   test('decodes crop, export and top-level failure', () {
     final rect = cropRect({'x': 5, 'y': 6, 'width': 7, 'height': 8});
     expect([rect.x, rect.y, rect.width, rect.height], [5, 6, 7, 8]);
-    final result = exportResult({
-      'output_path': 'out.jpg',
-      'width': 10,
-      'height': 15,
-      'file_size_bytes': 120,
-      'gps_stripped': true,
-    });
+    final result = exportResult(
+      {
+        'output_path': 'out.jpg',
+        'width': 10,
+        'height': 15,
+        'file_size_bytes': 120,
+        'gps_stripped': true,
+      },
+      request: const MediaExportRequest(sourcePath: 'a', outputPath: 'out.jpg'),
+    );
     expect(
       [
         result.outputPath,

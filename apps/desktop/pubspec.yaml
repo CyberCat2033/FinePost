@@ -13,6 +13,8 @@ dependencies:
   file_selector: ^1.0.3
   finepost_ai_client:
     path: ../../packages/ai_client
+  finepost_app_update:
+    path: ../../packages/app_update
   finepost_design_system:
     path: ../../packages/design_system
   finepost_domain:

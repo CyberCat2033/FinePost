@@ -4,6 +4,117 @@
 
 ---
 
+## 2026-12-27 — 7.4 — Видео и Reels, Вариант B (`done`) — этап 7 завершён
+
+**Сделано.** Все подстадии (7.1, 7.2a, 7.2b, 7.2c, 7.3 и 7.4) имеют статус `done`.
+
+- По [утверждённому макету B](design/stage7-4-video-reels-options.html) реализованы `UnifiedVideoCard`, `VideoInspectorDrawer` (выбор кадра обложки по шкале времени с привязкой к `mediaId`, лента ключевых кадров VLM до 768 px с извлечением на CPU, безопасная зона Reels 9:16, предупреждение Telegram «50 MB» и переключатель перекодирования) и предпросмотр видео/Reels в `PlatformPreviewStage`. В Studio добавили клавишу `V`, подогнали ширину `NavigationRail` под Schedule и добавили 61+ ключ EN/RU.
+- В Settings → Video & FFmpeg настраиваются пути к `ffmpeg` и `ffprobe`. Удаление метаданных видео включено независимо от настроек фото. Аппаратное кодирование по умолчанию выключено, поиск кодировщиков запускается кнопкой `Detect hardware encoders`.
+- Добавлены импорт видео, проверка метаданных, подписи по ключевым кадрам, публикация в Telegram, Instagram Reels и Pinterest, миграции SQLite до v6 и восстановление после сбоя. См. [карту модулей](docs/PROJECT_MAP.md#3-структура-кода).
+- Независимое ревью Codex без правок (`gpt-6.3-astra --effort high`) выявило 0 P0, 7 P1 и 7 P2. Все 14 замечаний устранены с помощью `gpt-6.3-astra --effort xhigh`, добавлены регрессионные тесты.
+
+**Проверено.** Автоматические тесты прошли **986/986**.
+
+- Rust (`native/media_core`) — `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, **24/24** теста.
+- `dart format --output=none --set-exit-if-changed` — 173 файла, 0 изменений. `flutter analyze --no-pub` — 0 замечаний. `python3 tool/check_workspace.py` прошёл, тесты Python — **28/28**.
+- Полный прогон Dart/Flutter — **934/934** (`domain` 151, `design_system` 25, `media_core` 35 с реальными локальными `/usr/bin/ffmpeg` и `/usr/bin/ffprobe`, `storage` 70, `ai_client` 23, `platforms` 244, `app_update` 67, `apps/desktop` 319). Проверено удаление метаданных при смене контейнера и перекодировании.
+- Linux — debug-сборка и запуск приложения. Подтверждены `user_version = 6`, 15 таблиц и новые столбцы. Ошибок Dart/Flutter при запуске нет, скриншот окна просмотрен.
+
+**Не проверено.** Реальные публикации в Telegram, Instagram и Pinterest, загрузка в R2, аппаратное кодирование NVENC/VAAPI на физическом оборудовании, работа на AMD Cezanne с iGPU, сборки Windows/macOS и сохранение спящего состояния dGPU при холодном запуске.
+
+**Риски.** Локальный коммит desktop-изменений 7.2c/7.3/7.4 отложен до решения владельца о параллельных незакоммиченных правках `app_update` в общих файлах.
+
+**Следующий шаг.** Согласовать коммит вместе с `app_update` или после него, затем перейти к планированию этапа 8 (Public OAuth & Hosted Staging). Ожидаются решения владельца в [DECISIONS.md](DECISIONS.md).
+
+---
+
+## 2026-12-27 — Подстадия 7.3 — Автоотбор, водяные знаки и мультиязычные подписи (`done`)
+
+**Сделано.** Реализован утверждённый [Вариант B](design/stage7-3-media-multilang-options.html).
+
+- В Studio добавлены `CurationRibbon`, `MediaToolsDrawer` с Review Culls (`R`) и Watermark Studio (`W`), живой `WatermarkOverlay` на `PlatformPreviewStage` и `CaptionLanguagePills`. В Settings появилась карточка Media Tools & Caption Languages. Добавлено 60+ ключей EN/RU.
+- Rust `native/media_core` оценивает резкость по лапласиану на CPU (0–100) без новых Cargo-зависимостей и GPU-библиотек. После кропа и ресайза, до кодирования JPEG, наносится PNG или текст (ASCII и кириллица). Бюджет RGBA для логотипа — 64 МиБ. Без подтверждения `watermark_applied` экспорт со знаком отклоняется, в том числе со старой нативной библиотекой.
+- В `domain` добавлены `WatermarkConfig`, `PlatformLanguageConfig`, `CaptionVariant` и `PublishJob.hadMediaBeforeCulling`. Отдельный от исторического `DuplicateDetector` отборщик `BurstCuller` сохраняет хотя бы один лучший кадр серии и не удаляет файлы с диска.
+- В `PublishedPostSnapshot` добавлены `watermark`, `watermarkLogoSha256`, `coverMediaId`, `hasCorruptWatermark`. В `storage` реализованы идемпотентная миграция SQLite с v1–v4 на v5 и карантин повреждённых записей расписания.
+- `ai_client` формирует запросы к VLM и разбирает ответы последовательно (`concurrency = 1`). Для каждой площадки независимо от языка интерфейса можно выбрать один язык или EN+RU с проверкой обеих частей ответа. `platforms` контролирует нанесение знака. Оригиналы Telegram по умолчанию остаются без него (`applyToTelegramOriginals = false`). Для расписания и повторных отправок из History используются приватные копии логотипов с проверкой SHA-256.
+- Независимое ревью Codex в режиме только чтения (`gpt-6.3-astra --effort high`) выявило 0 P0, 5 P1 и 10 P2. Все 15 замечаний исправлены и покрыты регрессионными тестами.
+
+**Проверено.**
+- Rust — `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (24/24), `cargo build --release`.
+- `dart format --output=none --set-exit-if-changed` (163 файла, 0 изменений), `flutter analyze --no-pub` (0 замечаний), `python3 tool/check_workspace.py`, тесты Python (28/28).
+- Полный прогон Dart/Flutter — **824/824** (`domain` 133, `design_system` 25, `media_core` 23, `storage` 64, `ai_client` 20, `platforms` 195, `app_update` 67, `apps/desktop` 297).
+- Linux — debug-сборка и живой запуск. Подтверждены `user_version = 5`, 15 таблиц и 7 новых столбцов. Ошибок Dart/Flutter при запуске нет, скриншот окна просмотрен.
+
+**Не проверено.** Реальные публикации в Telegram, Instagram и Pinterest, загрузка в R2, AMD Cezanne с iGPU, сборки Windows/macOS и сохранение спящего состояния dGPU (при запуске наблюдалось `active → active`).
+
+**Риски.** Локальный коммит 7.3 вместе с desktop-файлами 7.2c отложен до согласования параллельных правок `app_update` в общих файлах рабочего дерева.
+
+**Следующий шаг.** 7.4 — Видео и Reels (утверждён Вариант B).
+
+---
+
+## 2026-12-27 — Аудит подписанных обновлений Desktop
+
+**Сделано.** Ограничены ссылки на страницы релизов, изолирована запись докачки и проверена копия архива перед распаковкой. Добавлены ограничения ZIP32, проверка родительских каталогов и учёт неявно созданных каталогов. В Linux и Windows Portable список файлов пакета защищает посторонние файлы при замене и очистке `.old`. Убрано удаление по маске в Inno Setup. Исправлены откат при отказе запуска и завершение операций после закрытия контроллера.
+
+**Проверено.** На Linux прошли генератор с `--check`, проверка workspace, проверка версии, 28 тестов Python, форматирование 18 Dart-файлов и `flutter analyze --no-pub`. В полном наборе domain прошло 128 тестов, app_update — 67, storage — 63, в `app_update_ui_test.dart` — 31. Flutter запущен напрямую из-за ограничений `unshare`. Проверены YAML двух workflows и синтаксис 25 блоков Bash. Цепочка `keygen → build → sign → verify → release-notes` прошла с временным ключом, четырьмя тестовыми файлами и датированными разделами EN/RU. Временный каталог удалён. Существующая сборка Linux упакована и проверена с `ldd`, `fp_version`, распаковкой Dart и проверкой режима установки с реальным UID.
+
+**Не проверено.** Публикация и загрузка через живой GitHub, запуск GitHub Actions, компиляция Inno Setup, исполнение PowerShell, замена установленной программы, реальный перезапуск и системный браузер на трёх ОС, второй компьютер и измерение CPU. Тесты сети используют транспорт в памяти, запуск процессов установки подменён.
+
+**Риски.** Результат запуска процесса не гарантирует готовность приложения. Удаление резервной копии требует совпадения сборки с журналом. Права и песочница macOS могут ограничить установку. Для реального релиза пока отсутствуют датированные разделы в обоих журналах изменений.
+
+**Следующий шаг.** Проверить обновление и аварийный откат в изолированных установках всех четырёх форматов.
+
+---
+
+## 2026-12-27 — Подписанные обновления Desktop, фаза 2
+
+**Сделано.** Вариант A подключён к `AppUpdateService`. В Settings доступны проверка, переключатели и диалог изменений EN/RU. В остальных разделах баннер можно скрыть для конкретной сборки. Обновления используют существующую таблицу `app_settings` без изменения версии схемы. Сохранение обычных настроек не затрагивает три ключа обновлений. Перед установкой проверяются импорт, генерация, все группы публикаций и очередь расписания. На сохранение и закрытие выделено 10 секунд. При неудачной передаче управления установщику восстанавливаются SQLite и очередь.
+
+**Проверено.** На Linux прошли `flutter gen-l10n`, `flutter pub get --offline`, проверка форматирования 20 Dart-файлов, `flutter analyze --no-pub` без замечаний, `python3 tool/check_workspace.py`, `python3 tool/generate_app_update.py --check` и `git diff --check`. В целевых наборах прошло 327 тестов без повторного подсчёта перезапусков.
+
+- Desktop — 86/86 в `app_update_ui_test.dart`, `persistence_and_settings_test.dart`, `studio_shell_test.dart`. Ещё 139/139 в наборах 7.2c, History, трёх наборах мультиаккаунтов, StudioViewModel и доступности.
+- Domain — 27/27 для обновлений и планирования. Storage — 46/46 для ключей обновлений и SQLite. App update — 29/29 для установщиков и загрузок через транспорт в памяти.
+- Визуально проверены снимки Flutter widget-тестов. При 900×700, масштабе 2× и отключённых анимациях проверены обе темы и оба режима холста. Прямой запуск Flutter использовался после отказа в записи кэша SDK при запуске через `unshare`. Клиенты обновлений в тестах подменены.
+
+**Не проверено.** Живой GitHub, системный браузер, установка поверх реальной сборки и фактический перезапуск Linux, Windows и macOS, второе устройство и измерение CPU в простое. Полный прогон workspace не выполнялся.
+
+**Риски.** Повреждение JSON состояния приводит к потере истории проверок. Минимальной допустимой сборкой остаётся установленная. Возможность замены файлов зависит от прав, маркера пакета и расположения пользовательских данных.
+
+**Следующий шаг.** Проверить подписанные пакеты на изолированных установках всех четырёх форматов, включая неудачный запуск и подтверждение новой сборки.
+
+---
+
+## Подстадия 7.2c — Отложенный постинг (Вариант B, Calendar Queue и баннер `Missed`) (`done`, ожидает финального коммита)
+
+**Дата**: 2026-12-26
+
+### Сделано
+- **`packages/domain`, `packages/storage` (SQLite `v4`, 15 таблиц) и `packages/design_system`** (базовый коммит `7558212` + фиксы ревью в рабочем дереве):
+  - добавлены `ScheduledPostStatus`, `ScheduledPost` (с нормализацией UTC, frozen `PublishedPostSnapshot`, `boardId`, `standardAccess`, `skipOversizedTelegramOriginals`), расширяемый контракт `ScheduledPostRunner`, `SchedulePlanner` (`reconcileOnStartup` со сверкой `linkedRunsByScheduleId`, `nextDuePost`, `delayUntilNext`, `forLocalDay`, `validate`) и `PublishRun.scheduleId`;
+  - реализована SQLite-схема `user_version = 4` (таблица `scheduled_posts` с индексом `(status, scheduled_at_utc)`, полная валидация всех 13 колонок при миграции `v1/v2/v3 -> v4`, атомарный `claimScheduledPost` с дедлайн- и grace-проверкой, условный `updateScheduledPostIfUnchanged`, `findLatestPublishRunByScheduleId`, изоляция битых строк очереди без поломки остальных); сужены регулярные выражения `SecretSanitizer` (исключены ложные срабатывания на `/botanical/` и `Basic photography`);
+  - добавлен переиспользуемый M3-виджет `FpMiniCalendar` (клавиатура + мышь, бейджи запланированных/пропущенных, `2.0×`, `disableAnimations`).
+- **`apps/desktop` (Вариант B из `design/stage72-profiles-schedule-options.html`)**:
+  - выделен `ScheduleController` (`schedule_controller.dart`) + `LocalTimerScheduledPostRunner` (строго 1 одноразовый `Timer` до ближайшего дедлайна с 24ч-ограничением и полной отменой при пустой очереди = 0% idle CPU, внутрипроцессная + файловая блокировка владения, wake-проверка просроченного таймера в `missed`, сверка крашей с `publish_runs.schedule_id`, приватная копия файлов `0700`/`0600` с проверкой SHA-256 перед отправкой и очисткой в `finally`, заморозка `stripGps` и `skipOversizedTelegramOriginals`, ретрай частичных сбоев запланированных постов из History);
+  - добавлены `SchedulePage` (приоритетный баннер `Missed` с `Publish now` / `Reschedule` / `Cancel`, `FpMiniCalendar`, фильтры, хронологическая Agenda Timeline с замороженными чипами аккаунтов/каналов и `Open in History`), `SchedulePostDialog` (быстрые слоты, календарь/время, предпросмотр замороженных целей), кнопка `Schedule` в Studio, пункт `Schedule` в `NavigationRail` с бейджем, хоткеи и полная EN/RU локализация.
+- Проведено независимое read-only ревью `gpt-6.3-astra --effort high`: устранены и покрыты регрессионными тестами все **5 P1 и 6 P2** замечаний (0 P0).
+- Подготовлены автономные интерактивные HTML-макеты для следующих подстадий: [`design/stage7-3-media-multilang-options.html`](design/stage7-3-media-multilang-options.html) (7.3) и [`design/stage7-4-video-reels-options.html`](design/stage7-4-video-reels-options.html) (7.4).
+
+### Проверено
+- `dart format --output=none --set-exit-if-changed apps packages` — 0 расхождений.
+- `flutter analyze --no-pub` по всему workspace — 0 замечаний.
+- `python3 tool/check_workspace.py` — 0 нарушений; `python3 -m unittest tool/test_check_workspace.py tool/test_package_release.py` — **20/20 passed**.
+- Единый полный прогон 7 пакетов (`stage72c_full_suite.log` + повторный прогон `studio_view_model_test.dart`, где 1 тест словил микротаск-флейк `Duration.zero` под нагрузкой и прошёл 9/9) — **664/664 passed** (`domain` 108, `design_system` 25, `media_core` 18, `storage` 57, `ai_client` 14, `platforms` 170, `apps/desktop` 272, включая 25 тестов расписания).
+- Сборка `flutter build linux --debug --no-pub` и живой запуск в изолированном `XDG_DATA_HOME`: 0 runtime-ошибок, создана БД `finepost.sqlite` (`user_version = 4`, **15 таблиц**). (dGPU была `active -> active`.)
+
+### Не проверено
+- Живые внешние API (Telegram, Instagram SUAT/Login, R2, `cloudflared`, Pinterest), реальное измерение idle CPU вне детерминированных таймер-тестов, второй ПК (AMD Cezanne) и нативные сборки Windows/macOS.
+
+### Следующий шаг
+- Синхронизировать финальный коммит **7.2c** с параллельными правками `app_update` в общем рабочем дереве, зафиксировать выбранные владельцем варианты по HTML-макетам **7.3** и **7.4** в `DECISIONS.md` и запустить их реализацию на `gpt-6.3-astra`.
+
+---
+
 ## Подстадия 7.2b — Мультиаккаунты, каналы Telegram и быстрые пресеты (`feat/multi-accounts` → `main`, `done`)
 
 **Дата**: 2026-12-26

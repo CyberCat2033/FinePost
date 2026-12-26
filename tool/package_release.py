@@ -40,6 +40,7 @@ FORBIDDEN_LINUX_GPU_LIBS = (
 )
 
 LINUX_REQUIRED_FILES = (
+    "install-kind",
     "finepost_desktop",
     "lib/libfinepost_media_core.so",
     "lib/libflutter_linux_gtk.so",
@@ -58,6 +59,7 @@ WINDOWS_VC_REDIST_DLLS = (
 )
 
 WINDOWS_REQUIRED_FILES = (
+    "install-kind",
     "finepost_desktop.exe",
     "finepost_media_core.dll",
     "sqlite3.dll",
@@ -68,6 +70,7 @@ WINDOWS_REQUIRED_FILES = (
 )
 
 MACOS_REQUIRED_FILES = (
+    "finepost_desktop.app/Contents/Resources/install-kind",
     "finepost_desktop.app/Contents/MacOS/finepost_desktop",
     "finepost_desktop.app/Contents/Frameworks/libfinepost_media_core.dylib",
 )
@@ -77,7 +80,14 @@ MACOS_REQUIRED_DIRS = (
     "finepost_desktop.app/Contents/Frameworks/FlutterMacOS.framework",
 )
 
+INSTALL_KINDS = {
+    "linux-x64": "linux-tarball",
+    "windows-x64": "windows-portable",
+    "macos-arm64": "macos-tarball",
+}
+
 TARGET_EXTENSIONS = {
+    "windows-x64-setup": ".exe",
     "linux-x64": ".tar.gz",
     "windows-x64": ".zip",
     "macos-arm64": ".tar.gz",
@@ -176,14 +186,14 @@ def parse_cargo_version(cargo_path: Path) -> str:
             match = CARGO_VERSION_RE.match(line)
             if match:
                 version = match.group(1)
-                if not SEMVER_RE.match(version):
+                if not SEMVER_RE.fullmatch(version):
                     raise ReleaseError(f"Invalid Cargo.toml version '{version}' in {cargo_path}")
                 return version
     raise ReleaseError(f"No [package] version found in {cargo_path}")
 
 
 def validate_version(version: str) -> str:
-    if not SEMVER_RE.match(version):
+    if not SEMVER_RE.fullmatch(version):
         raise ReleaseError(f"Invalid version '{version}'. Expected X.Y.Z or X.Y.Z-prerelease.")
     return version
 
@@ -223,7 +233,7 @@ def cmd_check_version(args: argparse.Namespace) -> int:
 
     tag = args.tag
     if tag is not None:
-        match = TAG_RE.match(tag)
+        match = TAG_RE.fullmatch(tag)
         if not match:
             raise ReleaseError(
                 f"Invalid release tag '{tag}'. Expected vX.Y.Z or vX.Y.Z-prerelease."
@@ -517,6 +527,56 @@ def find_case_insensitive(directory: Path, name: str) -> Path | None:
     return None
 
 
+def marker_path(root: Path, target: str) -> Path:
+    if target == "macos-arm64":
+        root = root / "finepost_desktop.app/Contents/Resources"
+    return root / "install-kind"
+
+
+def bundle_files(root: Path) -> list[str]:
+    """The portable updater must never discard files from a mixed directory."""
+    files = []
+    for path in root.rglob("*"):
+        if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+            raise ReleaseError("Link in portable bundle")
+        if path.is_file() and path != root / "install-files.json":
+            files.append(path.relative_to(root).as_posix())
+    return sorted(files)
+
+
+def write_marker(root: Path, target: str) -> None:
+    marker = marker_path(root, target)
+    if not marker.resolve().is_relative_to(root) or marker.is_symlink():
+        raise ReleaseError("Unsafe install-kind path")
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_bytes((INSTALL_KINDS[target] + "\n").encode("ascii"))
+    if target != "macos-arm64":
+        inventory = json.dumps(bundle_files(root), ensure_ascii=False)
+        (root / "install-files.json").write_text(inventory, encoding="utf-8")
+
+
+def verify_setup(path: Path) -> None:
+    # Validate the DOS header, bounded PE offset and Windows PE signature.
+    if not re.fullmatch(r"finepost-[0-9A-Za-z.-]+-windows-x64-setup\.exe", path.name):
+        raise ReleaseError("Unexpected Windows installer name")
+    with path.open("rb") as stream:
+        header = stream.read(64)
+        offset = int.from_bytes(header[60:64], "little")
+        if header[:2] != b"MZ" or not 64 <= offset <= path.stat().st_size - 24:
+            raise ReleaseError("Invalid installer header")
+        stream.seek(offset)
+        if stream.read(4) != b"PE\0\0":
+            raise ReleaseError("Invalid installer PE signature")
+
+
+def cmd_setup_sidecar(args: argparse.Namespace) -> int:
+    if not args.archive.is_file():
+        raise ReleaseError("Missing Windows installer")
+    verify_setup(args.archive)
+    print(write_sha256_sidecar(args.archive))
+    return 0
+
+
 def cmd_package(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     version = validate_version(args.version)
@@ -539,6 +599,7 @@ def cmd_package(args: argparse.Namespace) -> int:
             if not bundle.is_dir():
                 raise ReleaseError(f"Linux release bundle not found: {bundle}")
             copy_tree(bundle, stage_dir)
+            write_marker(stage_dir, target)
             require_nonempty_files(stage_dir, LINUX_REQUIRED_FILES, context="Linux bundle")
             require_dirs(stage_dir, ("data/flutter_assets",), context="Linux bundle")
             exe = stage_dir / "finepost_desktop"
@@ -558,6 +619,8 @@ def cmd_package(args: argparse.Namespace) -> int:
             if not bundle.is_dir():
                 raise ReleaseError(f"Windows release bundle not found: {bundle}")
             copy_tree(bundle, stage_dir)
+            # Refuse link destinations before copying any runtime DLLs.
+            bundle_files(stage_dir)
 
             sqlite_dst = stage_dir / "sqlite3.dll"
             if args.sqlite_dll is not None:
@@ -577,6 +640,7 @@ def cmd_package(args: argparse.Namespace) -> int:
                         )
                     shutil.copy2(src_dll, stage_dir / dll_name)
 
+            write_marker(stage_dir, target)
             require_nonempty_files(stage_dir, WINDOWS_REQUIRED_FILES, context="Windows bundle")
             require_dirs(stage_dir, ("data/flutter_assets",), context="Windows bundle")
             write_zip(stage_parent, root_name, archive_path)
@@ -603,6 +667,7 @@ def cmd_package(args: argparse.Namespace) -> int:
             frameworks_dir.mkdir(parents=True, exist_ok=True)
             dylib_dst = frameworks_dir / "libfinepost_media_core.dylib"
             shutil.copy2(dylib_src, dylib_dst)
+            write_marker(stage_dir, target)
             require_nonempty_files(stage_dir, MACOS_REQUIRED_FILES, context="macOS app bundle")
             require_dirs(stage_dir, MACOS_REQUIRED_DIRS, context="macOS app bundle")
             exe = app_dst / "Contents/MacOS/finepost_desktop"
@@ -619,23 +684,55 @@ def cmd_package(args: argparse.Namespace) -> int:
     return 0
 
 
-def safe_extract_tar(archive: Path, dest: Path) -> dict[str, int]:
+def safe_extract_tar(archive: Path, dest: Path, *, allow_symlinks: bool) -> dict[str, int]:
     if not hasattr(tarfile, "data_filter"):
         raise ReleaseError("Python with tarfile.data_filter is required for safe tar extraction")
     dest_resolved = dest.resolve()
     modes: dict[str, int] = {}
     with tarfile.open(archive, "r:gz") as tar:
-        members = tar.getmembers()
-        for member in members:
+        members = []
+        modes_seen = set()
+        links: dict[PurePosixPath, PurePosixPath] = {}
+        total = 0
+        for member in tar:
+            total += member.size
+            if len(members) >= 20000 or total > 1024**3 or member.size < 0:
+                raise ReleaseError("Tar extraction budget exceeded")
+            members.append(member)
             member_path = PurePosixPath(member.name)
-            if member_path.is_absolute() or ".." in member_path.parts:
+            if (member_path.is_absolute() or ".." in member_path.parts
+                    or "\\" in member.name or ":" in member.name
+                    or member_path.as_posix().casefold() in modes_seen):
                 raise ReleaseError(f"Unsafe tar entry path: {member.name}")
-            if member.isdev() or member.isfifo():
+            modes_seen.add(member_path.as_posix().casefold())
+            if member.islnk() or (member.issym() and not allow_symlinks):
+                raise ReleaseError("Unsafe tar link rejected by data filter")
+            if member.issym():
+                app = PurePosixPath(*member_path.parts[:2])
+                target = PurePosixPath(member.linkname)
+                if (app.name != "finepost_desktop.app" or member_path == app
+                        or target.is_absolute() or ":" in member.linkname or "\\" in member.linkname):
+                    raise ReleaseError("Unsafe macOS bundle link")
+                links[member_path] = app
+            elif not member.isdir() and not member.isfile():
                 raise ReleaseError(f"Unsupported special tar entry: {member.name}")
             modes[member_path.as_posix()] = member.mode
+        # No writes through links, even under case aliases on macOS.
         try:
-            tar.extractall(dest_resolved, members=members, filter="data")
-        except tarfile.FilterError as exc:
+            tar.extractall(dest_resolved, members=[m for m in members if not m.issym()], filter="data")
+            for link in links:
+                (dest_resolved / link).parent.mkdir(parents=True, exist_ok=True)
+            for member in members:
+                if member.issym():
+                    path = dest_resolved / member.name
+                    if path.exists() or path.is_symlink():
+                        raise ReleaseError("Tar link collides with an extracted path")
+                    tar.extract(member, dest_resolved, filter="data")
+            for link, app in links.items():
+                target = (dest_resolved / link).resolve(strict=True)
+                if (dest_resolved / app) not in target.parents:
+                    raise ReleaseError("Link outside macOS bundle")
+        except (tarfile.FilterError, OSError, RuntimeError) as exc:
             raise ReleaseError(f"Unsafe tar archive rejected by data filter: {exc}") from exc
     return modes
 
@@ -643,9 +740,19 @@ def safe_extract_tar(archive: Path, dest: Path) -> dict[str, int]:
 def safe_extract_zip(archive: Path, dest: Path) -> None:
     dest_resolved = dest.resolve()
     with zipfile.ZipFile(archive, "r") as zf:
+        if len(zf.infolist()) > 20000 or sum(i.file_size for i in zf.infolist()) > 1024**3:
+            raise ReleaseError("ZIP extraction budget exceeded")
+        seen = set()
         for info in zf.infolist():
-            member = PurePosixPath(info.filename.replace("\\", "/"))
-            if member.is_absolute() or ".." in member.parts:
+            member = PurePosixPath(info.filename)
+            key = member.as_posix().casefold()
+            if (member.is_absolute() or ".." in member.parts or key in seen
+                    or ":" in info.filename or "\\" in info.filename or info.flag_bits & 1
+                    or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                    or info.external_attr & 0x400 or stat.S_ISLNK(info.external_attr >> 16)):
+                raise ReleaseError(f"Unsafe zip entry path: {info.filename}")
+            seen.add(key)
+            if any(part.endswith((" ", ".")) for part in member.parts):
                 raise ReleaseError(f"Unsafe zip entry path: {info.filename}")
             resolved = (dest_resolved / info.filename).resolve()
             if resolved != dest_resolved and dest_resolved not in resolved.parents:
@@ -707,12 +814,16 @@ def cmd_verify_archive(args: argparse.Namespace) -> int:
     if not archive.is_file():
         raise ReleaseError(f"Archive not found: {archive}")
     verify_sidecar(archive)
+    if target == "windows-x64-setup":
+        verify_setup(archive)
+        print(f"Verified installer: {archive.name}")
+        return 0
 
     with tempfile.TemporaryDirectory(prefix=f"finepost-verify-{target}-") as tmp:
         dest = Path(tmp)
         tar_modes: dict[str, int] = {}
         if archive.name.endswith(".tar.gz"):
-            tar_modes = safe_extract_tar(archive, dest)
+            tar_modes = safe_extract_tar(archive, dest, allow_symlinks=target == "macos-arm64")
         elif archive.name.endswith(".zip"):
             safe_extract_zip(archive, dest)
         else:
@@ -724,6 +835,18 @@ def cmd_verify_archive(args: argparse.Namespace) -> int:
                 f"Expected single top-level directory in {archive.name}, found {len(top_dirs)}"
             )
         root_dir = top_dirs[0]
+        if (len(list(dest.iterdir())) != 1 or not root_dir.name.endswith(f"-{target}")
+                or root_dir.name + TARGET_EXTENSIONS[target] != archive.name):
+            raise ReleaseError("Unexpected archive root")
+        marker = marker_path(root_dir, target)
+        if (marker.is_symlink() or not marker.is_file()
+                or marker.read_bytes() != (INSTALL_KINDS[target] + "\n").encode("ascii")):
+            raise ReleaseError("Missing or incorrect install-kind")
+        if target != "macos-arm64":
+            inventory = root_dir / "install-files.json"
+            expected = json.dumps(bundle_files(root_dir), ensure_ascii=False)
+            if not inventory.is_file() or inventory.read_text(encoding="utf-8") != expected:
+                raise ReleaseError("Missing or incorrect install-files.json")
 
         if target == "linux-x64":
             require_nonempty_files(root_dir, LINUX_REQUIRED_FILES, context=archive.name)
@@ -778,6 +901,8 @@ def cmd_checksums(args: argparse.Namespace) -> int:
         archive = in_dir / f"finepost-{version}-{target}{TARGET_EXTENSIONS[target]}"
         if not archive.is_file():
             raise ReleaseError(f"Expected release archive missing: {archive}")
+        if target == "windows-x64-setup":
+            verify_setup(archive)
         digest = verify_sidecar(archive)
         entries.append((archive.name, digest))
 
@@ -828,12 +953,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_ldd.add_argument("--ldd-output", type=Path, default=None)
     p_ldd.set_defaults(func=cmd_check_linux_deps)
 
+    p_setup = sub.add_parser("setup-sidecar", help="Check Inno Setup PE and write its checksum.")
+    p_setup.add_argument("--archive", type=Path, required=True)
+    p_setup.set_defaults(func=cmd_setup_sidecar)
+
     p_pkg = sub.add_parser(
         "package",
         help="Stage, sign (macOS), and archive a desktop release bundle.",
     )
     p_pkg.add_argument("--root", type=Path, default=default_root())
-    p_pkg.add_argument("--target", choices=sorted(TARGET_EXTENSIONS), required=True)
+    p_pkg.add_argument("--target", choices=sorted(INSTALL_KINDS), required=True)
     p_pkg.add_argument("--version", required=True)
     p_pkg.add_argument("--out-dir", type=Path, required=True)
     p_pkg.add_argument("--bundle-dir", type=Path, default=None)
@@ -863,7 +992,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sums.add_argument(
         "--expect-targets",
         nargs="+",
-        default=["linux-x64", "windows-x64", "macos-arm64"],
+        default=sorted(TARGET_EXTENSIONS),
     )
     p_sums.set_defaults(func=cmd_checksums)
 

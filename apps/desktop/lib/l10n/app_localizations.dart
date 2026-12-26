@@ -128,10 +128,382 @@ abstract class AppLocalizations {
   /// **'Local Ollama OpenAI-compatible server'**
   String get aiStatusTooltip;
 
+  /// No description provided for @actionImportVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Import Video…'**
+  String get actionImportVideo;
+
+  /// No description provided for @videoFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Video files'**
+  String get videoFiles;
+
+  /// No description provided for @videoMediaFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos and videos'**
+  String get videoMediaFiles;
+
+  /// No description provided for @videoUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t read the video. Check FFmpeg and FFprobe in Settings → Video & FFmpeg.'**
+  String get videoUnavailable;
+
+  /// No description provided for @videoBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve the video warnings or deselect the affected platforms before publishing.'**
+  String get videoBlocked;
+
+  /// No description provided for @videoInspector.
+  ///
+  /// In en, this message translates to:
+  /// **'Frame & Export Inspector'**
+  String get videoInspector;
+
+  /// No description provided for @videoShortcut.
+  ///
+  /// In en, this message translates to:
+  /// **'Studio · Toggle Frame & Export Inspector for a video'**
+  String get videoShortcut;
+
+  /// No description provided for @videoGpsPresent.
+  ///
+  /// In en, this message translates to:
+  /// **'GPS present'**
+  String get videoGpsPresent;
+
+  /// No description provided for @videoGpsAbsent.
+  ///
+  /// In en, this message translates to:
+  /// **'No GPS'**
+  String get videoGpsAbsent;
+
+  /// No description provided for @videoFps.
+  ///
+  /// In en, this message translates to:
+  /// **'{fps} FPS'**
+  String videoFps(Object fps);
+
+  /// No description provided for @videoDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Video · {duration}'**
+  String videoDuration(Object duration);
+
+  /// No description provided for @videoTg.
+  ///
+  /// In en, this message translates to:
+  /// **'TG'**
+  String get videoTg;
+
+  /// No description provided for @videoReels.
+  ///
+  /// In en, this message translates to:
+  /// **'IG Reels'**
+  String get videoReels;
+
+  /// No description provided for @videoPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinterest Video'**
+  String get videoPin;
+
+  /// No description provided for @videoStreaming.
+  ///
+  /// In en, this message translates to:
+  /// **'Streaming'**
+  String get videoStreaming;
+
+  /// No description provided for @videoTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'TG > 50 MB'**
+  String get videoTooLarge;
+
+  /// No description provided for @videoTranscoding.
+  ///
+  /// In en, this message translates to:
+  /// **'TG · Auto-transcode'**
+  String get videoTranscoding;
+
+  /// No description provided for @videoSizeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram accepts up to 50 MB. Enable auto-transcoding or skip Telegram.'**
+  String get videoSizeHelp;
+
+  /// No description provided for @videoSkipTg.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip Telegram'**
+  String get videoSkipTg;
+
+  /// No description provided for @videoSingle.
+  ///
+  /// In en, this message translates to:
+  /// **'Select one video without other media.'**
+  String get videoSingle;
+
+  /// No description provided for @videoReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review video'**
+  String get videoReview;
+
+  /// No description provided for @videoInvalidReel.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one MP4 or MOV video between 3 seconds and 15 minutes for Reels.'**
+  String get videoInvalidReel;
+
+  /// No description provided for @videoInvalidPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one video between 4 seconds and 15 minutes with a cover for Pinterest.'**
+  String get videoInvalidPin;
+
+  /// No description provided for @videoPinFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinterest couldn’t upload or process this video.'**
+  String get videoPinFailed;
+
+  /// No description provided for @videoPinTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinterest hasn’t confirmed video processing. Check the upload before retrying.'**
+  String get videoPinTimeout;
+
+  /// No description provided for @videoReelFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Reels require an MP4 or MOV file.'**
+  String get videoReelFormat;
+
+  /// No description provided for @videoNoMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Video metadata is missing or invalid. Check the duration and reimport the video.'**
+  String get videoNoMetadata;
+
+  /// No description provided for @videoEditFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save the video changes. Apply them again before publishing or scheduling.'**
+  String get videoEditFailed;
+
+  /// No description provided for @videoTooShortIg.
+  ///
+  /// In en, this message translates to:
+  /// **'Reels must be at least 3 seconds long.'**
+  String get videoTooShortIg;
+
+  /// No description provided for @videoTooShortPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Video Pins must be at least 4 seconds long.'**
+  String get videoTooShortPin;
+
+  /// No description provided for @videoTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'The video must be 15 minutes or shorter.'**
+  String get videoTooLong;
+
+  /// No description provided for @videoMissingPoster.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a cover frame for the Video Pin.'**
+  String get videoMissingPoster;
+
+  /// No description provided for @videoExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Video export failed. Check the source and FFmpeg settings.'**
+  String get videoExportFailed;
+
+  /// No description provided for @videoCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover frame'**
+  String get videoCover;
+
+  /// No description provided for @videoStepBack.
+  ///
+  /// In en, this message translates to:
+  /// **'−1s'**
+  String get videoStepBack;
+
+  /// No description provided for @videoStepForward.
+  ///
+  /// In en, this message translates to:
+  /// **'+1s'**
+  String get videoStepForward;
+
+  /// No description provided for @videoApplyCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply Cover Frame'**
+  String get videoApplyCover;
+
+  /// No description provided for @videoKeyframes.
+  ///
+  /// In en, this message translates to:
+  /// **'VLM keyframes'**
+  String get videoKeyframes;
+
+  /// No description provided for @videoExtract.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-extract keyframes'**
+  String get videoExtract;
+
+  /// No description provided for @videoFrameNote.
+  ///
+  /// In en, this message translates to:
+  /// **'CPU-extracted ≤768 px frames for local AI'**
+  String get videoFrameNote;
+
+  /// No description provided for @videoNoFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-extract keyframes to generate captions.'**
+  String get videoNoFrames;
+
+  /// No description provided for @videoGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Reels 9:16 safe-zone guide'**
+  String get videoGuide;
+
+  /// No description provided for @videoGuideHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shaded areas may be covered by the Reels header, caption and buttons.'**
+  String get videoGuideHint;
+
+  /// No description provided for @videoProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Export profile'**
+  String get videoProfile;
+
+  /// No description provided for @videoCpu.
+  ///
+  /// In en, this message translates to:
+  /// **'CPU libx264 (default)'**
+  String get videoCpu;
+
+  /// No description provided for @videoHardware.
+  ///
+  /// In en, this message translates to:
+  /// **'Hardware encoding (opt-in)'**
+  String get videoHardware;
+
+  /// No description provided for @videoAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-transcode for Telegram ≤ 50 MB'**
+  String get videoAuto;
+
+  /// No description provided for @videoStrip.
+  ///
+  /// In en, this message translates to:
+  /// **'Strip video GPS & metadata'**
+  String get videoStrip;
+
+  /// No description provided for @videoSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Video & FFmpeg'**
+  String get videoSettings;
+
+  /// No description provided for @videoFfmpegPath.
+  ///
+  /// In en, this message translates to:
+  /// **'FFmpeg path'**
+  String get videoFfmpegPath;
+
+  /// No description provided for @videoFfprobePath.
+  ///
+  /// In en, this message translates to:
+  /// **'FFprobe path'**
+  String get videoFfprobePath;
+
+  /// No description provided for @videoPathNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave paths blank to use the system PATH. Probing and frame extraction use the CPU.'**
+  String get videoPathNote;
+
+  /// No description provided for @videoCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check tools'**
+  String get videoCheck;
+
+  /// No description provided for @videoToolsMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'FFmpeg or FFprobe is unavailable. Check the installation and paths.'**
+  String get videoToolsMissing;
+
+  /// No description provided for @videoVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'FFmpeg {ffmpeg} · FFprobe {ffprobe}'**
+  String videoVersions(Object ffmpeg, Object ffprobe);
+
+  /// No description provided for @videoSettingsStrip.
+  ///
+  /// In en, this message translates to:
+  /// **'Strip video GPS & container metadata'**
+  String get videoSettingsStrip;
+
+  /// No description provided for @videoSettingsAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-transcode videos over 50 MB for Telegram'**
+  String get videoSettingsAuto;
+
+  /// No description provided for @videoSettingsHardware.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable hardware video encoding (NVENC / VAAPI)'**
+  String get videoSettingsHardware;
+
+  /// No description provided for @videoHardwareWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Hardware detection and encoding may wake a discrete GPU on hybrid laptops.'**
+  String get videoHardwareWarning;
+
+  /// No description provided for @videoDetect.
+  ///
+  /// In en, this message translates to:
+  /// **'Detect hardware encoders'**
+  String get videoDetect;
+
+  /// No description provided for @videoNoHardware.
+  ///
+  /// In en, this message translates to:
+  /// **'No hardware encoders detected. CPU encoding is available.'**
+  String get videoNoHardware;
+
+  /// No description provided for @videoEncoders.
+  ///
+  /// In en, this message translates to:
+  /// **'Detected encoders · {encoders}'**
+  String videoEncoders(Object encoders);
+
   /// No description provided for @actionImportPhotos.
   ///
   /// In en, this message translates to:
-  /// **'+ Import Photos'**
+  /// **'+ Import'**
   String get actionImportPhotos;
 
   /// No description provided for @actionImportFiles.
@@ -155,7 +527,7 @@ abstract class AppLocalizations {
   /// No description provided for @importProgressLabel.
   ///
   /// In en, this message translates to:
-  /// **'Importing photos ({done} / {total})…'**
+  /// **'Importing media ({done} / {total})…'**
   String importProgressLabel(int done, int total);
 
   /// No description provided for @actionTextPost.
@@ -233,13 +605,13 @@ abstract class AppLocalizations {
   /// No description provided for @emptyWorkspaceTitle.
   ///
   /// In en, this message translates to:
-  /// **'No photos yet'**
+  /// **'No media yet'**
   String get emptyWorkspaceTitle;
 
   /// No description provided for @emptyWorkspaceSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Import photos or a folder, or create a text-only post to get started.'**
+  /// **'Import photos, videos or a folder, or create a text-only post.'**
   String get emptyWorkspaceSubtitle;
 
   /// No description provided for @actionClearFilter.
@@ -563,7 +935,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiProgressPreparing.
   ///
   /// In en, this message translates to:
-  /// **'Preparing photos ({done} / {total})…'**
+  /// **'Preparing frames ({done} / {total})…'**
   String aiProgressPreparing(int done, int total);
 
   /// No description provided for @aiProgressGenerating.
@@ -755,7 +1127,7 @@ abstract class AppLocalizations {
   /// No description provided for @deliveryTgPostedWithOriginals.
   ///
   /// In en, this message translates to:
-  /// **'Posted + {count} originals in comments'**
+  /// **'{count, plural, =1{Posted + 1 original in comments} other{Posted + {count} originals in comments}}'**
   String deliveryTgPostedWithOriginals(int count);
 
   /// No description provided for @deliveryIgPublished.
@@ -2060,6 +2432,18 @@ abstract class AppLocalizations {
   /// **'Set active photo as cover'**
   String get shortcutSetCover;
 
+  /// No description provided for @shortcutWatermarkStudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Watermark Studio'**
+  String get shortcutWatermarkStudio;
+
+  /// No description provided for @shortcutReviewCulls.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Review Culls'**
+  String get shortcutReviewCulls;
+
   /// No description provided for @shortcutToggleHelp.
   ///
   /// In en, this message translates to:
@@ -2189,37 +2573,37 @@ abstract class AppLocalizations {
   /// No description provided for @noticeImportedBatch.
   ///
   /// In en, this message translates to:
-  /// **'Imported {count} photos into {groups} groups'**
+  /// **'Imported {count} files into {groups} groups'**
   String noticeImportedBatch(int count, int groups);
 
   /// No description provided for @noticeImportedBatchWithSkipped.
   ///
   /// In en, this message translates to:
-  /// **'Imported {count} photos ({skipped} unsupported skipped)'**
+  /// **'Imported {count} files ({skipped} unsupported skipped)'**
   String noticeImportedBatchWithSkipped(int count, int skipped);
 
   /// No description provided for @noticeImportUnsupportedOnly.
   ///
   /// In en, this message translates to:
-  /// **'No supported photos found ({skipped} unsupported skipped; JPEG/PNG/WebP only)'**
+  /// **'No supported photos or videos found ({skipped} skipped)'**
   String noticeImportUnsupportedOnly(int skipped);
 
   /// No description provided for @noticeImportNoneFound.
   ///
   /// In en, this message translates to:
-  /// **'No images found in selection'**
+  /// **'No photos or videos found in selection'**
   String get noticeImportNoneFound;
 
   /// No description provided for @noticeImportCancelled.
   ///
   /// In en, this message translates to:
-  /// **'Photo import cancelled'**
+  /// **'Import cancelled'**
   String get noticeImportCancelled;
 
   /// No description provided for @noticeImportFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to import selected images'**
+  /// **'Failed to import selected files'**
   String get noticeImportFailed;
 
   /// No description provided for @noticeMediaCoreUnavailable.
@@ -2803,6 +3187,810 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{platform} · {destination}'**
   String historyTargetWithDestination(String platform, String destination);
+
+  /// No description provided for @navSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule'**
+  String get navSchedule;
+
+  /// No description provided for @scheduleQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule queue'**
+  String get scheduleQueue;
+
+  /// No description provided for @scheduleAgenda.
+  ///
+  /// In en, this message translates to:
+  /// **'Agenda'**
+  String get scheduleAgenda;
+
+  /// No description provided for @schedulePost.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule post'**
+  String get schedulePost;
+
+  /// No description provided for @scheduleOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the app open to publish on time. Missed posts wait for your review.'**
+  String get scheduleOffline;
+
+  /// No description provided for @scheduleMissed.
+  ///
+  /// In en, this message translates to:
+  /// **'Missed'**
+  String get scheduleMissed;
+
+  /// No description provided for @scheduleReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the destination before sending again. A previous attempt may have succeeded.'**
+  String get scheduleReview;
+
+  /// No description provided for @scheduleScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled'**
+  String get scheduleScheduled;
+
+  /// No description provided for @scheduleCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get scheduleCancelled;
+
+  /// No description provided for @scheduleNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish now'**
+  String get scheduleNow;
+
+  /// No description provided for @scheduleReschedule.
+  ///
+  /// In en, this message translates to:
+  /// **'Reschedule'**
+  String get scheduleReschedule;
+
+  /// No description provided for @scheduleOpenHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in History'**
+  String get scheduleOpenHistory;
+
+  /// No description provided for @scheduleAllDays.
+  ///
+  /// In en, this message translates to:
+  /// **'All days'**
+  String get scheduleAllDays;
+
+  /// No description provided for @scheduleEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No posts in this view'**
+  String get scheduleEmpty;
+
+  /// No description provided for @scheduleStudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Studio'**
+  String get scheduleStudio;
+
+  /// No description provided for @scheduleHour.
+  ///
+  /// In en, this message translates to:
+  /// **'In 1 hour'**
+  String get scheduleHour;
+
+  /// No description provided for @scheduleMorning.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow 09:00'**
+  String get scheduleMorning;
+
+  /// No description provided for @scheduleEvening.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow 18:00'**
+  String get scheduleEvening;
+
+  /// No description provided for @scheduleTargets.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved destinations'**
+  String get scheduleTargets;
+
+  /// No description provided for @schedulePast.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a time in the future.'**
+  String get schedulePast;
+
+  /// No description provided for @scheduleInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the enabled accounts, channel, board and post content in Studio.'**
+  String get scheduleInvalid;
+
+  /// No description provided for @scheduleMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'An original is missing or has changed. Import it again in Studio.'**
+  String get scheduleMedia;
+
+  /// No description provided for @scheduleBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'This post is already being processed.'**
+  String get scheduleBusy;
+
+  /// No description provided for @scheduleUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule unavailable. Check local storage and close other instances of the app.'**
+  String get scheduleUnavailable;
+
+  /// No description provided for @scheduleSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Post scheduled'**
+  String get scheduleSaved;
+
+  /// No description provided for @scheduleShortcut.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Schedule'**
+  String get scheduleShortcut;
+
+  /// No description provided for @scheduleMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule · Select next or previous post'**
+  String get scheduleMove;
+
+  /// No description provided for @scheduleEnter.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule · Reschedule or open in History'**
+  String get scheduleEnter;
+
+  /// No description provided for @scheduleClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule · Clear filters'**
+  String get scheduleClear;
+
+  /// No description provided for @scheduleCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled {scheduled}, missed {missed}'**
+  String scheduleCounts(int scheduled, int missed);
+
+  /// No description provided for @mediaToolsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Media Tools & Caption Languages'**
+  String get mediaToolsTitle;
+
+  /// No description provided for @mediaTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Media tools'**
+  String get mediaTools;
+
+  /// No description provided for @reviewCulls.
+  ///
+  /// In en, this message translates to:
+  /// **'Review Culls'**
+  String get reviewCulls;
+
+  /// No description provided for @watermarkStudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Watermark Studio'**
+  String get watermarkStudio;
+
+  /// No description provided for @cullingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Culling'**
+  String get cullingLabel;
+
+  /// No description provided for @sharpStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharp'**
+  String get sharpStatus;
+
+  /// No description provided for @cullUnscored.
+  ///
+  /// In en, this message translates to:
+  /// **'Unscored'**
+  String get cullUnscored;
+
+  /// No description provided for @cullSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{flagged} flagged · {culled} culled'**
+  String cullSummary(int flagged, int culled);
+
+  /// No description provided for @cullKept.
+  ///
+  /// In en, this message translates to:
+  /// **'{kept} of {total} kept'**
+  String cullKept(int kept, int total);
+
+  /// No description provided for @allCulled.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore at least one photo to continue.'**
+  String get allCulled;
+
+  /// No description provided for @cullSafety.
+  ///
+  /// In en, this message translates to:
+  /// **'Excluded frames stay on disk. You can restore them at any time.'**
+  String get cullSafety;
+
+  /// No description provided for @cullApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply recommended'**
+  String get cullApply;
+
+  /// No description provided for @cullRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore all'**
+  String get cullRestore;
+
+  /// No description provided for @cullAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Cull'**
+  String get cullAction;
+
+  /// No description provided for @keepAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep'**
+  String get keepAction;
+
+  /// No description provided for @culledBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Culled'**
+  String get culledBadge;
+
+  /// No description provided for @cullBlur.
+  ///
+  /// In en, this message translates to:
+  /// **'Below blur threshold'**
+  String get cullBlur;
+
+  /// No description provided for @cullBest.
+  ///
+  /// In en, this message translates to:
+  /// **'Best'**
+  String get cullBest;
+
+  /// No description provided for @cullDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Burst duplicate'**
+  String get cullDuplicate;
+
+  /// No description provided for @cullBurst.
+  ///
+  /// In en, this message translates to:
+  /// **'Burst {number}'**
+  String cullBurst(int number);
+
+  /// No description provided for @cullOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other frames'**
+  String get cullOther;
+
+  /// No description provided for @sharpnessLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharpness'**
+  String get sharpnessLabel;
+
+  /// No description provided for @cullDefaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-culling thresholds'**
+  String get cullDefaults;
+
+  /// No description provided for @blurThreshold.
+  ///
+  /// In en, this message translates to:
+  /// **'Blur score threshold'**
+  String get blurThreshold;
+
+  /// No description provided for @burstThreshold.
+  ///
+  /// In en, this message translates to:
+  /// **'Burst similarity threshold'**
+  String get burstThreshold;
+
+  /// No description provided for @thresholdHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Flag scores below the sharpness threshold. A higher Hamming distance groups more similar frames into bursts.'**
+  String get thresholdHelp;
+
+  /// No description provided for @watermarkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Watermark'**
+  String get watermarkLabel;
+
+  /// No description provided for @watermarkDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default watermark'**
+  String get watermarkDefault;
+
+  /// No description provided for @useSettingsDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Settings default'**
+  String get useSettingsDefault;
+
+  /// No description provided for @watermarkInherit.
+  ///
+  /// In en, this message translates to:
+  /// **'Editing creates an override for this post.'**
+  String get watermarkInherit;
+
+  /// No description provided for @watermarkText.
+  ///
+  /// In en, this message translates to:
+  /// **'Watermark text'**
+  String get watermarkText;
+
+  /// No description provided for @watermarkPng.
+  ///
+  /// In en, this message translates to:
+  /// **'PNG'**
+  String get watermarkPng;
+
+  /// No description provided for @choosePng.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose PNG'**
+  String get choosePng;
+
+  /// No description provided for @invalidWatermark.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete the watermark or switch it off.'**
+  String get invalidWatermark;
+
+  /// No description provided for @watermarkInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the watermark settings and PNG logo file.'**
+  String get watermarkInvalid;
+
+  /// No description provided for @watermarkUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The media engine is unavailable. The watermark could not be applied.'**
+  String get watermarkUnavailable;
+
+  /// No description provided for @watermarkLogoTampered.
+  ///
+  /// In en, this message translates to:
+  /// **'The PNG logo has changed. Restore the original file before retrying.'**
+  String get watermarkLogoTampered;
+
+  /// No description provided for @watermarkCorrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved watermark settings are damaged. Create a new post to publish safely.'**
+  String get watermarkCorrupt;
+
+  /// No description provided for @watermarkNeedText.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter watermark text.'**
+  String get watermarkNeedText;
+
+  /// No description provided for @watermarkNeedLogo.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a PNG logo.'**
+  String get watermarkNeedLogo;
+
+  /// No description provided for @watermarkMissingLogo.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot open this PNG. Choose another file.'**
+  String get watermarkMissingLogo;
+
+  /// No description provided for @watermarkAnchor.
+  ///
+  /// In en, this message translates to:
+  /// **'Anchor'**
+  String get watermarkAnchor;
+
+  /// No description provided for @anchorTopLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Top left'**
+  String get anchorTopLeft;
+
+  /// No description provided for @anchorTopCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Top center'**
+  String get anchorTopCenter;
+
+  /// No description provided for @anchorTopRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Top right'**
+  String get anchorTopRight;
+
+  /// No description provided for @anchorCenterLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Center left'**
+  String get anchorCenterLeft;
+
+  /// No description provided for @anchorCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Center'**
+  String get anchorCenter;
+
+  /// No description provided for @anchorCenterRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Center right'**
+  String get anchorCenterRight;
+
+  /// No description provided for @anchorBottomLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom left'**
+  String get anchorBottomLeft;
+
+  /// No description provided for @anchorBottomCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom center'**
+  String get anchorBottomCenter;
+
+  /// No description provided for @anchorBottomRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom right'**
+  String get anchorBottomRight;
+
+  /// No description provided for @watermarkOpacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Opacity'**
+  String get watermarkOpacity;
+
+  /// No description provided for @watermarkScale.
+  ///
+  /// In en, this message translates to:
+  /// **'Scale'**
+  String get watermarkScale;
+
+  /// No description provided for @watermarkMargin.
+  ///
+  /// In en, this message translates to:
+  /// **'Margin'**
+  String get watermarkMargin;
+
+  /// No description provided for @watermarkOriginals.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply to Telegram original files in comments'**
+  String get watermarkOriginals;
+
+  /// No description provided for @watermarkOriginalsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Originals are sent without a watermark by default. This option also marks the attached copies.'**
+  String get watermarkOriginalsHelp;
+
+  /// No description provided for @captionLanguages.
+  ///
+  /// In en, this message translates to:
+  /// **'Caption languages'**
+  String get captionLanguages;
+
+  /// No description provided for @captionDefaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Default caption languages'**
+  String get captionDefaults;
+
+  /// No description provided for @languageSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'TG {tg} · IG {ig} · PIN {pin}'**
+  String languageSummary(String tg, String ig, String pin);
+
+  /// No description provided for @captionPrimary.
+  ///
+  /// In en, this message translates to:
+  /// **'Primary language'**
+  String get captionPrimary;
+
+  /// No description provided for @captionSecondary.
+  ///
+  /// In en, this message translates to:
+  /// **'Second language'**
+  String get captionSecondary;
+
+  /// No description provided for @captionNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get captionNone;
+
+  /// No description provided for @captionSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved variants'**
+  String get captionSaved;
+
+  /// No description provided for @captionHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Caption languages are independent of the app language.'**
+  String get captionHelp;
+
+  /// No description provided for @appUpdateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'App Updates'**
+  String get appUpdateTitle;
+
+  /// No description provided for @appUpdateVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String appUpdateVersion(String version);
+
+  /// No description provided for @appUpdateLinux.
+  ///
+  /// In en, this message translates to:
+  /// **'Linux tarball'**
+  String get appUpdateLinux;
+
+  /// No description provided for @appUpdateInstaller.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows installer'**
+  String get appUpdateInstaller;
+
+  /// No description provided for @appUpdatePortable.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows portable'**
+  String get appUpdatePortable;
+
+  /// No description provided for @appUpdateMac.
+  ///
+  /// In en, this message translates to:
+  /// **'macOS bundle'**
+  String get appUpdateMac;
+
+  /// No description provided for @appUpdateManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual build'**
+  String get appUpdateManual;
+
+  /// No description provided for @appUpdateCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check now'**
+  String get appUpdateCheck;
+
+  /// No description provided for @appUpdateChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get appUpdateChecking;
+
+  /// No description provided for @appUpdateCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'You’re up to date'**
+  String get appUpdateCurrent;
+
+  /// No description provided for @appUpdateLastCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Last checked {date}'**
+  String appUpdateLastCheck(String date);
+
+  /// No description provided for @appUpdateAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'{appName} {version} is available'**
+  String appUpdateAvailable(String appName, String version);
+
+  /// No description provided for @appUpdateVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'{installed} -> {version}'**
+  String appUpdateVersions(String installed, String version);
+
+  /// No description provided for @appUpdateReleased.
+  ///
+  /// In en, this message translates to:
+  /// **'Released {date}'**
+  String appUpdateReleased(String date);
+
+  /// No description provided for @appUpdateSigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed (Ed25519)'**
+  String get appUpdateSigned;
+
+  /// No description provided for @appUpdateVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Ed25519 verified'**
+  String get appUpdateVerified;
+
+  /// No description provided for @appUpdateDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {version} · {percent}%'**
+  String appUpdateDownloading(String version, int percent);
+
+  /// No description provided for @appUpdateBytes.
+  ///
+  /// In en, this message translates to:
+  /// **'{received} of {total} bytes'**
+  String appUpdateBytes(String received, String total);
+
+  /// No description provided for @appUpdateVerifying.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying the download…'**
+  String get appUpdateVerifying;
+
+  /// No description provided for @appUpdateReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive verified and ready'**
+  String get appUpdateReady;
+
+  /// No description provided for @appUpdateRestarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Applying update and restarting…'**
+  String get appUpdateRestarting;
+
+  /// No description provided for @appUpdateInstalling.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing and relaunching…'**
+  String get appUpdateInstalling;
+
+  /// No description provided for @appUpdateRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Download & restart'**
+  String get appUpdateRestart;
+
+  /// No description provided for @appUpdateInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Download & install'**
+  String get appUpdateInstall;
+
+  /// No description provided for @appUpdateArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Download archive'**
+  String get appUpdateArchive;
+
+  /// No description provided for @appUpdateReveal.
+  ///
+  /// In en, this message translates to:
+  /// **'Reveal file'**
+  String get appUpdateReveal;
+
+  /// No description provided for @appUpdateRelease.
+  ///
+  /// In en, this message translates to:
+  /// **'Open release page'**
+  String get appUpdateRelease;
+
+  /// No description provided for @appUpdateLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get appUpdateLater;
+
+  /// No description provided for @appUpdateChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'\'s new'**
+  String get appUpdateChanges;
+
+  /// No description provided for @appUpdateAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for updates automatically'**
+  String get appUpdateAutomatic;
+
+  /// No description provided for @appUpdateNotify.
+  ///
+  /// In en, this message translates to:
+  /// **'Show update notifications'**
+  String get appUpdateNotify;
+
+  /// No description provided for @appUpdateNetworkError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t reach GitHub. Check your connection and try again.'**
+  String get appUpdateNetworkError;
+
+  /// No description provided for @appUpdateVerificationError.
+  ///
+  /// In en, this message translates to:
+  /// **'Update verification failed. Nothing was installed.'**
+  String get appUpdateVerificationError;
+
+  /// No description provided for @appUpdateReplayError.
+  ///
+  /// In en, this message translates to:
+  /// **'This release is older than a build already seen. Check again later.'**
+  String get appUpdateReplayError;
+
+  /// No description provided for @appUpdateBusyError.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for active work to finish, then try again.'**
+  String get appUpdateBusyError;
+
+  /// No description provided for @appUpdateStorageError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t access update data. Check free space and permissions.'**
+  String get appUpdateStorageError;
+
+  /// No description provided for @appUpdateInstallError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t install the update. Try again or open the release page.'**
+  String get appUpdateInstallError;
+
+  /// No description provided for @appUpdateOpenError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t open the release page.'**
+  String get appUpdateOpenError;
+
+  /// No description provided for @appUpdateStartupError.
+  ///
+  /// In en, this message translates to:
+  /// **'The updated version didn’t start. The previous version is running.'**
+  String get appUpdateStartupError;
+
+  /// No description provided for @appUpdateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates are unavailable for this build.'**
+  String get appUpdateUnavailable;
 }
 
 class _AppLocalizationsDelegate

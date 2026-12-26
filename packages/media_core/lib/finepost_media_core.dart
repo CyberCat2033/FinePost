@@ -1,6 +1,8 @@
 /// CPU media processing and on-demand SigLIP weights for FinePost.
 library;
 
+export 'src/ffmpeg_video_client.dart' show FfmpegVideoMediaClient;
+
 export 'src/native_client.dart' show NativeMediaCoreClient;
 export 'src/paths.dart'
     show

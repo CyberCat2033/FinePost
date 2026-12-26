@@ -8,6 +8,7 @@ import 'package:finepost_domain/finepost_domain.dart';
 import 'prompt_builder.dart';
 import 'response_parser.dart';
 import 'serial_queue.dart';
+import 'video_frames.dart';
 
 typedef _Json = Map<String, Object?>;
 
@@ -34,6 +35,7 @@ final class OpenAiCompatibleVlmClient implements VlmClient {
     required String baseUrl,
     required String model,
     String? apiKey,
+    this.mediaCore,
     this.probeTimeout = defaultProbeTimeout,
     this.generationTimeout = defaultGenerationTimeout,
     this.maxResponseBytes = defaultMaxResponseBytes,
@@ -42,6 +44,7 @@ final class OpenAiCompatibleVlmClient implements VlmClient {
 
   OpenAiCompatibleVlmClient.dynamic({
     required FutureOr<VlmEndpointConfig> Function() configProvider,
+    this.mediaCore,
     this.probeTimeout = defaultProbeTimeout,
     this.generationTimeout = defaultGenerationTimeout,
     this.maxResponseBytes = defaultMaxResponseBytes,
@@ -52,6 +55,7 @@ final class OpenAiCompatibleVlmClient implements VlmClient {
   static const int defaultMaxResponseBytes = 4 * 1024 * 1024;
 
   final FutureOr<VlmEndpointConfig> Function() _configProvider;
+  final MediaCoreClient? mediaCore;
   final Duration probeTimeout;
   final Duration generationTimeout;
   final int maxResponseBytes;
@@ -153,8 +157,9 @@ final class OpenAiCompatibleVlmClient implements VlmClient {
   @override
   Future<VlmGenerationResult> generateDrafts(
     VlmGenerationRequest request,
-    CancelToken cancelToken,
-  ) => _queue.run(
+    CancelToken cancelToken, {
+    List<MediaItem>? mediaItems,
+  }) => _queue.run(
     cancelToken,
     () async {
       if (_disposed || cancelToken.isCancelled) {
@@ -192,6 +197,15 @@ final class OpenAiCompatibleVlmClient implements VlmClient {
             : const <String>['v1', 'chat', 'completions'],
       );
 
+      final videos = activeMediaItems(
+        mediaItems ?? request.mediaItems,
+      ).where((item) => item.isVideo).toList();
+      final prepared = await attachVideoFrames(
+        request,
+        videos,
+        mediaCore,
+        () => _disposed || cancelToken.isCancelled,
+      );
       const modes = <ResponseFormatMode>[
         ResponseFormatMode.jsonSchema,
         ResponseFormatMode.jsonObject,
@@ -208,7 +222,7 @@ final class OpenAiCompatibleVlmClient implements VlmClient {
         final mode = modes[i];
         final body = VlmPromptBuilder.buildRequestBody(
           model: model,
-          request: request,
+          request: prepared,
           responseFormatMode: mode,
         );
         try {
@@ -221,7 +235,7 @@ final class OpenAiCompatibleVlmClient implements VlmClient {
           );
           return VlmResponseParser.parseChatCompletion(
             rawResponse,
-            request,
+            prepared,
             fallbackModel: model,
           );
         } on _HttpStatusError catch (error) {

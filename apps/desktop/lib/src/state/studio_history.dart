@@ -1,67 +1,68 @@
 part of 'studio_view_model.dart';
 
 extension _StudioHistory on StudioViewModel {
-  Future<MediaItem?> _verifiedMedia(PublishedMediaSnapshot frame) async {
-    final existing = _mediaById[frame.mediaId];
-    final matches =
-        existing != null &&
-        existing.sourcePath == frame.sourcePath &&
-        existing.artAssetPath == frame.artAssetPath &&
-        (frame.sha256 == null || existing.sha256 == frame.sha256);
-    final photo = matches
-        ? existing
-        : MediaItem(
-            id: frame.mediaId,
-            fileName: frame.fileName,
-            sourcePath: frame.sourcePath,
-            width: frame.width,
-            height: frame.height,
-            thumbnailPath: frame.previewPath,
-            artAssetPath: frame.artAssetPath,
-            sha256: frame.sha256,
-          );
-    if (frame.artAssetPath != null) return photo;
-    try {
-      final file = File(frame.sourcePath);
-      final stat = await file.stat();
-      if (stat.type != FileSystemEntityType.file) return null;
-      final expected = photo.sha256;
-      if (expected != null && expected.isNotEmpty) {
-        final digest = await sha256.bind(file.openRead()).first;
-        if (digest.toString() != expected.toLowerCase()) return null;
+  PublishTargetBinding _scheduleBinding(
+    PostGroup group,
+    PlatformKind platform,
+  ) {
+    final draft = group.drafts[platform]!;
+    final route = _targetBinding(group, platform);
+    if (platform == PlatformKind.telegram) {
+      final channelId =
+          draft.telegramChannelId ?? activePreset?.telegramChannelId;
+      if (channelId != null && route.destinationId != channelId) {
+        throw ScheduleError.targets;
       }
-      return photo.copyWith(fileSizeBytes: stat.size);
-    } on FileSystemException {
-      return null;
+      final channels = telegramChannels;
+      if (channelId == null &&
+          channels.length > 1 &&
+          channels.where((c) => c.isDefault).length != 1) {
+        throw ScheduleError.targets;
+      }
+    } else {
+      final preset = platform == PlatformKind.instagram
+          ? activePreset?.instagramAccountId
+          : activePreset?.pinterestAccountId;
+      if (draft.accountId == null &&
+          preset != null &&
+          route.accountId != preset) {
+        throw ScheduleError.targets;
+      }
+      final options = accountsFor(platform);
+      if (draft.accountId == null &&
+          preset == null &&
+          options.length > 1 &&
+          options.where((a) => a.isDefault).length != 1) {
+        throw ScheduleError.targets;
+      }
     }
+    return route;
   }
 
-  PublishedMediaSnapshot _frame(MediaItem item, int index, String? preview) =>
-      PublishedMediaSnapshot(
-        mediaId: item.id,
-        fileName: item.fileName,
-        sourcePath: item.sourcePath,
-        previewPath: preview,
-        artAssetPath: item.artAssetPath,
-        width: item.width,
-        height: item.height,
-        sha256: item.sha256,
-        position: index,
-      );
-
-  PlatformDraft _restoreDraft(PublishedTargetSnapshot target) => PlatformDraft(
-    platform: target.platform,
-    accountId: target.accountId,
-    telegramChannelId: target.platform == PlatformKind.telegram
-        ? target.destinationId
-        : null,
-    enabled: true,
-    caption: target.caption,
-    title: target.title,
-    hashtags: target.hashtags,
-    boardId: target.boardId,
-    pinterestAllPhotos: target.pinterestAllPhotos,
-  );
+  Future<PublishRun> _dispatchScheduled(
+    PublishRun run,
+    PostGroup group,
+    List<MediaItem> photos,
+    CancelToken token,
+  ) async {
+    final result = await runZoned(
+      () => _publishWithEngine(
+        _publishEngine ?? PublishEngine(publishers: const {}),
+        group,
+        run,
+        photos,
+        token,
+        _instagramGeneration(run.targets[PlatformKind.instagram]?.accountId),
+        scheduledDispatch: true,
+      ),
+      zoneValues: {
+        this: Map.of(_accountGenerations),
+        _publishingTier: run.targets[PlatformKind.pinterest]?.standardAccess,
+      },
+    );
+    await _persistTail;
+    return result;
+  }
 
   // Resolve only the saved route. A legacy Pinterest destination is a board,
   // and a legacy Telegram destination can be a raw chat address.
@@ -147,25 +148,59 @@ extension _StudioHistory on StudioViewModel {
     );
   }
 
+  Future<bool> _needsFreshRun(
+    PostGroup group,
+    PublishRun previous,
+    PublishedPostSnapshot? snapshot,
+  ) async {
+    if (snapshot == null || snapshot.hasCorruptWatermark) return true;
+    final frames = [...snapshot.media]
+      ..sort((a, b) => a.position.compareTo(b.position));
+    final cover = historyCover(
+      previous,
+      frames,
+      coverMediaId: snapshot.coverMediaId,
+    );
+    if (frames.length != group.mediaIds.length ||
+        cover?.mediaId != group.coverMediaId ||
+        snapshot.stripGps != group.stripGps ||
+        snapshot.watermark != group.watermarkOverride) {
+      return true;
+    }
+    for (final (index, frame) in frames.indexed) {
+      final item = mediaById(group.mediaIds[index]);
+      if (item == null ||
+          item.id != frame.mediaId ||
+          item.kind != frame.kind ||
+          item.video?.coverTimestampMs != frame.coverTimestampMs ||
+          item.video?.durationMs != frame.durationMs ||
+          item.sourcePath != frame.sourcePath ||
+          (item.sha256 != null && item.sha256 != frame.sha256)) {
+        return true;
+      }
+    }
+    if (snapshot.watermark?.mode != WatermarkMode.png) return false;
+    final current = await prepareWatermark(group.watermarkOverride);
+    return current.digest != snapshot.watermarkLogoSha256;
+  }
+
   Future<(PublishRun, PostGroup, List<MediaItem>)?> _prepareHistory(
     PostGroup group,
     PublishRun run,
     PublishRun? previous,
+    PublishedPostSnapshot? original,
+    DispatchCopies copies,
   ) async {
+    final skipOversized = skipOversizedTelegramOriginalsFor(group.id);
     final repo = _repository;
+    run = safeHistoryRun(run);
     if (repo == null && _publishEngine != null) {
       _persistenceError();
       return null;
     }
-    final original = previous == null
-        ? null
-        : await historyController.loadSnapshot(run.id);
     if (_disposed) return null;
+    if (original?.hasCorruptWatermark == true) throw WatermarkFailure.corrupt;
     if (previous != null) {
-      if (!historyController.snapshotLoaded(run.id)) {
-        _persistenceError();
-        return null;
-      }
       final targets = {...run.targets};
       for (final t in run.targets.values) {
         final old = previous.targets[t.platform];
@@ -186,7 +221,10 @@ extension _StudioHistory on StudioViewModel {
         notifyListeners();
         return null;
       }
-      group = group.copyWith(stripGps: original?.stripGps ?? true);
+      group = group.copyWith(
+        stripGps: original?.stripGps ?? true,
+        watermarkOverride: original?.watermark,
+      );
     }
     final active = run.targets.values.where(
       (t) => t.status == PublishTargetStatus.queued,
@@ -208,7 +246,7 @@ extension _StudioHistory on StudioViewModel {
         }
         frames.addAll([
           for (final (i, m) in orderedPhotosOf(group).indexed)
-            _frame(m, i, null),
+            historyFrame(m, i, null),
         ]);
       } else {
         if (active.any(
@@ -220,15 +258,18 @@ extension _StudioHistory on StudioViewModel {
         }
         frames.addAll(original.media);
         frames.sort((a, b) => a.position.compareTo(b.position));
+        final cover = historyCover(
+          run,
+          frames,
+          coverMediaId: original.coverMediaId,
+        );
+        if (original.coverMediaId != null && cover == null) {
+          return _refuseRetry();
+        }
         group = group.copyWith(
           title: original.groupTitle,
           mediaIds: frames.map((f) => f.mediaId).toList(),
-          coverMediaId: historyCover(run, frames)?.mediaId,
-          drafts: {
-            ...group.drafts,
-            for (final t in original.targets.values)
-              t.platform: _restoreDraft(t),
-          },
+          coverMediaId: cover?.mediaId,
           tgAttachOriginals:
               original.targets[PlatformKind.telegram]?.tgAttachOriginals ??
               group.tgAttachOriginals,
@@ -240,7 +281,11 @@ extension _StudioHistory on StudioViewModel {
       if (frames.length != run.photoCount) return _refuseRetry();
       for (final frame in frames) {
         if (_disposed) return null;
-        final photo = await _verifiedMedia(frame);
+        final photo = await verifiedHistoryMedia(
+          frame,
+          existing: _mediaById[frame.mediaId],
+          copies: copies,
+        );
         if (photo == null) return _refuseRetry();
         photos.add(photo);
       }
@@ -253,7 +298,7 @@ extension _StudioHistory on StudioViewModel {
           historyPreviewDir: _historyPreviewDir,
           mediaCore: _mediaCore,
         );
-        frames.add(_frame(item, index, preview));
+        frames.add(await captureHistoryFrame(item, index, preview));
       }
       final cover =
           frames.where((m) => m.mediaId == group.coverMediaId).firstOrNull ??
@@ -270,29 +315,13 @@ extension _StudioHistory on StudioViewModel {
           drafts.containsKey(platform)) {
         continue;
       }
-      final draft = group.drafts[platform]!;
-      drafts[platform] = PublishedTargetSnapshot(
-        platform: platform,
-        accountId: t.accountId,
-        destinationId: t.destinationId,
-        destinationLabel: t.destinationLabel,
-        destinationAddress: t.destinationAddress,
-        instagramAuthMode: t.instagramAuthMode,
-        caption: draft.caption,
-        title: draft.title,
-        hashtags: draft.hashtags,
-        boardId: draft.boardId,
-        boardName: boardsForAccount(
-          t.accountId,
-        ).where((b) => b.id == draft.boardId).firstOrNull?.name,
-        pinterestAllPhotos: draft.pinterestAllPhotos,
-        tgAttachOriginals:
-            platform == PlatformKind.telegram &&
-            group.tgAttachOriginals &&
-            frames.isNotEmpty,
-        igCropMode: group.igCropMode,
-      );
+      drafts[platform] = historyTarget(group, t, boardsForAccount(t.accountId));
     }
+    final watermark = await prepareWatermark(
+      group.watermarkOverride,
+      copies: copies,
+      expectedDigest: original?.watermarkLogoSha256,
+    );
     PublishedPostSnapshot? snapshot;
     if (drafts.length > (original?.targets.length ?? 0)) {
       snapshot = PublishedPostSnapshot(
@@ -301,6 +330,11 @@ extension _StudioHistory on StudioViewModel {
         paletteSeed: run.paletteSeed,
         capturedAt: original?.capturedAt ?? run.createdAt,
         stripGps: group.stripGps,
+        watermark: group.watermarkOverride,
+        watermarkLogoSha256: watermark.digest,
+        coverMediaId: group.coverMediaId,
+        skipOversizedTelegramOriginals:
+            original?.skipOversizedTelegramOriginals ?? skipOversized,
         media: frames,
         targets: drafts,
       );
@@ -318,7 +352,15 @@ extension _StudioHistory on StudioViewModel {
       _persistenceError();
       return null;
     }
-    _publishRuns[group.id] = run;
+    group = group.copyWith(
+      title: run.groupTitle,
+      watermarkOverride: watermark.mark,
+      paletteSeed: run.paletteSeed,
+      drafts: {
+        ...group.drafts,
+        for (final t in drafts.values) t.platform: restoreHistoryDraft(t),
+      },
+    );
     historyController.upsertRun(run, snapshot: snapshot);
     return (run, group, photos);
   }
@@ -340,13 +382,17 @@ extension _StudioHistory on StudioViewModel {
     final cover = historyCover(
       historyController.runById(runId),
       snapshot.media,
+      coverMediaId: snapshot.coverMediaId,
     );
     String? coverId;
     final photos = <MediaItem>[];
     final originalIds = snapshot.media.map((m) => m.mediaId).toSet();
     for (final frame in snapshot.media) {
       if (_disposed) return false;
-      final photo = await _verifiedMedia(frame);
+      final photo = await verifiedHistoryMedia(
+        frame,
+        existing: _mediaById[frame.mediaId],
+      );
       if (photo == null) continue;
       String id;
       do {
@@ -365,7 +411,7 @@ extension _StudioHistory on StudioViewModel {
       final target = snapshot.targets[platform];
       drafts[platform] = target == null
           ? PlatformDraft(platform: platform, enabled: false)
-          : _restoreDraft(target).copyWith(
+          : restoreHistoryDraft(target).copyWith(
               enabled: PlatformRules.isPlatformEligible(
                 platform,
                 hasMedia: photos.isNotEmpty,
@@ -375,6 +421,8 @@ extension _StudioHistory on StudioViewModel {
     final group = PostGroup(
       id: 'g_manual_${++_manualGroupSeq}',
       title: snapshot.groupTitle,
+      stripGps: snapshot.stripGps,
+      watermarkOverride: snapshot.watermark,
       mediaIds: photos.map((m) => m.id).toList(),
       coverMediaId: coverId ?? photos.firstOrNull?.id,
       isManualLocked: true,
@@ -407,28 +455,61 @@ extension _StudioHistory on StudioViewModel {
     String runId, {
     required bool confirmUnknownOutcomes,
   }) async {
+    if (_disposed || _applyingUpdate) return;
     final run = historyController.runById(runId);
-    final group = _groups.where((g) => g.id == run?.groupId).firstOrNull;
     if (run == null ||
-        group == null ||
-        _publishRuns[group.id]?.id != runId ||
-        (_publishEngine != null && StudioViewModel._isDemoSyntheticRun(run))) {
+        (_publishEngine != null && StudioViewModel._isDemoSyntheticRun(run)) ||
+        (run.scheduleId != null && !scheduleController.available)) {
       _emitNotice(StudioNoticeKind.historyUnavailable);
       notifyListeners();
       return;
     }
-    if (!PublishStateMachine.eligibleTargets(
+    if (run.overallStatus == PublishRunStatus.inProgress ||
+        isPublishingGroup(run.groupId) ||
+        (run.scheduleId != null && scheduleController.busy(run.scheduleId!))) {
+      return;
+    }
+    final snapshot = await historyController.loadSnapshot(runId);
+    if (_disposed ||
+        _applyingUpdate ||
+        isPublishingGroup(run.groupId) ||
+        historyController.runById(runId) != run) {
+      return;
+    }
+    // Only legacy runs without a snapshot need a live Studio group.
+    final group = snapshot != null
+        ? PostGroup(
+            id: run.groupId,
+            watermarkOverride: snapshot.watermark,
+            mediaIds: snapshot.media.map((m) => m.mediaId).toList(),
+            drafts: {
+              for (final t in snapshot.targets.values)
+                t.platform: restoreHistoryDraft(t),
+            },
+          )
+        : _publishRuns[run.groupId]?.id == runId && run.scheduleId == null
+        ? _groups.where((g) => g.id == run.groupId).firstOrNull
+        : null;
+    if (group == null) {
+      _emitNotice(StudioNoticeKind.historyUnavailable);
+      notifyListeners();
+      return;
+    }
+    final retry = PublishStateMachine.planRetryFailed(
+      run,
       group,
-    ).any((p) => run.targets[p]?.status.canRetry == true)) {
+      now: DateTime.now(),
+      confirmUnknownOutcomes: confirmUnknownOutcomes,
+    );
+    if (!retry.targets.values.any(
+      (t) => t.status == PublishTargetStatus.queued,
+    )) {
       _emitNotice(StudioNoticeKind.noPending);
       notifyListeners();
       return;
     }
-    _showHistoryGroup(group);
-    await publishActiveGroup(
-      retryFailedOnly: true,
-      confirmUnknownOutcomes: confirmUnknownOutcomes,
-    );
+    await _executePublish(group, retry, run, true, null);
+    await _persistTail;
   }
 
   void _showHistoryGroup(PostGroup group) {

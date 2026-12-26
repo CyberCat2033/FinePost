@@ -8,23 +8,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../state/studio_view_model.dart';
+import '../../update/app_update_controller.dart';
+import '../../update/app_update_view.dart';
 import '../dialogs/retry_dialog.dart';
 import '../dialogs/shortcuts_dialog.dart';
 import '../l10n_helpers.dart';
 import '../pages/history_page.dart';
+import '../pages/schedule_page.dart';
 import '../pages/settings_page.dart';
+import '../studio/media_tools_drawer.dart';
 import '../studio/platform_lab_view.dart';
+import '../studio/video_inspector_drawer.dart';
 import 'desktop_navigation_gesture.dart';
 
 class DesktopShell extends StatefulWidget {
   const DesktopShell({
     super.key,
     required this.viewModel,
+    this.appUpdateController,
     this.onPickFiles,
     this.onPickFolder,
   });
 
   final StudioViewModel viewModel;
+  final AppUpdateController? appUpdateController;
   final Future<List<String>> Function()? onPickFiles;
   final Future<String?> Function()? onPickFolder;
 
@@ -33,7 +40,10 @@ class DesktopShell extends StatefulWidget {
 }
 
 class _DesktopShellState extends State<DesktopShell> {
+  static const _fileDrops = MethodChannel('finepost/file_drop');
   late AppSection _lastSection;
+  GlobalKey _editorKey = GlobalKey();
+  GlobalKey<SchedulePageState> _scheduleKey = GlobalKey<SchedulePageState>();
   GlobalKey<HistoryPageState> _historyKey = GlobalKey<HistoryPageState>();
   final FocusNode _shellFocusNode = FocusNode(debugLabel: 'desktop_shell');
   final FocusNode _searchFocusNode = FocusNode(debugLabel: 'search_input');
@@ -122,6 +132,16 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   void initState() {
     super.initState();
+    _fileDrops.setMethodCallHandler((call) async {
+      if (call.method != 'importPaths' ||
+          !mounted ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          call.arguments is! List) {
+        return;
+      }
+      final paths = (call.arguments as List).whereType<String>().toList();
+      await widget.viewModel.importPaths(paths);
+    });
     _lastSection = widget.viewModel.section;
     _searchController = TextEditingController(
       text: widget.viewModel.searchQuery,
@@ -143,6 +163,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
   @override
   void dispose() {
+    _fileDrops.setMethodCallHandler(null);
     widget.viewModel.removeListener(_onViewModelChanged);
     _shellFocusNode.dispose();
     _searchFocusNode.dispose();
@@ -153,7 +174,13 @@ class _DesktopShellState extends State<DesktopShell> {
   void _syncHistoryKey() {
     final section = widget.viewModel.section;
     if (section == _lastSection) return;
-    // The fade-through may still be displaying the previous History page.
+    // The fade-through may still be displaying the previous page.
+    if (section == AppSection.studio) {
+      _editorKey = GlobalKey();
+    }
+    if (section == AppSection.schedule) {
+      _scheduleKey = GlobalKey<SchedulePageState>();
+    }
     if (section == AppSection.history) {
       _historyKey = GlobalKey<HistoryPageState>();
     }
@@ -183,7 +210,17 @@ class _DesktopShellState extends State<DesktopShell> {
               SnackBar(
                 content: Text(message),
                 behavior: SnackBarBehavior.floating,
-                duration: const Duration(milliseconds: 2400),
+                duration: notice.kind == StudioNoticeKind.videoUnavailable
+                    ? const Duration(seconds: 8)
+                    : const Duration(milliseconds: 2400),
+                action: notice.kind == StudioNoticeKind.videoUnavailable
+                    ? SnackBarAction(
+                        label: context.l10n.navSettings,
+                        onPressed: () => widget.viewModel.setNavigationPage(
+                          AppSection.settings,
+                        ),
+                      )
+                    : null,
               ),
             );
         }
@@ -222,18 +259,25 @@ class _DesktopShellState extends State<DesktopShell> {
     }
   }
 
-  Future<void> _handleImportFiles() async {
+  Future<void> _handleImportFiles({bool videosOnly = false}) async {
+    final l = context.l10n;
     final paths = widget.onPickFiles != null
         ? await widget.onPickFiles!()
         : (await openFiles(
             acceptedTypeGroups: <XTypeGroup>[
               XTypeGroup(
-                label: 'Images',
-                extensions: supportedImageExtensions.toList(growable: false),
-                mimeTypes: const <String>[
-                  'image/jpeg',
-                  'image/png',
-                  'image/webp',
+                label: videosOnly ? l.videoFiles : l.videoMediaFiles,
+                extensions: [
+                  if (!videosOnly) ...supportedImageExtensions,
+                  ...supportedVideoExtensions,
+                ],
+                mimeTypes: [
+                  if (!videosOnly) ...['image/jpeg', 'image/png', 'image/webp'],
+                  'video/mp4',
+                  'video/quicktime',
+                  'video/webm',
+                  'video/x-matroska',
+                  'video/x-m4v',
                 ],
               ),
             ],
@@ -393,6 +437,14 @@ class _DesktopShellState extends State<DesktopShell> {
       if (!isCurrentRoute) {
         return KeyEventResult.ignored;
       }
+      if (widget.viewModel.section == AppSection.schedule &&
+          _scheduleKey.currentState?.handleKey(
+                key,
+                shellFocused: node.hasPrimaryFocus,
+              ) ==
+              true) {
+        return KeyEventResult.handled;
+      }
       if (widget.viewModel.section == AppSection.history &&
           _historyKey.currentState?.handleKey(
                 key,
@@ -468,6 +520,22 @@ class _DesktopShellState extends State<DesktopShell> {
             true) {
       return KeyEventResult.handled;
     }
+    if (!isRepeat &&
+        key == LogicalKeyboardKey.keyS &&
+        !keyboard.isShiftPressed) {
+      widget.viewModel.setNavigationPage(AppSection.schedule);
+      _shellFocusNode.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (widget.viewModel.section == AppSection.schedule &&
+        _scheduleKey.currentState?.handleKey(
+              key,
+              shellFocused: node.hasPrimaryFocus,
+            ) ==
+            true) {
+      if (!node.hasPrimaryFocus) _shellFocusNode.requestFocus();
+      return KeyEventResult.handled;
+    }
     if ((key == LogicalKeyboardKey.slash || event.character == '/') &&
         !isRepeat) {
       _searchFocusNode.requestFocus();
@@ -484,6 +552,30 @@ class _DesktopShellState extends State<DesktopShell> {
     }
 
     if (!isRepeat) {
+      final editor = _editorKey.currentContext;
+      final hasVideo = widget.viewModel.activeVideo != null;
+      if (editor != null &&
+          hasVideo &&
+          !keyboard.isShiftPressed &&
+          key == LogicalKeyboardKey.keyV) {
+        unawaited(showVideoInspector(editor, widget.viewModel));
+        return KeyEventResult.handled;
+      }
+      if (editor != null &&
+          !hasVideo &&
+          !keyboard.isShiftPressed &&
+          (key == LogicalKeyboardKey.keyW || key == LogicalKeyboardKey.keyR)) {
+        unawaited(
+          showMediaTools(
+            editor,
+            widget.viewModel,
+            key == LogicalKeyboardKey.keyW
+                ? MediaToolTab.watermark
+                : MediaToolTab.culls,
+          ),
+        );
+        return KeyEventResult.handled;
+      }
       if (key == LogicalKeyboardKey.digit1 ||
           key == LogicalKeyboardKey.numpad1) {
         widget.viewModel.setPreviewChannel(PlatformKind.telegram);
@@ -598,7 +690,7 @@ class _DesktopShellState extends State<DesktopShell> {
                 CanvasModePreference.dynamicMaterialYou;
             final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
             final railWidth =
-                (78.0 + ((textScale - 1.0).clamp(0.0, 1.0) * 34.0))
+                (84.0 + ((textScale - 1.0).clamp(0.0, 1.0) * 52.0))
                     .roundToDouble();
 
             return Column(
@@ -791,6 +883,16 @@ class _DesktopShellState extends State<DesktopShell> {
                               child: Text(l10n.actionImportFiles),
                             ),
                             MenuItemButton(
+                              key: const Key('menu_import_video'),
+                              leadingIcon: const Icon(
+                                Icons.video_file_outlined,
+                              ),
+                              onPressed: () => unawaited(
+                                _handleImportFiles(videosOnly: true),
+                              ),
+                              child: Text(l10n.actionImportVideo),
+                            ),
+                            MenuItemButton(
                               key: const Key('menu_import_folder'),
                               leadingIcon: const Icon(
                                 Icons.create_new_folder_outlined,
@@ -858,7 +960,8 @@ class _DesktopShellState extends State<DesktopShell> {
                           icon: const Icon(Icons.help_outline_rounded),
                         );
 
-                        if (vm.section == AppSection.history) {
+                        if (vm.section == AppSection.history ||
+                            vm.section == AppSection.schedule) {
                           return Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
@@ -960,6 +1063,9 @@ class _DesktopShellState extends State<DesktopShell> {
                   ),
                 ),
 
+                if (widget.appUpdateController != null &&
+                    vm.section != AppSection.settings)
+                  AppUpdateBanner(controller: widget.appUpdateController!),
                 if (vm.isImporting)
                   Semantics(
                     container: true,
@@ -1040,10 +1146,16 @@ class _DesktopShellState extends State<DesktopShell> {
                         width: railWidth,
                         child: NavigationRail(
                           minWidth: railWidth,
+                          scrollable: true,
+                          trailingAtBottom: true,
                           labelType: NavigationRailLabelType.all,
                           selectedIndex: vm.section.index,
-                          onDestinationSelected: (index) =>
-                              vm.setNavigationPage(AppSection.values[index]),
+                          onDestinationSelected: (index) {
+                            vm.setNavigationPage(AppSection.values[index]);
+                            if (vm.section == AppSection.schedule) {
+                              _shellFocusNode.requestFocus();
+                            }
+                          },
                           destinations: <NavigationRailDestination>[
                             NavigationRailDestination(
                               icon: const Icon(
@@ -1057,6 +1169,43 @@ class _DesktopShellState extends State<DesktopShell> {
                               label: Text(
                                 l10n.navStudio,
                                 maxLines: 2,
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            NavigationRailDestination(
+                              icon: ListenableBuilder(
+                                listenable: vm.scheduleController,
+                                builder: (context, _) {
+                                  final missed =
+                                      vm.scheduleController.missedCount;
+                                  final upcoming =
+                                      vm.scheduleController.upcomingCount;
+                                  return Semantics(
+                                    label: l10n.scheduleCounts(
+                                      upcoming,
+                                      missed,
+                                    ),
+                                    child: Badge.count(
+                                      count: missed > 0 ? missed : upcoming,
+                                      isLabelVisible: missed + upcoming > 0,
+                                      backgroundColor: missed > 0
+                                          ? scheme.error
+                                          : scheme.primary,
+                                      textColor: missed > 0
+                                          ? scheme.onError
+                                          : scheme.onPrimary,
+                                      child: const Icon(
+                                        Icons.calendar_month_outlined,
+                                        key: Key('nav_schedule'),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                              label: Text(
+                                l10n.navSchedule,
+                                maxLines: 1,
                                 textAlign: TextAlign.center,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -1090,18 +1239,13 @@ class _DesktopShellState extends State<DesktopShell> {
                               ),
                             ),
                           ],
-                          trailing: Expanded(
-                            child: Align(
-                              alignment: Alignment.bottomCenter,
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-                                child: _RailKeysButton(
-                                  label: l10n.navKeys,
-                                  tooltip: l10n.tooltipShortcuts,
-                                  onPressed: () =>
-                                      unawaited(_openShortcutsDialog()),
-                                ),
-                              ),
+                          trailing: Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                            child: _RailKeysButton(
+                              label: l10n.navKeys,
+                              tooltip: l10n.tooltipShortcuts,
+                              onPressed: () =>
+                                  unawaited(_openShortcutsDialog()),
                             ),
                           ),
                         ),
@@ -1111,17 +1255,23 @@ class _DesktopShellState extends State<DesktopShell> {
                         child: FpFadeThroughSwitcher(
                           child: switch (vm.section) {
                             AppSection.studio => PlatformLabView(
+                              editorKey: _editorKey,
                               key: const ValueKey<AppSection>(
                                 AppSection.studio,
                               ),
                               viewModel: vm,
                               onMenuStateChanged: _handleChildMenuStateChanged,
                             ),
+                            AppSection.schedule => SchedulePage(
+                              key: _scheduleKey,
+                              viewModel: vm,
+                            ),
                             AppSection.history => HistoryPage(
                               key: _historyKey,
                               viewModel: vm,
                             ),
                             AppSection.settings => SettingsPage(
+                              appUpdateController: widget.appUpdateController,
                               key: const ValueKey<AppSection>(
                                 AppSection.settings,
                               ),
@@ -1174,14 +1324,16 @@ class _RailKeysButton extends StatelessWidget {
             color: scheme.onSurfaceVariant,
           ),
           const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 2,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

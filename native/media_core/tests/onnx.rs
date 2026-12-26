@@ -43,7 +43,7 @@ fn runs_cpu_inference_with_static_and_dynamic_shapes_and_reuses_sessions() {
         let path = dir.path().join(format!("{name}.onnx"));
         fs::write(&path, model(shape)).unwrap();
         let vector = compute_embedding(&source, Some(&path)).unwrap();
-        assert_eq!(vector.embedding_model, "siglip-onnx");
+        assert_eq!(vector.embedding_model, "siglip-base-patch16-224-q8");
         let v = vector.embedding;
         assert_eq!(v.len(), 3);
         assert!((v.iter().map(|x| x * x).sum::<f32>() - 1.).abs() < 1e-5);
@@ -64,7 +64,7 @@ fn runs_cpu_inference_with_static_and_dynamic_shapes_and_reuses_sessions() {
         for item in items {
             assert_eq!(item.error, None);
             assert_eq!(item.embedding.as_ref(), Some(&v));
-            assert_eq!(item.embedding_model, Some("siglip-onnx"));
+            assert_eq!(item.embedding_model, Some("siglip-base-patch16-224-q8"));
         }
     }
 }

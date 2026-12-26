@@ -30,7 +30,10 @@ pub fn compute_embedding(
 
 pub(crate) fn embed(image: &RgbImage, model: Option<&Path>) -> Result<Embedding> {
     let (mut embedding, embedding_model) = match model {
-        Some(path) if path.try_exists()? => (infer(image, &path.canonicalize()?)?, "siglip-onnx"),
+        Some(path) if path.try_exists()? => (
+            infer(image, &path.canonicalize()?)?,
+            "siglip-base-patch16-224-q8",
+        ),
         _ => (descriptor(image)?, "visual_hist_v1"),
     };
     let norm = embedding

@@ -10,6 +10,12 @@ class MediaCoreException implements Exception {
   String toString() => message;
 }
 
+final class _UnconfirmedWatermark extends MediaCoreException
+    implements WatermarkUnavailableException {
+  const _UnconfirmedWatermark()
+    : super('Native media core did not confirm watermark application.');
+}
+
 final class MediaCoreUnavailableException extends MediaCoreException {
   const MediaCoreUnavailableException()
     : super('Native media core is unavailable.');
@@ -69,6 +75,7 @@ MediaProbeResult probeResult(Json item) {
     ),
     sha256: item['sha256'] as String?,
     pHash: item['phash'] as String?,
+    sharpnessScore: (item['sharpness_score'] as num?)?.toDouble(),
     thumbnailPath: item['thumbnail_path'] as String?,
     embedding: embedding(item),
     embeddingModel: item['embedding_model'] as String?,
@@ -84,15 +91,34 @@ Json exportJson(MediaExportRequest request) => {
   'strip_gps': request.stripGps,
   'max_edge': request.maxEdge,
   'jpeg_quality': request.jpegQuality,
+  if (request.watermark case final mark?)
+    'watermark': {
+      'mode': mark.mode.wireName,
+      'text': mark.text,
+      'logo_path': mark.logoPath,
+      'anchor': mark.anchor.wireName,
+      'opacity': mark.opacity,
+      'scale': mark.scale,
+      'margin_ratio': mark.marginRatio,
+    },
 };
 
-MediaExportResult exportResult(Json data) => MediaExportResult(
-  outputPath: data['output_path'] as String,
-  width: data['width'] as int,
-  height: data['height'] as int,
-  fileSizeBytes: data['file_size_bytes'] as int,
-  gpsStripped: data['gps_stripped'] as bool,
-);
+MediaExportResult exportResult(
+  Json data, {
+  required MediaExportRequest request,
+}) {
+  if (request.watermark?.isEnabled == true &&
+      data['watermark_applied'] != true) {
+    throw const _UnconfirmedWatermark();
+  }
+  return MediaExportResult(
+    outputPath: data['output_path'] as String,
+    width: data['width'] as int,
+    height: data['height'] as int,
+    fileSizeBytes: data['file_size_bytes'] as int,
+    gpsStripped: data['gps_stripped'] as bool,
+  );
+}
 
 CropRect cropRect(Json data) => CropRect(
   x: data['x'] as int,

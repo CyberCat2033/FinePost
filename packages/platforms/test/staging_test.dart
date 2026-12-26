@@ -235,6 +235,23 @@ void main() {
       },
     );
 
+    test('streams an MP4 with signed content type and deletes it', () async {
+      final clip = await File(
+        p.join(photo.parent.path, 'private.MP4'),
+      ).writeAsString('video');
+      final handle = await r2.stageFile(clip.path, CancelToken());
+      expect(handle.publicUrl.path, endsWith('.mp4'));
+      expect(requests.single.headers.contentType?.mimeType, 'video/mp4');
+      expect(bodies.single, utf8.encode('video'));
+      expect(
+        requests.single.headers.value('x-amz-content-sha256'),
+        sha256.convert(bodies.single).toString(),
+      );
+      await r2.deleteStaged(handle);
+      expect(requests.last.method, 'DELETE');
+      expect(requests.last.uri, requests.first.uri);
+    });
+
     test('cancels a PUT while waiting for the server', () async {
       stall = true;
       final token = CancelToken();
@@ -478,6 +495,25 @@ void main() {
         );
       },
     );
+
+    test('serves video/mp4 only on the randomized video path', () async {
+      final clip = await File(
+        p.join(photo.parent.path, 'private.mp4'),
+      ).writeAsString('video');
+      final future = tunnel.stageFile(clip.path, CancelToken());
+      final base = await started.future.timeout(_limit);
+      child.err.add(utf8.encode('https://test-host.trycloudflare.com\n'));
+      final handle = await future;
+      expect(handle.publicUrl.path, endsWith('.mp4'));
+      final response = await const PlatformHttpClient().send(
+        method: 'GET',
+        uri: base.resolve(handle.cleanupKey),
+        timeout: _limit,
+      );
+      expect(response.headers['content-type'], 'video/mp4');
+      expect(response.bodyText, 'video');
+      await tunnel.deleteStaged(handle);
+    });
 
     test('missing file and pre-cancellation do not start a child', () async {
       await expectLater(

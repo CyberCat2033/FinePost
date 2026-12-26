@@ -8,8 +8,15 @@ environment:
 workspace:
   - apps/desktop
   - packages/domain
+  - packages/app_update
   - packages/design_system
   - packages/media_core
   - packages/storage
   - packages/ai_client
   - packages/platforms
+
+dev_dependencies:
+  finepost_app_update:
+    path: packages/app_update
+  finepost_domain:
+    path: packages/domain

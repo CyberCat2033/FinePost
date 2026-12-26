@@ -129,6 +129,7 @@ final class NativeMediaCoreClient implements MediaCoreClient {
     MediaExportRequest request,
   ) async => exportResult(
     await callJson(_library, 'fp_export_for_platform', exportJson(request)),
+    request: request,
   );
 
   Future<CropRect> computeCropRect({

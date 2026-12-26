@@ -132,12 +132,28 @@ abstract final class VlmResponseParser {
               : null,
         );
 
+    void validateBilingual(PlatformKind platform, String? value, String field) {
+      final config = request.platformLanguages[platform];
+      if (config == null || !config.isBilingual) return;
+      final separator = config.bilingualSeparator;
+      final parts = separator.isEmpty ? null : value?.split(separator);
+      if (parts == null ||
+          parts.length != 2 ||
+          parts.any((part) => part.trim().isEmpty)) {
+        throw VlmException(
+          VlmErrorCode.invalidResponse,
+          'AI response must contain two non-empty parts for "$field"',
+        );
+      }
+    }
+
     void applyTelegram({required bool allowShortKeys}) {
       final prev = existing(PlatformKind.telegram);
       final caption = _readStrictString(json, <String>[
         'telegram_caption',
         if (allowShortKeys) 'caption',
       ], maxChars: maxCaptionChars);
+      validateBilingual(PlatformKind.telegram, caption, 'telegram_caption');
       if (caption == null) {
         throw const VlmException(
           VlmErrorCode.emptyResponse,
@@ -172,6 +188,7 @@ abstract final class VlmResponseParser {
         drafts[PlatformKind.instagram] = prev.copyWith(hashtags: tags);
         return;
       }
+      validateBilingual(PlatformKind.instagram, caption, 'instagram_caption');
       if (caption == null) {
         throw const VlmException(
           VlmErrorCode.emptyResponse,
@@ -223,6 +240,12 @@ abstract final class VlmResponseParser {
         drafts[PlatformKind.pinterest] = prev.copyWith(hashtags: tags);
         return;
       }
+      validateBilingual(PlatformKind.pinterest, title, 'pinterest_title');
+      validateBilingual(
+        PlatformKind.pinterest,
+        description,
+        'pinterest_description',
+      );
       if (title == null && description == null) {
         throw const VlmException(
           VlmErrorCode.emptyResponse,

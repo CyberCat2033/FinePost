@@ -5,11 +5,73 @@
   "searchPlaceholder": "Поиск по группам, тегам, камере...",
   "aiStatusPill": "Ollama · {model}",
   "aiStatusTooltip": "Локальный сервер Ollama (OpenAI-совместимый API)",
-  "actionImportPhotos": "+ Импорт фото",
+  "actionImportVideo": "Импорт видео…",
+  "videoFiles": "Видеофайлы",
+  "videoMediaFiles": "Фото и видео",
+  "videoUnavailable": "Не удалось прочитать видео. Проверьте FFmpeg и FFprobe в настройках → Видео и FFmpeg.",
+  "videoBlocked": "Устраните предупреждения о видео или отключите соответствующие площадки перед публикацией.",
+  "videoInspector": "Обложка и экспорт",
+  "videoShortcut": "Студия · Открыть или закрыть панель обложки и экспорта видео",
+  "videoGpsPresent": "Есть GPS",
+  "videoGpsAbsent": "Без GPS",
+  "videoFps": "{fps} кадр/с",
+  "videoDuration": "Видео · {duration}",
+  "videoTg": "TG",
+  "videoReels": "IG Reels",
+  "videoPin": "Видео Pinterest",
+  "videoStreaming": "Потоковое видео",
+  "videoTooLarge": "TG > 50 МБ",
+  "videoTranscoding": "TG · Перекодирование",
+  "videoSizeHelp": "В Telegram можно отправить до 50 МБ. Включите перекодирование или отключите Telegram.",
+  "videoSkipTg": "Пропустить Telegram",
+  "videoSingle": "Выберите одно видео без других файлов.",
+  "videoReview": "Проверить видео",
+  "videoInvalidReel": "Выберите для Reels одно видео MP4 или MOV длительностью от 3 секунд до 15 минут.",
+  "videoInvalidPin": "Для Pinterest выберите одно видео длительностью от 4 секунд до 15 минут с обложкой.",
+  "videoPinFailed": "Pinterest не удалось загрузить или обработать видео.",
+  "videoPinTimeout": "Pinterest не подтвердил обработку видео. Проверьте загрузку перед повторной попыткой.",
+  "videoReelFormat": "Для Reels нужен файл MP4 или MOV.",
+  "videoNoMetadata": "Метаданные видео отсутствуют или повреждены. Проверьте длительность и импортируйте видео заново.",
+  "videoEditFailed": "Не удалось сохранить изменения видео. Примените их заново перед публикацией или планированием.",
+  "videoTooShortIg": "Минимальная длительность Reels — 3 секунды.",
+  "videoTooShortPin": "Минимальная длительность видеопина — 4 секунды.",
+  "videoTooLong": "Видео должно длиться не более 15 минут.",
+  "videoMissingPoster": "Выберите обложку для видеопина.",
+  "videoExportFailed": "Не удалось экспортировать видео. Проверьте исходный файл и настройки FFmpeg.",
+  "videoCover": "Кадр обложки",
+  "videoStepBack": "−1 с",
+  "videoStepForward": "+1 с",
+  "videoApplyCover": "Применить обложку",
+  "videoKeyframes": "Ключевые кадры для VLM",
+  "videoExtract": "Извлечь кадры заново",
+  "videoFrameNote": "Кадры до 768 пикселей извлекаются на ЦП для локального ИИ",
+  "videoNoFrames": "Заново извлеките кадры для генерации подписей.",
+  "videoGuide": "Показать безопасные зоны Reels 9:16",
+  "videoGuideHint": "Затенённые области могут быть закрыты заголовком, подписью и кнопками Reels.",
+  "videoProfile": "Профиль экспорта",
+  "videoCpu": "ЦП libx264 (по умолчанию)",
+  "videoHardware": "Аппаратное кодирование (включено вручную)",
+  "videoAuto": "Перекодировать для Telegram до 50 МБ",
+  "videoStrip": "Удалять GPS и метаданные видео",
+  "videoSettings": "Видео и FFmpeg",
+  "videoFfmpegPath": "Путь к FFmpeg",
+  "videoFfprobePath": "Путь к FFprobe",
+  "videoPathNote": "Оставьте поля пустыми для поиска в системном PATH. Анализ видео и извлечение кадров выполняются на ЦП.",
+  "videoCheck": "Проверить инструменты",
+  "videoToolsMissing": "FFmpeg или FFprobe недоступны. Проверьте установку и пути.",
+  "videoVersions": "FFmpeg {ffmpeg} · FFprobe {ffprobe}",
+  "videoSettingsStrip": "Удалять GPS и метаданные контейнера видео",
+  "videoSettingsAuto": "Перекодировать видео больше 50 МБ для Telegram",
+  "videoSettingsHardware": "Включить аппаратное кодирование видео (NVENC / VAAPI)",
+  "videoHardwareWarning": "Поиск кодировщиков и аппаратное кодирование могут разбудить дискретную видеокарту на ноутбуках с гибридной графикой.",
+  "videoDetect": "Найти аппаратные кодировщики",
+  "videoNoHardware": "Аппаратные кодировщики не найдены. Доступно кодирование на ЦП.",
+  "videoEncoders": "Найденные кодировщики · {encoders}",
+  "actionImportPhotos": "+ Импорт",
   "actionImportFiles": "Импорт файлов…",
   "actionImportFolder": "Импорт папки…",
   "actionCancel": "Отмена",
-  "importProgressLabel": "Импорт фото ({done} / {total})…",
+  "importProgressLabel": "Импорт файлов ({done} / {total})…",
   "actionTextPost": "+ Текстовый пост",
   "tooltipToggleCanvas": "Переключить Нейтральный холст / Dynamic Material You (M)",
   "tooltipShortcuts": "Горячие клавиши (?)",
@@ -22,8 +84,8 @@
   "groupsLabel": "Группы",
   "noMatches": "Нет совпадений",
   "noMatchesSubtitle": "Очистите фильтр или создайте новый пост.",
-  "emptyWorkspaceTitle": "Пока нет фото",
-  "emptyWorkspaceSubtitle": "Импортируйте фото или папку, либо создайте текстовый пост.",
+  "emptyWorkspaceTitle": "Пока нет файлов",
+  "emptyWorkspaceSubtitle": "Импортируйте фото, видео или папку либо создайте текстовый пост.",
   "actionClearFilter": "Сбросить фильтр",
   "groupTextShort": "Текст",
   "groupTooltip": "{title} · {count} фото",
@@ -77,7 +139,7 @@
   "actionRegeneratePlatform": "Перегенерировать {platform}",
   "actionRegenerateHashtags": "Перегенерировать хештеги",
   "actionDismiss": "Скрыть",
-  "aiProgressPreparing": "Подготовка фото ({done} / {total})…",
+  "aiProgressPreparing": "Подготовка кадров ({done} / {total})…",
   "aiProgressGenerating": "Генерация через {model}…",
   "aiProgressRegeneratingPlatform": "Перегенерация {platform} через {model}…",
   "aiProgressRegeneratingHashtags": "Перегенерация хештегов через {model}…",
@@ -109,7 +171,7 @@
   "deliveryUploading": "Отправка...",
   "deliveryIgTimeout": "Таймаут контейнера IG (временный файл R2 удалён)",
   "deliveryTgPosted": "Опубликовано в Telegram",
-  "deliveryTgPostedWithOriginals": "Опубликовано + {count} оригиналов в комментариях",
+  "deliveryTgPostedWithOriginals": "{count, plural, one{Опубликовано + {count} оригинал в комментариях} few{Опубликовано + {count} оригинала в комментариях} other{Опубликовано + {count} оригиналов в комментариях}}",
   "deliveryIgPublished": "Опубликовано · временный объект R2 удалён",
   "deliveryPinPublished": "Пин добавлен на доску «{board}»",
   "livePreviewSubtitle": "Живой предпросмотр",
@@ -348,6 +410,8 @@
   "shortcutPublish": "Опубликовать / повторить пост",
   "shortcutToggleCanvas": "Нейтральная / динамическая тема",
   "shortcutSetCover": "Сделать активное фото обложкой",
+  "shortcutWatermarkStudio": "Открыть настройки водяного знака",
+  "shortcutReviewCulls": "Открыть проверку отбора кадров",
   "shortcutToggleHelp": "Открыть / закрыть справку клавиш",
   "shortcutEscape": "Закрыть окно / снять фокус",
   "shortcutOr": "или",
@@ -369,12 +433,12 @@
   "noticeNoPending": "Нет ожидающих площадок",
   "noticePublishPartial": "Опубликовано частично — нажмите «Повторить упавшие» (без дублей!)",
   "noticePublishSuccess": "Успешно опубликовано на все выбранные площадки!",
-  "noticeImportedBatch": "Импортировано {count} фото в {groups} групп",
-  "noticeImportedBatchWithSkipped": "Импортировано {count} фото (пропущено неподдерживаемых: {skipped})",
-  "noticeImportUnsupportedOnly": "Поддерживаемые фото не найдены (пропущено: {skipped}; только JPEG/PNG/WebP)",
-  "noticeImportNoneFound": "В выборе не найдено изображений",
-  "noticeImportCancelled": "Импорт фото отменён",
-  "noticeImportFailed": "Не удалось импортировать выбранные изображения",
+  "noticeImportedBatch": "Импортировано файлов — {count}, групп — {groups}",
+  "noticeImportedBatchWithSkipped": "Импортировано файлов — {count}, пропущено неподдерживаемых — {skipped}",
+  "noticeImportUnsupportedOnly": "Поддерживаемые фото или видео не найдены (пропущено — {skipped})",
+  "noticeImportNoneFound": "В выборе нет фото или видео",
+  "noticeImportCancelled": "Импорт отменён",
+  "noticeImportFailed": "Не удалось импортировать выбранные файлы",
   "noticeMediaCoreUnavailable": "Нативное медиаядро недоступно",
   "noticeGroupSplit": "Разделено в новую группу: {groupTitle}",
   "noticeGroupMerged": "Группа «{sourceTitle}» объединена с «{targetTitle}»",
@@ -471,5 +535,250 @@
   "noticePresetDeleted": "Пресет удалён",
   "noticePresetApplied": "Применён пресет: {name}",
   "noticePresetDefaultChanged": "Пресет по умолчанию: {name}",
-  "historyTargetWithDestination": "{platform} · {destination}"
+  "historyTargetWithDestination": "{platform} · {destination}",
+  "navSchedule": "Расписание",
+  "scheduleQueue": "Очередь публикаций",
+  "scheduleAgenda": "Лента публикаций",
+  "schedulePost": "Запланировать публикацию",
+  "scheduleOffline": "Чтобы публиковать вовремя, оставьте приложение открытым. Пропущенные посты ждут вашего решения.",
+  "scheduleMissed": "Пропущено",
+  "scheduleReview": "Проверьте площадку перед отправкой. Пост уже мог быть опубликован.",
+  "scheduleScheduled": "Запланировано",
+  "scheduleCancelled": "Отменено",
+  "scheduleNow": "Опубликовать сейчас",
+  "scheduleReschedule": "Перенести",
+  "scheduleOpenHistory": "Открыть в истории",
+  "scheduleAllDays": "Все дни",
+  "scheduleEmpty": "Здесь пока нет публикаций",
+  "scheduleStudio": "Перейти в студию",
+  "scheduleHour": "Через час",
+  "scheduleMorning": "Завтра в 09:00",
+  "scheduleEvening": "Завтра в 18:00",
+  "scheduleTargets": "Сохранённые адресаты",
+  "schedulePast": "Выберите время в будущем.",
+  "scheduleInvalid": "Проверьте выбранные аккаунты, канал, доску и текст в студии.",
+  "scheduleMedia": "Оригинал отсутствует или изменён. Импортируйте его заново в студии.",
+  "scheduleBusy": "Этот пост уже обрабатывается.",
+  "scheduleUnavailable": "Расписание недоступно. Проверьте локальное хранилище и закройте другие экземпляры приложения.",
+  "scheduleSaved": "Публикация запланирована",
+  "scheduleShortcut": "Открыть расписание",
+  "scheduleMove": "Расписание · Следующий или предыдущий пост",
+  "scheduleEnter": "Расписание · Перенести или открыть в истории",
+  "scheduleClear": "Расписание · Сбросить фильтры",
+  "scheduleCounts": "Запланировано {scheduled}, пропущено {missed}",
+  "@scheduleCounts": {
+    "placeholders": {
+      "scheduled": {
+        "type": "int"
+      },
+      "missed": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaToolsTitle": "Медиаинструменты и языки подписей",
+  "mediaTools": "Медиаинструменты",
+  "reviewCulls": "Отбор кадров",
+  "watermarkStudio": "Водяной знак",
+  "cullingLabel": "Отбор",
+  "sharpStatus": "Резко",
+  "cullUnscored": "Нет оценок",
+  "cullSummary": "На проверку {flagged} · исключено {culled}",
+  "@cullSummary": {
+    "placeholders": {
+      "flagged": {
+        "type": "int"
+      },
+      "culled": {
+        "type": "int"
+      }
+    }
+  },
+  "cullKept": "Оставлено {kept} из {total}",
+  "@cullKept": {
+    "placeholders": {
+      "kept": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "allCulled": "Чтобы продолжить, восстановите хотя бы один кадр.",
+  "cullSafety": "Исключённые кадры остаются на диске. Их можно восстановить в любой момент.",
+  "cullApply": "Применить рекомендации",
+  "cullRestore": "Восстановить все",
+  "cullAction": "Исключить",
+  "keepAction": "Оставить",
+  "culledBadge": "Исключён",
+  "cullBlur": "Ниже порога резкости",
+  "cullBest": "Лучший",
+  "cullDuplicate": "Дубль в серии",
+  "cullBurst": "Серия {number}",
+  "@cullBurst": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "cullOther": "Другие кадры",
+  "sharpnessLabel": "Резкость",
+  "cullDefaults": "Пороги автоотбора",
+  "blurThreshold": "Порог резкости",
+  "burstThreshold": "Порог сходства в серии",
+  "thresholdHelp": "Кадры с резкостью ниже порога отмечаются для проверки. Чем больше допустимое расстояние Хэмминга, тем больше похожих кадров объединяются в серии.",
+  "watermarkLabel": "Водяной знак",
+  "watermarkDefault": "Водяной знак по умолчанию",
+  "useSettingsDefault": "Использовать настройки по умолчанию",
+  "watermarkInherit": "Изменения применятся только к этому посту.",
+  "watermarkText": "Текст водяного знака",
+  "watermarkPng": "PNG",
+  "choosePng": "Выбрать PNG",
+  "invalidWatermark": "Настройте водяной знак или отключите его.",
+  "watermarkInvalid": "Проверьте настройки водяного знака и PNG-файл логотипа.",
+  "watermarkUnavailable": "Медиадвижок недоступен. Не удалось нанести водяной знак.",
+  "watermarkLogoTampered": "PNG-файл логотипа изменился. Перед повторной отправкой восстановите исходный файл.",
+  "watermarkCorrupt": "Сохранённые настройки водяного знака повреждены. Для безопасной публикации создайте новый пост.",
+  "watermarkNeedText": "Введите текст водяного знака.",
+  "watermarkNeedLogo": "Выберите логотип PNG.",
+  "watermarkMissingLogo": "Не удалось открыть PNG. Выберите другой файл.",
+  "watermarkAnchor": "Положение",
+  "anchorTopLeft": "Сверху слева",
+  "anchorTopCenter": "Сверху по центру",
+  "anchorTopRight": "Сверху справа",
+  "anchorCenterLeft": "По центру слева",
+  "anchorCenter": "По центру",
+  "anchorCenterRight": "По центру справа",
+  "anchorBottomLeft": "Снизу слева",
+  "anchorBottomCenter": "Снизу по центру",
+  "anchorBottomRight": "Снизу справа",
+  "watermarkOpacity": "Непрозрачность",
+  "watermarkScale": "Масштаб",
+  "watermarkMargin": "Отступ",
+  "watermarkOriginals": "Наносить на оригиналы в комментариях Telegram",
+  "watermarkOriginalsHelp": "По умолчанию оригиналы отправляются без водяного знака. Включите, чтобы нанести знак и на прикреплённые копии.",
+  "captionLanguages": "Языки подписей",
+  "captionDefaults": "Языки подписей по умолчанию",
+  "languageSummary": "TG {tg} · IG {ig} · PIN {pin}",
+  "@languageSummary": {
+    "placeholders": {
+      "tg": {
+        "type": "String"
+      },
+      "ig": {
+        "type": "String"
+      },
+      "pin": {
+        "type": "String"
+      }
+    }
+  },
+  "captionPrimary": "Основной язык",
+  "captionSecondary": "Второй язык",
+  "captionNone": "Нет",
+  "captionSaved": "Сохранённые варианты",
+  "captionHelp": "Языки подписей не зависят от языка интерфейса.",
+  "appUpdateTitle": "Обновления приложения",
+  "appUpdateVersion": "Версия {version}",
+  "@appUpdateVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateLinux": "Архив Linux",
+  "appUpdateInstaller": "Установщик Windows",
+  "appUpdatePortable": "Переносная версия Windows",
+  "appUpdateMac": "Приложение macOS",
+  "appUpdateManual": "Ручная установка",
+  "appUpdateCheck": "Проверить сейчас",
+  "appUpdateChecking": "Проверка…",
+  "appUpdateCurrent": "Установлена последняя версия",
+  "appUpdateLastCheck": "Последняя проверка {date}",
+  "@appUpdateLastCheck": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateAvailable": "Доступна версия {appName} {version}",
+  "@appUpdateAvailable": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateVersions": "{installed} -> {version}",
+  "@appUpdateVersions": {
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateReleased": "Дата выпуска — {date}",
+  "@appUpdateReleased": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateSigned": "Подписано (Ed25519)",
+  "appUpdateVerified": "Подпись Ed25519 проверена",
+  "appUpdateDownloading": "Загрузка {version} · {percent}%",
+  "@appUpdateDownloading": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "appUpdateBytes": "{received} из {total} байт",
+  "@appUpdateBytes": {
+    "placeholders": {
+      "received": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateVerifying": "Проверяем файл…",
+  "appUpdateReady": "Архив проверен и готов",
+  "appUpdateRestarting": "Устанавливаем обновление и перезапускаем приложение…",
+  "appUpdateInstalling": "Установка и повторный запуск…",
+  "appUpdateRestart": "Скачать и перезапустить",
+  "appUpdateInstall": "Скачать и установить",
+  "appUpdateArchive": "Скачать архив",
+  "appUpdateReveal": "Показать файл",
+  "appUpdateRelease": "Открыть страницу релиза",
+  "appUpdateLater": "Позже",
+  "appUpdateChanges": "Что нового",
+  "appUpdateAutomatic": "Автоматически проверять обновления",
+  "appUpdateNotify": "Показывать уведомления об обновлениях",
+  "appUpdateNetworkError": "Нет связи с GitHub. Проверьте подключение и повторите попытку.",
+  "appUpdateVerificationError": "Не удалось проверить подлинность обновления. Установка отменена.",
+  "appUpdateReplayError": "Эта сборка старее уже известной версии. Повторите проверку позже.",
+  "appUpdateBusyError": "Дождитесь завершения текущих задач и повторите попытку.",
+  "appUpdateStorageError": "Нет доступа к данным обновления. Проверьте свободное место и права доступа.",
+  "appUpdateInstallError": "Не удалось установить обновление. Повторите попытку или откройте страницу релиза.",
+  "appUpdateOpenError": "Не удалось открыть страницу релиза.",
+  "appUpdateStartupError": "Обновление не запустилось. Используется предыдущая версия.",
+  "appUpdateUnavailable": "Обновления недоступны для этой сборки."
 }

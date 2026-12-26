@@ -75,13 +75,21 @@ void _ensureTargetAuthMode(Database db) {
   }
 }
 
+void _addColumn(
+  Database db,
+  String table,
+  String column, [
+  String type = 'TEXT',
+]) {
+  if (!_columnExists(db, table, column)) {
+    db.execute('ALTER TABLE $table ADD COLUMN $column $type');
+  }
+}
+
 // History and multi-account builds both used v2, with different columns.
 void _upgradeToV3(Database db) {
-  void addColumn(String table, String column, [String type = 'TEXT']) {
-    if (!_columnExists(db, table, column)) {
-      db.execute('ALTER TABLE $table ADD COLUMN $column $type');
-    }
-  }
+  void addColumn(String table, String column, [String type = 'TEXT']) =>
+      _addColumn(db, table, column, type);
 
   db.execute(_historySchema);
   db.execute(_accountTables);
@@ -143,6 +151,29 @@ CREATE TABLE IF NOT EXISTS scheduled_posts (
 CREATE INDEX IF NOT EXISTS idx_scheduled_posts_status_time
   ON scheduled_posts(status, scheduled_at_utc);
   ''');
+  db.select('''
+    SELECT id, group_id, title, scheduled_at_utc, timezone_name, status,
+           snapshot_json, last_run_id, claimed_by, claimed_at_utc,
+           error_message_safe, created_at_utc, updated_at_utc
+    FROM scheduled_posts LIMIT 0
+  ''');
+}
+
+// Fresh and upgraded workspaces use the same column definitions.
+void _upgradeToV5(Database db) {
+  _addColumn(db, 'media_items', 'sharpness_score', 'REAL');
+  _addColumn(db, 'media_items', 'is_culled', 'INTEGER NOT NULL DEFAULT 0');
+  _addColumn(db, 'media_items', 'cull_reason');
+  _addColumn(db, 'media_items', 'burst_group_id');
+  _addColumn(db, 'post_groups', 'watermark_json');
+  _addColumn(db, 'platform_drafts', 'language_config_json');
+  _addColumn(db, 'platform_drafts', 'language_variants_json');
+}
+
+void _upgradeToV6(Database db) {
+  _addColumn(db, 'media_items', 'media_kind', "TEXT NOT NULL DEFAULT 'photo'");
+  _addColumn(db, 'media_items', 'video_metadata_json');
+  _addColumn(db, 'publish_targets', 'intermediate_upload_id');
 }
 
 const _historySchema = '''

@@ -71,7 +71,9 @@ final class PublishEngine {
         return;
       }
 
-      if (cancelToken.isCancelled) {
+      final allCulled =
+          fullJob.hadMediaBeforeCulling && fullJob.mediaItems.isEmpty;
+      if (cancelToken.isCancelled || allCulled) {
         apply(
           initialTarget.copyWith(
             status: hasRemote
@@ -81,8 +83,10 @@ final class PublishEngine {
                 initialTarget.commentStatus == CommentDeliveryStatus.pending
                 ? CommentDeliveryStatus.failed
                 : initialTarget.commentStatus,
-            errorCode: 'cancelled',
-            errorMessageSafe: 'Publish cancelled',
+            errorCode: cancelToken.isCancelled ? 'cancelled' : 'photo_required',
+            errorMessageSafe: cancelToken.isCancelled
+                ? 'Publish cancelled'
+                : 'Select a photo to publish',
           ),
         );
         return;
@@ -90,8 +94,9 @@ final class PublishEngine {
 
       final singleTargetJob = PublishJob(
         runId: run.id,
-        group: group,
-        mediaItems: mediaItems,
+        group: fullJob.group,
+        mediaItems: fullJob.mediaItems,
+        hadMediaBeforeCulling: fullJob.hadMediaBeforeCulling,
         targets: {platform: initialTarget},
         skipOversizedTelegramOriginals: skipOversizedTelegramOriginals,
       );
@@ -100,6 +105,8 @@ final class PublishEngine {
         PublishTargetStatus status, {
         String? detail,
         String? destinationId,
+        String? intermediateUploadId,
+        bool clearIntermediateUploadId = false,
         String? remotePostId,
         bool? isSandbox,
         List<String>? remotePostIds,
@@ -124,6 +131,13 @@ final class PublishEngine {
             status: effectiveStatus,
             detail: detail == null ? latest.detail : _safe(detail),
             isSandbox: isSandbox,
+            intermediateUploadId:
+                clearIntermediateUploadId ||
+                    (remotePostId?.trim().isNotEmpty ?? false) ||
+                    (remotePostIds?.any((id) => id.trim().isNotEmpty) ?? false)
+                ? null
+                : _safeNullable(intermediateUploadId) ??
+                      latest.intermediateUploadId,
             remotePostId: _safeNullable(remotePostId),
             destinationId: _safeNullable(destinationId),
             remotePostIds: remotePostIds?.map(_safe).toList() ?? const [],
@@ -149,7 +163,12 @@ final class PublishEngine {
             latest.effectiveRemotePostIds.isNotEmpty ||
             result.remotePostIds.any((id) => id.trim().isNotEmpty) ||
             (result.remotePostId?.trim().isNotEmpty ?? false);
+        final uploadId =
+            _safeNullable(result.intermediateUploadId) ??
+            latest.intermediateUploadId;
         final effectiveStatus = switch (result.status) {
+          PublishTargetStatus.published when !confirmed && uploadId != null =>
+            PublishTargetStatus.failed,
           PublishTargetStatus.published ||
           PublishTargetStatus.partialFailed => result.status,
           _ =>
@@ -170,6 +189,7 @@ final class PublishEngine {
         apply(
           latest.copyWith(
             status: effectiveStatus,
+            intermediateUploadId: confirmed ? null : uploadId,
             remotePostId: _safeNullable(result.remotePostId),
             destinationId: _safeNullable(result.destinationId),
             isSandbox: result.isSandbox,

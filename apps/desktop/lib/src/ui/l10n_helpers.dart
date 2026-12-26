@@ -115,6 +115,39 @@ String formatFileSizeMb(AppLocalizations l10n, int bytes) {
   return l10n.fileSizeMb(mb.toStringAsFixed(1));
 }
 
+String videoTime(int milliseconds, {bool padded = false}) {
+  final duration = Duration(milliseconds: milliseconds);
+  final minutes = duration.inMinutes.toString().padLeft(padded ? 2 : 1, '0');
+  return '$minutes:${(duration.inSeconds % 60).toString().padLeft(2, '0')}';
+}
+
+String historyMediaLabel(
+  AppLocalizations l,
+  PublishRun run,
+  PublishedPostSnapshot? snapshot,
+) {
+  final video = snapshot?.media
+      .where((m) => m.kind == MediaKind.video)
+      .firstOrNull;
+  if (video != null) return l.videoDuration(videoTime(video.durationMs ?? 0));
+  return run.photoCount == 0 ? l.historyText : l.historyPhotos(run.photoCount);
+}
+
+String videoIssueMessage(
+  AppLocalizations l,
+  PlatformKind platform,
+  VideoIssue issue,
+) => switch (issue) {
+  VideoIssue.telegramOver50MiB => l.videoSizeHelp,
+  VideoIssue.singleVideoRequired => l.videoSingle,
+  VideoIssue.unsupportedReelFormat => l.videoReelFormat,
+  VideoIssue.missingMetadata => l.videoNoMetadata,
+  VideoIssue.tooShort =>
+    platform == PlatformKind.instagram ? l.videoTooShortIg : l.videoTooShortPin,
+  VideoIssue.tooLong => l.videoTooLong,
+  VideoIssue.missingPoster => l.videoMissingPoster,
+};
+
 String? _instagramError(AppLocalizations l, String? code) => switch (code) {
   'ig_token_required' => l.igTokenRequired,
   'ig_account_id_required' => l.igAccountIdRequired,
@@ -149,6 +182,37 @@ String formatConnectionMessage(
 }
 
 String? publishErrorMessage(AppLocalizations l, String? code) => switch (code) {
+  'telegram_video_too_large' => l.videoSizeHelp,
+  'ig_invalid_reel' => l.videoInvalidReel,
+  'pin_invalid_video' => l.videoInvalidPin,
+  'pin_media_failed' || 'pin_upload_failed' => l.videoPinFailed,
+  'pin_media_timeout' => l.videoPinTimeout,
+  'invalid_video' => l.videoNoMetadata,
+  'invalid_video_export' || 'video_cover_failed' => l.videoExportFailed,
+  'video_encoder_unavailable' => l.videoUnavailable,
+  'ig_reel_too_short' || 'instagram_video_too_short' => l.videoTooShortIg,
+  'pin_video_too_short' || 'pinterest_video_too_short' => l.videoTooShortPin,
+  'ig_reel_too_long' ||
+  'pin_video_too_long' ||
+  'video_too_long' ||
+  'instagram_video_too_long' ||
+  'pinterest_video_too_long' => l.videoTooLong,
+  'ig_single_video_required' ||
+  'pin_single_video_required' ||
+  'single_video_required' => l.videoSingle,
+  'ig_unsupported_reel_format' ||
+  'unsupported_reel_format' => l.videoReelFormat,
+  'video_metadata_invalid' || 'video_metadata_missing' => l.videoNoMetadata,
+  'video_keyframes_missing' => l.videoNoFrames,
+  'video_poster_missing' || 'pin_video_poster_missing' => l.videoMissingPoster,
+  'video_transcode_failed' || 'video_export_failed' => l.videoExportFailed,
+  'ffmpeg_unavailable' ||
+  'ffprobe_unavailable' ||
+  'video_probe_failed' => l.videoUnavailable,
+  'watermark_invalid' => l.watermarkInvalid,
+  'watermark_unavailable' => l.watermarkUnavailable,
+  'watermark_logo_tampered' => l.watermarkLogoTampered,
+  'watermark_corrupt' => l.watermarkCorrupt,
   'ig_target_account_mismatch' => l.igTargetAccountMismatch,
   'pin_token_persistence_failed' => l.pinTokenPersistenceFailed,
   'ambiguous_legacy_target' => l.ambiguousLegacyTarget,
@@ -191,10 +255,7 @@ String deliveryDetailText(
     'tg_posted_oversized_skipped' => l10n.deliveryTgPostedOversizedSkipped,
     'ig_timeout' => l10n.deliveryIgTimeout,
     'ig_timeout_cleanup_failed' => l10n.deliveryIgTimeoutCleanupFailed,
-    'tg_posted' =>
-      group.tgAttachOriginals && group.mediaIds.isNotEmpty
-          ? l10n.deliveryTgPostedWithOriginals(group.mediaIds.length)
-          : l10n.deliveryTgPosted,
+    'tg_posted' => _telegramDelivery(l10n, vm, group, state),
     'ig_published' => l10n.deliveryIgPublished,
     'ig_published_tunnel' => l10n.deliveryIgPublishedTunnel,
     'ig_published_cleanup_warning' => l10n.deliveryIgPublishedCleanupWarning,
@@ -203,6 +264,25 @@ String deliveryDetailText(
     'pin_published_standard' => l10n.deliveryPinPublishedStandard(boardName),
     _ => state.errorMessageSafe ?? platformLabel(l10n, platform),
   };
+}
+
+String _telegramDelivery(
+  AppLocalizations l,
+  StudioViewModel vm,
+  PostGroup group,
+  PublishTargetState state,
+) {
+  if (state.commentStatus != CommentDeliveryStatus.delivered) {
+    return l.deliveryTgPosted;
+  }
+  final run = vm.targetRunFor(group.id, PlatformKind.telegram);
+  final snapshot = run == null
+      ? null
+      : vm.historyController.snapshotFor(run.id);
+  final count = vm.telegramOriginalCount(group, snapshot: snapshot);
+  return count > 0
+      ? l.deliveryTgPostedWithOriginals(count)
+      : l.deliveryTgPostedOversizedSkipped;
 }
 
 String formatNoticeMessage(AppLocalizations l10n, StudioNotice notice) {
@@ -242,8 +322,13 @@ String formatNoticeMessage(AppLocalizations l10n, StudioNotice notice) {
       platformLabel(l10n, notice.platform ?? PlatformKind.instagram),
     ),
     StudioNoticeKind.aiCancelled => l10n.noticeAiCancelled,
-    StudioNoticeKind.aiFailed => l10n.noticeAiFailed(notice.arg1 ?? ''),
+    StudioNoticeKind.aiFailed => l10n.noticeAiFailed(
+      publishErrorMessage(l10n, notice.arg1) ?? notice.arg1 ?? '',
+    ),
     StudioNoticeKind.noTargets => l10n.noticeNoTargets,
+    StudioNoticeKind.allCulled => l10n.allCulled,
+    StudioNoticeKind.invalidWatermark =>
+      publishErrorMessage(l10n, notice.arg1) ?? l10n.invalidWatermark,
     StudioNoticeKind.noPending => l10n.noticeNoPending,
     StudioNoticeKind.publishPartial => l10n.noticePublishPartial,
     StudioNoticeKind.publishSuccess => l10n.noticePublishSuccess,
@@ -270,6 +355,9 @@ String formatNoticeMessage(AppLocalizations l10n, StudioNotice notice) {
     StudioNoticeKind.importNoneFound => l10n.noticeImportNoneFound,
     StudioNoticeKind.importCancelled => l10n.noticeImportCancelled,
     StudioNoticeKind.importFailed => l10n.noticeImportFailed,
+    StudioNoticeKind.videoUnavailable => l10n.videoUnavailable,
+    StudioNoticeKind.videoEditFailed => l10n.videoEditFailed,
+    StudioNoticeKind.videoBlocked => l10n.videoBlocked,
     StudioNoticeKind.mediaCoreUnavailable => l10n.noticeMediaCoreUnavailable,
     StudioNoticeKind.groupSplit => l10n.noticeGroupSplit(notice.arg1 ?? ''),
     StudioNoticeKind.groupMerged => l10n.noticeGroupMerged(

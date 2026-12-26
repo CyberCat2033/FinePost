@@ -1,5 +1,8 @@
 part of 'sqlite_workspace_repository.dart';
 
+// Only the updater writes these keys, independently of AppSettings.
+const _updateKeys = "'autoCheckUpdates','notifyUpdates','appUpdateState'";
+
 final _rawCredential = RegExp(
   r'^(?:[0-9a-fA-F]{32,64}$|IGAA|IGQV|EAAG|pina_|pinr_|ghp_|github_pat_)',
 );
@@ -34,6 +37,13 @@ void _validateInstagramId(InstagramAuthMode mode, String id) {
 }
 
 Map<String, Object> _encodeSettings(AppSettings settings) {
+  _checkedMetadata(settings.videoExport.ffmpegPath);
+  _checkedMetadata(settings.videoExport.ffprobePath);
+  _checkedMetadata(settings.defaultWatermark.text);
+  _checkedMetadata(settings.defaultWatermark.logoPath);
+  for (final config in settings.defaultCaptionLanguages.values) {
+    _checkedMetadata(config.bilingualSeparator);
+  }
   // Explicit allowlist. Newly introduced domain fields require an opt-in here.
   final values = <String, Object>{
     'canvasMode': settings.canvasMode.name,
@@ -41,6 +51,14 @@ Map<String, Object> _encodeSettings(AppSettings settings) {
     'aiBaseUrl': settings.aiBaseUrl,
     'aiModel': settings.aiModel,
     'clusteringSensitivity': settings.clusteringSensitivity,
+    'defaultWatermark': settings.defaultWatermark.toJson(),
+    'videoExport': settings.videoExport.toJson(),
+    'defaultCaptionLanguages': {
+      for (final entry in settings.defaultCaptionLanguages.entries)
+        entry.key.name: entry.value.toJson(),
+    },
+    'cullBlurThreshold': settings.cullBlurThreshold,
+    'cullBurstHammingThreshold': settings.cullBurstHammingThreshold,
     'defaultStripGps': settings.defaultStripGps,
     'defaultIncludeExifInAi': settings.defaultIncludeExifInAi,
     'defaultTgAttachOriginals': settings.defaultTgAttachOriginals,
@@ -98,9 +116,32 @@ Map<String, Object> _encodeSettings(AppSettings settings) {
 
 AppSettings _decodeSettings(Map<String, Object?> values) {
   const defaults = AppSettings();
+  final languages = values['defaultCaptionLanguages'];
+  final blur = _number(values['cullBlurThreshold']);
+  final hamming = values['cullBurstHammingThreshold'];
   final activePresetId = values['activePresetId'] as String?;
   return AppSettings(
     activePresetId: activePresetId == '' ? null : activePresetId,
+    videoExport:
+        _decodeObject(values['videoExport'], VideoExportSettings.fromJson) ??
+        defaults.videoExport,
+    defaultWatermark:
+        _decodeObject(values['defaultWatermark'], WatermarkConfig.fromJson) ??
+        defaults.defaultWatermark,
+    defaultCaptionLanguages: Map.unmodifiable({
+      if (languages is Map<String, Object?>)
+        for (final platform in PlatformKind.values)
+          platform: ?_decodeObject(
+            languages[platform.name],
+            PlatformLanguageConfig.fromJson,
+          ),
+    }),
+    cullBlurThreshold: blur != null && blur >= 0
+        ? blur
+        : defaults.cullBlurThreshold,
+    cullBurstHammingThreshold: hamming is int && hamming >= 0 && hamming <= 64
+        ? hamming
+        : defaults.cullBurstHammingThreshold,
     canvasMode: CanvasModePreference.values.byName(
       values['canvasMode'] as String? ?? defaults.canvasMode.name,
     ),

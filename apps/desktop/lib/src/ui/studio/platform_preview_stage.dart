@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../state/studio_view_model.dart';
 import '../l10n_helpers.dart';
 import 'media_thumbnail_image.dart';
+import 'watermark_overlay.dart';
 
 class PlatformPreviewStage extends StatelessWidget {
   const PlatformPreviewStage({
@@ -74,6 +75,7 @@ class PlatformPreviewStage extends StatelessWidget {
                       ),
                       FpSegmentedPill<PreviewDeviceMode>(
                         key: const Key('device_mode_switcher'),
+                        expand: isNarrow,
                         semanticLabel: l10n.previewDeviceSwitcherSemantics,
                         compact: true,
                         selected: device,
@@ -150,38 +152,45 @@ class PlatformPreviewStage extends StatelessWidget {
                                       ? context.semanticColors.studioWash
                                       : scheme.surfaceContainerLow,
                                 ),
-                                child: SingleChildScrollView(
-                                  child: FpSharedAxisSwitcher(
-                                    transitionType:
-                                        SharedAxisTransitionType.horizontal,
-                                    child: KeyedSubtree(
-                                      key: ValueKey<String>(
-                                        '${group.id}_${channel.name}',
-                                      ),
-                                      child: switch (channel) {
-                                        PlatformKind.telegram => _TelegramProof(
-                                          viewModel: viewModel,
-                                          onMenuStateChanged:
-                                              onMenuStateChanged,
-                                          group: group,
+                                child: LayoutBuilder(
+                                  builder: (context, viewport) =>
+                                      SingleChildScrollView(
+                                        child: FpSharedAxisSwitcher(
+                                          transitionType:
+                                              SharedAxisTransitionType
+                                                  .horizontal,
+                                          child: KeyedSubtree(
+                                            key: ValueKey<String>(
+                                              '${group.id}_${channel.name}',
+                                            ),
+                                            child: switch (channel) {
+                                              PlatformKind.telegram =>
+                                                _TelegramProof(
+                                                  viewModel: viewModel,
+                                                  onMenuStateChanged:
+                                                      onMenuStateChanged,
+                                                  group: group,
+                                                ),
+                                              PlatformKind.instagram =>
+                                                _InstagramProof(
+                                                  viewportHeight:
+                                                      viewport.maxHeight,
+                                                  viewModel: viewModel,
+                                                  onMenuStateChanged:
+                                                      onMenuStateChanged,
+                                                  group: group,
+                                                ),
+                                              PlatformKind.pinterest =>
+                                                _PinterestProof(
+                                                  viewModel: viewModel,
+                                                  onMenuStateChanged:
+                                                      onMenuStateChanged,
+                                                  group: group,
+                                                ),
+                                            },
+                                          ),
                                         ),
-                                        PlatformKind.instagram =>
-                                          _InstagramProof(
-                                            viewModel: viewModel,
-                                            onMenuStateChanged:
-                                                onMenuStateChanged,
-                                            group: group,
-                                          ),
-                                        PlatformKind.pinterest =>
-                                          _PinterestProof(
-                                            viewModel: viewModel,
-                                            onMenuStateChanged:
-                                                onMenuStateChanged,
-                                            group: group,
-                                          ),
-                                      },
-                                    ),
-                                  ),
+                                      ),
                                 ),
                               ),
                             ),
@@ -579,8 +588,9 @@ class _TelegramProofState extends State<_TelegramProof> {
     final scheme = context.colorScheme;
     final textTheme = context.textTheme;
     final group = widget.group;
-    final photos = widget.viewModel.orderedPhotosOf(group);
-    final activePhoto = widget.viewModel.activePhotoOf(group);
+    final mark = widget.viewModel.effectiveWatermarkFor(group);
+    final photos = widget.viewModel.keptPhotosOf(group);
+    final activePhoto = widget.viewModel.previewPhotoOf(group);
     final draft = group.drafts[PlatformKind.telegram];
     final timeLabel = formatGroupTime(l10n, group);
     final configuredChannel = widget.viewModel.settings.telegramChannelId
@@ -596,6 +606,9 @@ class _TelegramProofState extends State<_TelegramProof> {
         (channel != null || configuredChannel.isNotEmpty) &&
         !widget.viewModel.resolvedTelegramHasDiscussionOf(group);
     final skipOversized = widget.viewModel.skipOversizedTelegramOriginals;
+    final discussion = l10n.previewDiscussionSummary(
+      widget.viewModel.telegramOriginalCount(group),
+    );
 
     return Padding(
       padding: const EdgeInsets.all(14),
@@ -632,12 +645,16 @@ class _TelegramProofState extends State<_TelegramProof> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   if (photos.isNotEmpty) ...<Widget>[
-                    _TelegramAlbumGrid(
-                      photos: photos,
-                      activePhotoId: activePhoto?.id,
-                      onSelect: (photoId) =>
-                          widget.viewModel.selectPhoto(group.id, photoId),
-                    ),
+                    if (widget.viewModel.videoOf(group) case final clip?)
+                      _VideoProof(media: clip, platform: PlatformKind.telegram)
+                    else
+                      _TelegramAlbumGrid(
+                        watermark: mark,
+                        photos: photos,
+                        activePhotoId: activePhoto?.id,
+                        onSelect: (photoId) =>
+                            widget.viewModel.selectPhoto(group.id, photoId),
+                      ),
                     const SizedBox(height: 10),
                   ],
                   Text(
@@ -658,7 +675,9 @@ class _TelegramProofState extends State<_TelegramProof> {
             ),
           ),
           const SizedBox(height: 12),
-          if (photos.isNotEmpty && group.tgAttachOriginals)
+          if (photos.isNotEmpty &&
+              group.tgAttachOriginals &&
+              widget.viewModel.videoOf(group) == null)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -666,7 +685,7 @@ class _TelegramProofState extends State<_TelegramProof> {
                   container: true,
                   button: true,
                   expanded: _discussionExpanded,
-                  label: l10n.previewDiscussionSummary(photos.length),
+                  label: discussion,
                   child: InkWell(
                     key: const Key('telegram_discussion_tile'),
                     borderRadius: AppRadii.xsBorder,
@@ -691,7 +710,7 @@ class _TelegramProofState extends State<_TelegramProof> {
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
-                                l10n.previewDiscussionSummary(photos.length),
+                                discussion,
                                 style: textTheme.labelLarge?.copyWith(
                                   color: scheme.primary,
                                   fontWeight: FontWeight.w600,
@@ -744,6 +763,29 @@ class _TelegramProofState extends State<_TelegramProof> {
                                 const SizedBox(height: 6),
                                 for (final photo in photos) ...<Widget>[
                                   const SizedBox(height: 4),
+                                  if (mark.isEnabled)
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: ClipRRect(
+                                        borderRadius: AppRadii.xsBorder,
+                                        child: SizedBox(
+                                          width: 84,
+                                          height: 56,
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              MediaThumbnailImage(
+                                                media: photo,
+                                                fit: BoxFit.cover,
+                                                cacheWidth: 168,
+                                              ),
+                                              if (mark.applyToTelegramOriginals)
+                                                WatermarkOverlay(config: mark),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   Builder(
                                     builder: (context) {
                                       final isOversized =
@@ -930,7 +972,9 @@ class _TelegramProofState extends State<_TelegramProof> {
 }
 
 class _TelegramAlbumGrid extends StatelessWidget {
+  final WatermarkConfig watermark;
   const _TelegramAlbumGrid({
+    required this.watermark,
     required this.photos,
     required this.activePhotoId,
     required this.onSelect,
@@ -942,6 +986,7 @@ class _TelegramAlbumGrid extends StatelessWidget {
 
   Widget _tile(BuildContext context, MediaItem photo) {
     return _TelegramAlbumTile(
+      watermark: watermark,
       photo: photo,
       isSelected: photo.id == activePhotoId,
       onTap: () => onSelect(photo.id),
@@ -1016,7 +1061,9 @@ class _TelegramAlbumGrid extends StatelessWidget {
 }
 
 class _InstagramProof extends StatefulWidget {
+  final double viewportHeight;
   const _InstagramProof({
+    required this.viewportHeight,
     required this.viewModel,
     required this.group,
     required this.onMenuStateChanged,
@@ -1052,8 +1099,8 @@ class _InstagramProofState extends State<_InstagramProof> {
     final semantic = context.semanticColors;
     final textTheme = context.textTheme;
     final group = widget.group;
-    final photos = widget.viewModel.orderedPhotosOf(group);
-    final activePhoto = widget.viewModel.activePhotoOf(group);
+    final photos = widget.viewModel.keptPhotosOf(group);
+    final activePhoto = widget.viewModel.previewPhotoOf(group);
     if (activePhoto == null) return const SizedBox.shrink();
 
     final index = photos.indexOf(activePhoto);
@@ -1097,10 +1144,10 @@ class _InstagramProofState extends State<_InstagramProof> {
           Semantics(
             label: activePhoto.fileName,
             onIncrease: photos.length > 1
-                ? () => widget.viewModel.stepPhoto(1)
+                ? () => widget.viewModel.stepPreviewPhoto(1)
                 : null,
             onDecrease: photos.length > 1
-                ? () => widget.viewModel.stepPhoto(-1)
+                ? () => widget.viewModel.stepPreviewPhoto(-1)
                 : null,
             child: GestureDetector(
               key: const Key('instagram_swipe_stage'),
@@ -1110,19 +1157,37 @@ class _InstagramProofState extends State<_InstagramProof> {
               onHorizontalDragEnd: (details) {
                 final velocity = details.primaryVelocity ?? 0;
                 if (velocity < -140 || _dragAccumulated < -32) {
-                  widget.viewModel.stepPhoto(1);
+                  widget.viewModel.stepPreviewPhoto(1);
                 } else if (velocity > 140 || _dragAccumulated > 32) {
-                  widget.viewModel.stepPhoto(-1);
+                  widget.viewModel.stepPreviewPhoto(-1);
                 }
                 _dragAccumulated = 0;
               },
               child: Stack(
                 children: <Widget>[
-                  _InstagramFramedArtwork(
-                    media: activePhoto,
-                    cropMode: group.igCropMode,
-                    showGrid: widget.viewModel.showCropGrid,
-                  ),
+                  if (widget.viewModel.videoOf(group) case final clip?)
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth:
+                              (widget.viewportHeight - 92).clamp(280, 960) *
+                              9 /
+                              16,
+                        ),
+                        child: _VideoProof(
+                          media: clip,
+                          platform: PlatformKind.instagram,
+                          showGuide: widget.viewModel.showReelsSafeZoneOverlay,
+                        ),
+                      ),
+                    )
+                  else
+                    _InstagramFramedArtwork(
+                      watermark: widget.viewModel.effectiveWatermarkFor(group),
+                      media: activePhoto,
+                      cropMode: group.igCropMode,
+                      showGrid: widget.viewModel.showCropGrid,
+                    ),
                   if (photos.length > 1)
                     Positioned(
                       top: 10,
@@ -1156,7 +1221,7 @@ class _InstagramProofState extends State<_InstagramProof> {
             _PhotoPager(
               photos: photos,
               activeIndex: index,
-              onStep: widget.viewModel.stepPhoto,
+              onStep: widget.viewModel.stepPreviewPhoto,
               onSelect: (id) => widget.viewModel.selectPhoto(group.id, id),
             ),
           ],
@@ -1226,7 +1291,9 @@ class _InstagramProofState extends State<_InstagramProof> {
 }
 
 class _InstagramFramedArtwork extends StatelessWidget {
+  final WatermarkConfig watermark;
   const _InstagramFramedArtwork({
+    required this.watermark,
     required this.media,
     required this.cropMode,
     required this.showGrid,
@@ -1309,6 +1376,7 @@ class _InstagramFramedArtwork extends StatelessWidget {
         fit: StackFit.expand,
         children: <Widget>[
           frameBody,
+          if (watermark.isEnabled) WatermarkOverlay(config: watermark),
           if (showGrid)
             IgnorePointer(
               child: CustomPaint(
@@ -1364,8 +1432,8 @@ class _PinterestProof extends StatelessWidget {
     final l10n = context.l10n;
     final scheme = context.colorScheme;
     final textTheme = context.textTheme;
-    final photos = viewModel.orderedPhotosOf(group);
-    final activePhoto = viewModel.activePhotoOf(group);
+    final photos = viewModel.keptPhotosOf(group);
+    final activePhoto = viewModel.previewPhotoOf(group);
     final coverPhoto = viewModel.coverPhotoOf(group);
     final draft = group.drafts[PlatformKind.pinterest];
     final account = viewModel.resolvedAccountOf(group, PlatformKind.pinterest);
@@ -1381,6 +1449,8 @@ class _PinterestProof extends StatelessWidget {
 
     final badgeLabel = draft?.enabled != true
         ? l10n.previewOffBadge
+        : displayPhoto.isVideo
+        ? l10n.videoPin
         : (allPhotos
               ? l10n.previewPinOfTotal(index + 1, photos.length)
               : l10n.previewPinCoverOnly);
@@ -1428,29 +1498,46 @@ class _PinterestProof extends StatelessWidget {
                 tone: standard ? FpStatusTone.neutral : FpStatusTone.warning,
                 showDot: false,
               ),
-              FpStatusBadge(label: badgeLabel, tone: badgeTone, showDot: false),
+              if (!displayPhoto.isVideo || draft?.enabled != true)
+                FpStatusBadge(
+                  label: badgeLabel,
+                  tone: badgeTone,
+                  showDot: false,
+                ),
             ],
           ),
           const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: AppRadii.lgBorder,
-            child: AspectRatio(
-              aspectRatio: displayPhoto.width > 0 && displayPhoto.height > 0
-                  ? (displayPhoto.width / displayPhoto.height).clamp(0.6, 1.8)
-                  : 4 / 3,
-              child: MediaThumbnailImage(
-                media: displayPhoto,
-                fit: BoxFit.cover,
-                preferFullRes: true,
+          if (viewModel.videoOf(group) case final clip?)
+            _VideoProof(media: clip, platform: PlatformKind.pinterest)
+          else
+            ClipRRect(
+              borderRadius: AppRadii.lgBorder,
+              child: AspectRatio(
+                aspectRatio: displayPhoto.width > 0 && displayPhoto.height > 0
+                    ? (displayPhoto.width / displayPhoto.height).clamp(0.6, 1.8)
+                    : 4 / 3,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    MediaThumbnailImage(
+                      media: displayPhoto,
+                      fit: BoxFit.cover,
+                      preferFullRes: true,
+                    ),
+                    if (viewModel.effectiveWatermarkFor(group).isEnabled)
+                      WatermarkOverlay(
+                        config: viewModel.effectiveWatermarkFor(group),
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
           if (allPhotos && photos.length > 1) ...<Widget>[
             const SizedBox(height: 8),
             _PhotoPager(
               photos: photos,
               activeIndex: index,
-              onStep: viewModel.stepPhoto,
+              onStep: viewModel.stepPreviewPhoto,
               onSelect: (id) => viewModel.selectPhoto(group.id, id),
             ),
           ],
@@ -1535,6 +1622,151 @@ class _PinterestProof extends StatelessWidget {
   }
 }
 
+class _VideoProof extends StatelessWidget {
+  const _VideoProof({
+    required this.media,
+    required this.platform,
+    this.showGuide = false,
+  });
+  final MediaItem media;
+  final PlatformKind platform;
+  final bool showGuide;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final scheme = context.colorScheme;
+    final reel = platform == PlatformKind.instagram;
+    final ratio =
+        media.video?.effectiveAspectRatio(media.width, media.height) ?? 16 / 9;
+    return ClipRRect(
+      key: Key('video_preview_${platform.name}'),
+      borderRadius: AppRadii.mdBorder,
+      child: AspectRatio(
+        aspectRatio: reel ? 9 / 16 : ratio.clamp(9 / 16, 2.0),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(
+              color: scheme.surfaceContainerHighest,
+              child: MediaThumbnailImage(
+                media: media,
+                fit: reel ? BoxFit.cover : BoxFit.contain,
+              ),
+            ),
+            if (reel && showGuide)
+              LayoutBuilder(
+                key: const Key('reels_safe_zone'),
+                builder: (context, size) {
+                  final top = size.maxHeight * .14;
+                  final bottom = size.maxHeight * .25;
+                  final right = size.maxWidth * .17;
+                  final shade = ColoredBox(
+                    color: scheme.scrim.withValues(alpha: .5),
+                  );
+                  return Stack(
+                    children: [
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: top,
+                        child: shade,
+                      ),
+                      Positioned(
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        height: bottom,
+                        child: shade,
+                      ),
+                      Positioned(
+                        top: top,
+                        bottom: bottom,
+                        right: 0,
+                        width: right,
+                        child: shade,
+                      ),
+                      Positioned(
+                        top: top,
+                        bottom: bottom,
+                        left: 0,
+                        right: right,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: scheme.primaryContainer.withValues(
+                                alpha: .95,
+                              ),
+                              width: 2,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            Center(
+              child: CircleAvatar(
+                radius: 23,
+                backgroundColor: scheme.surface.withValues(alpha: .85),
+                foregroundColor: scheme.onSurface,
+                child: const Icon(Icons.play_arrow_rounded, size: 32),
+              ),
+            ),
+            Positioned(
+              left: 10,
+              right: 10,
+              top: 10,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  FpStatusBadge(
+                    label: videoTime(media.video?.durationMs ?? 0),
+                    icon: Icons.videocam_outlined,
+                  ),
+                  FpStatusBadge(
+                    showDot: false,
+                    label: switch (platform) {
+                      PlatformKind.telegram => l.videoStreaming,
+                      PlatformKind.instagram => l.videoReels,
+                      PlatformKind.pinterest => l.videoPin,
+                    },
+                  ),
+                ],
+              ),
+            ),
+            if (reel)
+              Positioned(
+                bottom: 16,
+                right: 10,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.surface.withValues(alpha: .75),
+                    borderRadius: AppRadii.pillBorder,
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Column(
+                      spacing: 12,
+                      children: [
+                        Icon(Icons.favorite_border),
+                        Icon(Icons.chat_bubble_outline),
+                        Icon(Icons.send_outlined),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _PhotoPager extends StatelessWidget {
   const _PhotoPager({
     required this.photos,
@@ -1591,7 +1823,9 @@ class _PhotoPager extends StatelessWidget {
 }
 
 class _TelegramAlbumTile extends StatefulWidget {
+  final WatermarkConfig watermark;
   const _TelegramAlbumTile({
+    required this.watermark,
     required this.photo,
     required this.isSelected,
     required this.onTap,
@@ -1634,6 +1868,8 @@ class _TelegramAlbumTileState extends State<_TelegramAlbumTile> {
                   fit: BoxFit.cover,
                   preferFullRes: true,
                 ),
+                if (widget.watermark.isEnabled)
+                  WatermarkOverlay(config: widget.watermark),
                 if (showRing)
                   IgnorePointer(
                     child: DecoratedBox(

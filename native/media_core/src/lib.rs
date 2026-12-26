@@ -5,12 +5,14 @@ pub mod export;
 pub mod ffi;
 pub mod hash;
 pub mod image_ops;
+mod watermark;
 
 pub use embedding::{Embedding, compute_embedding};
 pub use export::{
     CropMode, CropRect, ExportRequest, ExportResult, compute_crop_rect, export_for_platform,
 };
 pub use image_ops::{generate_thumbnail, prepare_vlm_image};
+pub use watermark::{WatermarkAnchor, WatermarkMode, WatermarkSpec};
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -37,6 +39,7 @@ pub struct ImportItem {
     pub exif: exif::ExifSummary,
     pub sha256: Option<String>,
     pub phash: Option<String>,
+    pub sharpness_score: Option<f64>,
     pub thumbnail_path: Option<PathBuf>,
     pub embedding: Option<Vec<f32>>,
     pub embedding_model: Option<&'static str>,
@@ -48,6 +51,7 @@ fn import_item(item: &mut ImportItem, req: &ImportRequest) -> Result<()> {
     let photo = image_ops::decode(&item.source_path, true)?;
     item.file_size_bytes = photo.file_size_bytes;
     (item.width, item.height) = photo.pixels.dimensions();
+    item.sharpness_score = Some(image_ops::sharpness_score(&photo.pixels)?);
     if let Some(tags) = &photo.metadata {
         item.exif = exif::summary(tags);
         item.captured_at_ms = exif::captured_at_ms(tags);

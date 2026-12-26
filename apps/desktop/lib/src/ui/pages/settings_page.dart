@@ -6,14 +6,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../state/studio_view_model.dart';
+import '../../update/app_update_controller.dart';
+import '../../update/app_update_view.dart';
 import '../l10n_helpers.dart';
+import '../studio/caption_language_pills.dart';
+import '../studio/media_tool_controls.dart';
 
 part 'settings_accounts_card.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.viewModel});
+  const SettingsPage({
+    super.key,
+    required this.viewModel,
+    this.appUpdateController,
+  });
 
   final StudioViewModel viewModel;
+  final AppUpdateController? appUpdateController;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -64,11 +73,14 @@ class _SettingsPageState extends State<SettingsPage> {
     listenable: vm,
     builder: (context, _) => LayoutBuilder(
       builder: (context, constraints) {
+        final updates = widget.appUpdateController;
         final appearance = _appearance();
         final ai = _ai();
         final defaults = _defaults();
         final platforms = _platforms();
         final staging = _staging();
+        final mediaTools = _mediaTools();
+        final video = _videoSettings();
         final siglip = _SiglipModelCard(viewModel: vm);
 
         Widget stack(List<Widget> cards) => Column(
@@ -88,6 +100,8 @@ class _SettingsPageState extends State<SettingsPage> {
               constraints: const BoxConstraints(maxWidth: 1120),
               child: textScale <= 1.6 && constraints.maxWidth >= twoColThreshold
                   ? stack([
+                      if (updates != null)
+                        AppUpdateSettingsCard(controller: updates),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 16,
@@ -96,14 +110,20 @@ class _SettingsPageState extends State<SettingsPage> {
                           Expanded(child: ai),
                         ],
                       ),
+                      mediaTools,
+                      video,
                       platforms,
                       staging,
                       siglip,
                     ])
                   : stack([
+                      if (updates != null)
+                        AppUpdateSettingsCard(controller: updates),
                       appearance,
                       ai,
                       defaults,
+                      mediaTools,
+                      video,
                       platforms,
                       staging,
                       siglip,
@@ -393,6 +413,116 @@ class _SettingsPageState extends State<SettingsPage> {
     ]);
   }
 
+  Widget _videoSettings() {
+    final l = context.l10n;
+    final config = vm.settings.videoExport;
+    final tools = vm.videoToolStatus;
+    final encoders =
+        tools?.availableHardwareEncoders
+            .where((encoder) => encoder != VideoHardwareEncoder.cpu)
+            .map((encoder) => encoder.name.toUpperCase())
+            .join(' · ') ??
+        '';
+    String? executable(String text) => text.trim().isEmpty ? null : text;
+    return _card(l.videoSettings, [
+      _note(l.videoPathNote),
+      _input(
+        'video_ffmpeg_path',
+        l.videoFfmpegPath,
+        config.ffmpegPath ?? '',
+        (text) => vm.updateVideoExportSettings(
+          config.copyWith(ffmpegPath: executable(text)),
+        ),
+        entityId: 'video',
+      ),
+      _input(
+        'video_ffprobe_path',
+        l.videoFfprobePath,
+        config.ffprobePath ?? '',
+        (text) => vm.updateVideoExportSettings(
+          config.copyWith(ffprobePath: executable(text)),
+        ),
+        entityId: 'video',
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.tonalIcon(
+          key: const Key('video_check_tools'),
+          onPressed: vm.checkingVideoTools ? null : () => vm.probeVideoTools(),
+          icon: const Icon(Icons.fact_check_outlined),
+          label: Text(l.videoCheck),
+        ),
+      ),
+      if (vm.checkingVideoTools)
+        const FpLinearProgress()
+      else if (tools != null)
+        Semantics(
+          liveRegion: true,
+          child: tools.ffmpegAvailable && tools.ffprobeAvailable
+              ? Text(
+                  l.videoVersions(
+                    tools.ffmpegVersion ?? l.statusReady,
+                    tools.ffprobeVersion ?? l.statusReady,
+                  ),
+                )
+              : Text(
+                  l.videoToolsMissing,
+                  style: context.textTheme.bodyMedium?.copyWith(
+                    color: context.colorScheme.error,
+                  ),
+                ),
+        ),
+      const Divider(),
+      SwitchListTile(
+        key: const Key('video_default_strip'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(l.videoSettingsStrip),
+        value: config.stripMetadata,
+        onChanged: (value) =>
+            vm.updateVideoExportSettings(config.copyWith(stripMetadata: value)),
+      ),
+      SwitchListTile(
+        key: const Key('video_settings_transcode'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(l.videoSettingsAuto),
+        value: config.autoTranscodeTelegramOver50Mb,
+        onChanged: (value) => vm.updateVideoExportSettings(
+          config.copyWith(autoTranscodeTelegramOver50Mb: value),
+        ),
+      ),
+      SwitchListTile(
+        key: const Key('video_hardware'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(l.videoSettingsHardware),
+        subtitle: Text(l.videoHardwareWarning),
+        value: config.enableHardwareEncoding,
+        onChanged: (value) => vm.updateVideoExportSettings(
+          config.copyWith(enableHardwareEncoding: value),
+        ),
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          key: const Key('video_detect_hardware'),
+          onPressed: vm.checkingVideoTools
+              ? null
+              : () => vm.probeVideoTools(probeHardware: true),
+          icon: const Icon(Icons.memory),
+          label: Text(l.videoDetect),
+        ),
+      ),
+      if (!vm.checkingVideoTools &&
+          vm.checkedVideoHardware &&
+          tools?.ffmpegAvailable == true)
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            encoders.isEmpty ? l.videoNoHardware : l.videoEncoders(encoders),
+          ),
+        ),
+    ], key: const Key('video_settings'));
+  }
+
   Widget _defaults() {
     final l = context.l10n;
     final s = vm.settings;
@@ -441,6 +571,24 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     ], key: const Key('settings_defaults_card'));
+  }
+
+  Widget _mediaTools() {
+    final l = context.l10n;
+    final heading = context.textTheme.titleSmall;
+    return _card(l.mediaToolsTitle, [
+      Text(l.watermarkDefault, style: heading),
+      WatermarkControls(
+        config: vm.settings.defaultWatermark,
+        onChanged: vm.setDefaultWatermark,
+      ),
+      const Divider(),
+      Text(l.captionDefaults, style: heading),
+      CaptionLanguagePills(viewModel: vm, defaults: true),
+      const Divider(),
+      Text(l.cullDefaults, style: heading),
+      CullingThresholds(viewModel: vm),
+    ], key: const Key('settings_media_tools'));
   }
 
   Widget _staging() {

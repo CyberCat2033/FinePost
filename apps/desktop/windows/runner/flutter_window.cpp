@@ -1,6 +1,12 @@
 #include "flutter_window.h"
 
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
+#include <shellapi.h>
+
 #include <optional>
+
+#include "utils.h"
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -26,6 +32,7 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  DragAcceptFiles(GetHandle(), TRUE);
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -62,6 +69,27 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_DROPFILES: {
+      const auto drop = reinterpret_cast<HDROP>(wparam);
+      flutter::EncodableList paths;
+      const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+      for (UINT i = 0; i < count; ++i) {
+        const UINT size = DragQueryFileW(drop, i, nullptr, 0) + 1;
+        std::vector<wchar_t> path(size);
+        if (DragQueryFileW(drop, i, path.data(), size)) {
+          paths.emplace_back(Utf8FromUtf16(path.data()));
+        }
+      }
+      DragFinish(drop);
+      if (flutter_controller_ && !paths.empty()) {
+        flutter::MethodChannel<> channel(flutter_controller_->engine()->messenger(),
+                                         "finepost/file_drop",
+                                         &flutter::StandardMethodCodec::GetInstance());
+        channel.InvokeMethod("importPaths",
+                             std::make_unique<flutter::EncodableValue>(paths));
+      }
+      return 0;
+    }
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

@@ -1,5 +1,5 @@
 use crate::{
-    Result,
+    Result, WatermarkSpec,
     image_ops::{atomic_write, contain, decode, encode, resize},
 };
 use fast_image_resize::images::CroppedImage;
@@ -66,6 +66,7 @@ pub struct ExportRequest {
     pub strip_gps: bool,
     pub max_edge: u32,
     pub jpeg_quality: u8,
+    pub watermark: Option<WatermarkSpec>,
 }
 
 fn strip_by_default() -> bool {
@@ -79,6 +80,7 @@ pub struct ExportResult {
     pub height: u32,
     pub file_size_bytes: u64,
     pub gps_stripped: bool,
+    pub watermark_applied: bool,
 }
 
 fn square_fit(image: &RgbImage, max_edge: u32, white: bool) -> Result<RgbImage> {
@@ -121,7 +123,7 @@ pub fn export_for_platform(req: &ExportRequest) -> Result<ExportResult> {
     let photo = decode(&req.source_path, false)?;
     let img = photo.pixels;
     let (w, h) = img.dimensions();
-    let image = match req.crop_mode {
+    let mut image = match req.crop_mode {
         CropMode::FitWhite => square_fit(&img, req.max_edge, true)?,
         CropMode::FitBlur => square_fit(&img, req.max_edge, false)?,
         CropMode::Original if w.max(h) <= req.max_edge => img,
@@ -130,6 +132,10 @@ pub fn export_for_platform(req: &ExportRequest) -> Result<ExportResult> {
             let crop = CroppedImage::new(&img, rect.x, rect.y, rect.width, rect.height)?;
             contain(&crop, req.max_edge)?
         }
+    };
+    let watermark_applied = match &req.watermark {
+        Some(mark) => mark.apply(&mut image)?,
+        None => false,
     };
     let tags = photo.metadata.filter(|_| !req.strip_gps).map(|exif| {
         let mut data = exif.buf().to_vec();
@@ -144,5 +150,6 @@ pub fn export_for_platform(req: &ExportRequest) -> Result<ExportResult> {
         height: image.height(),
         file_size_bytes: bytes.len() as u64,
         gps_stripped: req.strip_gps,
+        watermark_applied,
     })
 }

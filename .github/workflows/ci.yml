@@ -47,12 +47,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check workspace boundaries, versions, and Python tooling tests
-        run: |
-          python3 tool/check_workspace.py
-          python3 tool/package_release.py check-version
-          python3 -m unittest -v tool/test_check_workspace.py tool/test_package_release.py
-
       - name: Set up Flutter
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
@@ -63,8 +57,15 @@ jobs:
       - name: Resolve Dart workspace dependencies
         run: flutter pub get --enforce-lockfile
 
+      - name: Check workspace boundaries, versions, and Python tooling tests
+        run: |
+          python3 tool/generate_app_update.py --check
+          python3 tool/check_workspace.py
+          python3 tool/package_release.py check-version
+          python3 -m unittest -v tool/test_check_workspace.py tool/test_package_release.py tool/test_generate_app_update.py
+
       - name: Verify Dart formatting
-        run: dart format --output=none --set-exit-if-changed apps packages
+        run: dart format --output=none --set-exit-if-changed apps packages tool/app_update_manifest.dart
 
       - name: Verify generated localizations are up to date
         run: |
@@ -231,7 +232,7 @@ jobs:
         env:
           FINEPOST_MEDIA_CORE_LIB: ${{ github.workspace }}/${{ matrix.native_lib }}
         run: |
-          for pkg in packages/domain packages/media_core packages/storage packages/ai_client packages/platforms; do
+          for pkg in packages/domain packages/app_update packages/media_core packages/storage packages/ai_client packages/platforms; do
             echo "::group::dart test ($pkg)"
             (cd "$pkg" && dart test -r compact)
             echo "::endgroup::"
@@ -282,6 +283,7 @@ jobs:
             VERSION="${BASE_VERSION}-ci.${SHORT_SHA:0:7}"
           fi
 
+          echo "PACKAGE_VERSION=$VERSION" >> "$GITHUB_ENV"
           EXTRA_ARGS=()
           if [ "${{ matrix.target }}" = "windows-x64" ]; then
             EXTRA_ARGS+=(--sqlite-dll "$FINEPOST_SQLITE3_DLL" --vc-redist-dir "$FINEPOST_VC_REDIST_DIR")
@@ -301,6 +303,42 @@ jobs:
           "$PY" tool/package_release.py verify-archive \
             --target "${{ matrix.target }}" \
             --archive "dist/finepost-${VERSION}-${{ matrix.target }}${EXT}"
+
+      - name: Build and verify Windows Inno Setup installer
+        if: matrix.target == 'windows-x64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:PACKAGE_VERSION
+          $numeric = $version.Split('-')[0]
+          $dist = (Resolve-Path dist).Path
+          $stage = Join-Path $env:RUNNER_TEMP 'inno-source'
+          # Use the verified portable bundle including SQLite and the MSVC runtime.
+          Expand-Archive -LiteralPath "$dist\finepost-$version-windows-x64.zip" -DestinationPath $stage
+          $source = Join-Path $stage "finepost-$version-windows-x64"
+          Remove-Item -LiteralPath "$source\install-kind", "$source\install-files.json"
+          function Find-InnoCompiler {
+            $paths = @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+              "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+              (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+            )
+            $paths | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+          }
+          $compiler = Find-InnoCompiler
+          if (-not $compiler) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+            $compiler = Find-InnoCompiler
+          }
+          if (-not $compiler) { throw 'ISCC.exe not found' }
+          & $compiler "/DAppVersion=$version" "/DNumericVersion=$numeric" "/DSourceDir=$source" "/DOutputDir=$dist" packaging\windows\finepost.iss
+          if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
+          $setup = "$dist\finepost-$version-windows-x64-setup.exe"
+          python tool/package_release.py setup-sidecar --archive $setup
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to checksum installer' }
+          python tool/package_release.py verify-archive --target windows-x64-setup --archive $setup
 
       - name: Upload packaged build artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

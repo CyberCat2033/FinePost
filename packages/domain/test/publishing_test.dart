@@ -488,6 +488,7 @@ void main() {
     final unknown = failed.targets[tg]!;
     expect(unknown.isOutcomeUnknown, isTrue);
     expect(unknown.hasUncertainOutcome, isTrue);
+    expect(failed.targets[pin]!.hasUncertainOutcome, isTrue);
     expect(failed.targets[ig]!.hasUncertainOutcome, isFalse);
     final safe = PublishStateMachine.planRetryFailed(failed, group, now: later);
     expect(safe.targets[tg], same(unknown));
@@ -618,6 +619,41 @@ void main() {
         ),
         throwsArgumentError,
       );
+    },
+  );
+
+  test(
+    'engine refuses all-culled jobs before dispatching any target',
+    () async {
+      final group = post([tg, ig]);
+      var calls = 0;
+      final engine = PublishEngine(
+        publishers: {
+          for (final platform in [tg, ig])
+            platform: _FakePublisher(platform, (job, cancel, progress) async {
+              calls++;
+              throw StateError('unexpected dispatch');
+            }),
+        },
+      );
+      final run = await engine.execute(
+        run: initial(group),
+        group: group,
+        mediaItems: [
+          MediaItem(
+            id: 'photo',
+            fileName: 'a.jpg',
+            sourcePath: 'a.jpg',
+            isCulled: true,
+          ),
+        ],
+        cancelToken: CancelToken(),
+      );
+      expect(calls, 0);
+      for (final target in run.targets.values) {
+        expect(target.status, PublishTargetStatus.failed);
+        expect(target.errorCode, 'photo_required');
+      }
     },
   );
 

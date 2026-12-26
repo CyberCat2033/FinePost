@@ -1,5 +1,10 @@
 import 'package:meta/meta.dart';
 
+import 'burst_culler.dart';
+import 'multilingual.dart';
+import 'video.dart';
+import 'watermark.dart';
+
 enum PlatformKind { telegram, instagram, pinterest }
 
 enum InstagramCropMode { original, crop4x5, crop1x1, fitWhite, fitBlur }
@@ -98,6 +103,8 @@ final class MediaItem extends _Value {
     required this.id,
     required this.sourcePath,
     required this.fileName,
+    this.kind = MediaKind.photo,
+    this.video,
     this.fileSizeBytes = 0,
     this.width = 0,
     this.height = 0,
@@ -105,6 +112,10 @@ final class MediaItem extends _Value {
     this.exif = const ExifSummary(),
     this.sha256,
     this.pHash,
+    this.sharpnessScore,
+    this.isCulled = false,
+    this.cullReason,
+    this.burstGroupId,
     this.thumbnailPath,
     List<double>? embedding,
     this.embeddingModel,
@@ -117,6 +128,8 @@ final class MediaItem extends _Value {
   final String id;
   final String sourcePath;
   final String fileName;
+  final MediaKind kind;
+  final VideoMetadata? video;
   final int fileSizeBytes;
   final int width;
   final int height;
@@ -124,6 +137,10 @@ final class MediaItem extends _Value {
   final ExifSummary exif;
   final String? sha256;
   final String? pHash;
+  final double? sharpnessScore;
+  final bool isCulled;
+  final CullReason? cullReason;
+  final String? burstGroupId;
   final String? thumbnailPath;
 
   /// L2-normalized by the media adapter.
@@ -134,10 +151,15 @@ final class MediaItem extends _Value {
   final String? duplicateNote;
   final String? artAssetPath;
 
+  bool get isVideo => kind == MediaKind.video;
+  bool get isPhoto => kind == MediaKind.photo;
+
   MediaItem copyWith({
     String? id,
     String? sourcePath,
     String? fileName,
+    MediaKind? kind,
+    Object? video = _Field.omitted,
     int? fileSizeBytes,
     int? width,
     int? height,
@@ -145,6 +167,10 @@ final class MediaItem extends _Value {
     ExifSummary? exif,
     Object? sha256 = _Field.omitted,
     Object? pHash = _Field.omitted,
+    Object? sharpnessScore = _Field.omitted,
+    bool? isCulled,
+    Object? cullReason = _Field.omitted,
+    Object? burstGroupId = _Field.omitted,
     Object? thumbnailPath = _Field.omitted,
     Object? embedding = _Field.omitted,
     Object? embeddingModel = _Field.omitted,
@@ -156,6 +182,8 @@ final class MediaItem extends _Value {
     id: id ?? this.id,
     sourcePath: sourcePath ?? this.sourcePath,
     fileName: fileName ?? this.fileName,
+    kind: kind ?? this.kind,
+    video: _replace(video, this.video),
     fileSizeBytes: fileSizeBytes ?? this.fileSizeBytes,
     width: width ?? this.width,
     height: height ?? this.height,
@@ -163,6 +191,13 @@ final class MediaItem extends _Value {
     exif: exif ?? this.exif,
     sha256: _replace(sha256, this.sha256),
     pHash: _replace(pHash, this.pHash),
+    sharpnessScore: _replace<num>(
+      sharpnessScore,
+      this.sharpnessScore,
+    )?.toDouble(),
+    isCulled: isCulled ?? this.isCulled,
+    cullReason: _replace(cullReason, this.cullReason),
+    burstGroupId: _replace(burstGroupId, this.burstGroupId),
     thumbnailPath: _replace(thumbnailPath, this.thumbnailPath),
     embedding: _replace(embedding, this.embedding),
     embeddingModel: _replace(embeddingModel, this.embeddingModel),
@@ -177,6 +212,8 @@ final class MediaItem extends _Value {
     id,
     sourcePath,
     fileName,
+    kind,
+    video,
     fileSizeBytes,
     width,
     height,
@@ -184,6 +221,10 @@ final class MediaItem extends _Value {
     exif,
     sha256,
     pHash,
+    sharpnessScore,
+    isCulled,
+    cullReason,
+    burstGroupId,
     thumbnailPath,
     embeddingModel,
     dominantColorHex,
@@ -381,7 +422,10 @@ final class PlatformDraft extends _Value {
     List<String> hashtags = const [],
     this.boardId,
     this.pinterestAllPhotos = false,
-  }) : hashtags = List.unmodifiable(hashtags);
+    this.languageConfig,
+    Map<String, CaptionVariant> languageVariants = const {},
+  }) : hashtags = List.unmodifiable(hashtags),
+       languageVariants = Map.unmodifiable(languageVariants);
 
   final PlatformKind platform;
   final String? accountId;
@@ -392,6 +436,32 @@ final class PlatformDraft extends _Value {
   final List<String> hashtags;
   final String? boardId;
   final bool pinterestAllPhotos;
+  final PlatformLanguageConfig? languageConfig;
+  final Map<String, CaptionVariant> languageVariants;
+
+  PlatformDraft switchLanguage(
+    PlatformLanguageConfig next, {
+    PlatformLanguageConfig? currentEffective,
+  }) {
+    final current =
+        languageConfig ?? currentEffective ?? PlatformLanguageConfig();
+    final variants = {
+      ...languageVariants,
+      current.storageKey: CaptionVariant(
+        caption: caption,
+        title: title,
+        hashtags: hashtags,
+      ),
+    };
+    final selected = variants[next.storageKey];
+    return copyWith(
+      languageConfig: next,
+      languageVariants: variants,
+      caption: selected?.caption ?? '',
+      title: selected?.title ?? '',
+      hashtags: selected?.hashtags ?? const [],
+    );
+  }
 
   PlatformDraft copyWith({
     PlatformKind? platform,
@@ -403,6 +473,8 @@ final class PlatformDraft extends _Value {
     List<String>? hashtags,
     Object? boardId = _Field.omitted,
     bool? pinterestAllPhotos,
+    Object? languageConfig = _Field.omitted,
+    Map<String, CaptionVariant>? languageVariants,
   }) => PlatformDraft(
     platform: platform ?? this.platform,
     accountId: _replace(accountId, this.accountId),
@@ -413,6 +485,8 @@ final class PlatformDraft extends _Value {
     hashtags: hashtags ?? this.hashtags,
     boardId: _replace(boardId, this.boardId),
     pinterestAllPhotos: pinterestAllPhotos ?? this.pinterestAllPhotos,
+    languageConfig: _replace(languageConfig, this.languageConfig),
+    languageVariants: languageVariants ?? this.languageVariants,
   );
 
   @override
@@ -425,6 +499,12 @@ final class PlatformDraft extends _Value {
     title,
     boardId,
     pinterestAllPhotos,
+    languageConfig,
+    languageVariants.length,
+    for (final key in languageVariants.keys.toList()..sort()) ...[
+      key,
+      languageVariants[key],
+    ],
     ...hashtags,
   ];
 }
@@ -444,6 +524,7 @@ final class PostGroup extends _Value {
     this.igCropMode = InstagramCropMode.original,
     this.stripGps = true,
     this.includeExifInAi = false,
+    this.watermarkOverride,
     Map<PlatformKind, PlatformDraft> drafts = const {},
     this.paletteSeed,
   }) : mediaIds = List.unmodifiable(mediaIds),
@@ -462,6 +543,7 @@ final class PostGroup extends _Value {
   final InstagramCropMode igCropMode;
   final bool stripGps;
   final bool includeExifInAi;
+  final WatermarkConfig? watermarkOverride;
   final Map<PlatformKind, PlatformDraft> drafts;
   final String? paletteSeed;
 
@@ -479,6 +561,7 @@ final class PostGroup extends _Value {
     InstagramCropMode? igCropMode,
     bool? stripGps,
     bool? includeExifInAi,
+    Object? watermarkOverride = _Field.omitted,
     Map<PlatformKind, PlatformDraft>? drafts,
     Object? paletteSeed = _Field.omitted,
   }) => PostGroup(
@@ -495,6 +578,7 @@ final class PostGroup extends _Value {
     igCropMode: igCropMode ?? this.igCropMode,
     stripGps: stripGps ?? this.stripGps,
     includeExifInAi: includeExifInAi ?? this.includeExifInAi,
+    watermarkOverride: _replace(watermarkOverride, this.watermarkOverride),
     drafts: drafts ?? this.drafts,
     paletteSeed: _replace(paletteSeed, this.paletteSeed),
   );
@@ -513,6 +597,7 @@ final class PostGroup extends _Value {
     igCropMode,
     stripGps,
     includeExifInAi,
+    watermarkOverride,
     paletteSeed,
     for (final platform in PlatformKind.values) drafts[platform],
     ...mediaIds,
@@ -559,6 +644,11 @@ final class AppSettings extends _Value {
     this.aiBaseUrl = 'http://127.0.0.1:11434/v1',
     this.aiModel = 'gemma4:e4b',
     this.clusteringSensitivity = 0.72,
+    this.defaultWatermark = const WatermarkConfig.off(),
+    this.videoExport = const VideoExportSettings(),
+    this.defaultCaptionLanguages = const {},
+    this.cullBlurThreshold = 35.0,
+    this.cullBurstHammingThreshold = 8,
     this.defaultStripGps = true,
     this.defaultIncludeExifInAi = false,
     this.defaultTgAttachOriginals = false,
@@ -586,6 +676,11 @@ final class AppSettings extends _Value {
   final String aiBaseUrl;
   final String aiModel;
   final double clusteringSensitivity;
+  final WatermarkConfig defaultWatermark;
+  final VideoExportSettings videoExport;
+  final Map<PlatformKind, PlatformLanguageConfig> defaultCaptionLanguages;
+  final double cullBlurThreshold;
+  final int cullBurstHammingThreshold;
   final bool defaultStripGps;
   final bool defaultIncludeExifInAi;
   final bool defaultTgAttachOriginals;
@@ -613,6 +708,11 @@ final class AppSettings extends _Value {
     String? aiBaseUrl,
     String? aiModel,
     double? clusteringSensitivity,
+    WatermarkConfig? defaultWatermark,
+    VideoExportSettings? videoExport,
+    Map<PlatformKind, PlatformLanguageConfig>? defaultCaptionLanguages,
+    double? cullBlurThreshold,
+    int? cullBurstHammingThreshold,
     bool? defaultStripGps,
     bool? defaultIncludeExifInAi,
     bool? defaultTgAttachOriginals,
@@ -639,6 +739,14 @@ final class AppSettings extends _Value {
     aiBaseUrl: aiBaseUrl ?? this.aiBaseUrl,
     aiModel: aiModel ?? this.aiModel,
     clusteringSensitivity: clusteringSensitivity ?? this.clusteringSensitivity,
+    defaultWatermark: defaultWatermark ?? this.defaultWatermark,
+    videoExport: videoExport ?? this.videoExport,
+    defaultCaptionLanguages: Map.unmodifiable(
+      defaultCaptionLanguages ?? this.defaultCaptionLanguages,
+    ),
+    cullBlurThreshold: cullBlurThreshold ?? this.cullBlurThreshold,
+    cullBurstHammingThreshold:
+        cullBurstHammingThreshold ?? this.cullBurstHammingThreshold,
     defaultStripGps: defaultStripGps ?? this.defaultStripGps,
     defaultIncludeExifInAi:
         defaultIncludeExifInAi ?? this.defaultIncludeExifInAi,
@@ -675,6 +783,12 @@ final class AppSettings extends _Value {
     aiBaseUrl,
     aiModel,
     clusteringSensitivity,
+    defaultWatermark,
+    videoExport,
+    for (final platform in PlatformKind.values)
+      defaultCaptionLanguages[platform],
+    cullBlurThreshold,
+    cullBurstHammingThreshold,
     defaultStripGps,
     defaultIncludeExifInAi,
     defaultTgAttachOriginals,
@@ -698,22 +812,37 @@ final class AppSettings extends _Value {
   ];
 }
 
+/// A frozen media frame in history or a scheduled post.
+typedef PublishedMediaFrame = PublishedMediaSnapshot;
+
 final class PublishedMediaSnapshot extends _Value {
   const PublishedMediaSnapshot({
     required this.mediaId,
     required this.fileName,
     required this.sourcePath,
+    this.kind = MediaKind.photo,
+    this.video,
+    int? durationMs,
+    int? coverTimestampMs,
     this.previewPath,
     this.artAssetPath,
     this.width = 0,
     this.height = 0,
     this.sha256,
     this.position = 0,
-  });
+  }) : _legacyDurationMs = durationMs,
+       _legacyCoverTimestampMs = coverTimestampMs;
 
   final String mediaId;
   final String fileName;
   final String sourcePath;
+  final MediaKind kind;
+  final VideoMetadata? video;
+  final int? _legacyDurationMs;
+  final int? _legacyCoverTimestampMs;
+  int? get durationMs => video?.durationMs ?? _legacyDurationMs;
+  int? get coverTimestampMs =>
+      video?.coverTimestampMs ?? _legacyCoverTimestampMs;
   final String? previewPath;
   final String? artAssetPath;
   final int width;
@@ -721,11 +850,50 @@ final class PublishedMediaSnapshot extends _Value {
   final String? sha256;
   final int position;
 
+  factory PublishedMediaSnapshot.fromJson(Map<String, Object?> json) =>
+      PublishedMediaSnapshot(
+        mediaId: json['mediaId'] as String,
+        fileName: json['fileName'] as String,
+        sourcePath: json['sourcePath'] as String,
+        kind: MediaKind.fromWireName(json['kind'] as String?),
+        video: json['video'] == null
+            ? null
+            : VideoMetadata.fromJson(json['video'] as Map<String, Object?>),
+        durationMs: json['durationMs'] as int?,
+        coverTimestampMs: json['coverTimestampMs'] as int?,
+        previewPath: json['previewPath'] as String?,
+        artAssetPath: json['artAssetPath'] as String?,
+        width: json['width'] as int,
+        height: json['height'] as int,
+        sha256: json['sha256'] as String?,
+        position: json['position'] as int,
+      );
+
+  Map<String, Object?> toJson() => {
+    'mediaId': mediaId,
+    'fileName': fileName,
+    'sourcePath': sourcePath,
+    'kind': kind.wireName,
+    'video': ?video?.toJson(),
+    'durationMs': ?durationMs,
+    'coverTimestampMs': ?coverTimestampMs,
+    'previewPath': previewPath,
+    'artAssetPath': artAssetPath,
+    'width': width,
+    'height': height,
+    'sha256': sha256,
+    'position': position,
+  };
+
   @override
   List<Object?> get _fields => [
     mediaId,
     fileName,
     sourcePath,
+    kind,
+    video,
+    durationMs,
+    coverTimestampMs,
     previewPath,
     artAssetPath,
     width,
@@ -770,6 +938,23 @@ final class PublishedTargetSnapshot extends _Value {
   final bool tgAttachOriginals;
   final InstagramCropMode igCropMode;
 
+  Map<String, Object?> toJson() => {
+    'accountId': ?accountId,
+    'destinationId': ?destinationId,
+    'destinationLabel': ?destinationLabel,
+    'destinationAddress': ?destinationAddress,
+    'instagramAuthMode': ?instagramAuthMode?.name,
+    'caption': caption,
+    'title': title,
+    'hashtags': hashtags,
+    'boardId': boardId,
+    'standardAccess': ?standardAccess,
+    'boardName': boardName,
+    'pinterestAllPhotos': pinterestAllPhotos,
+    'tgAttachOriginals': tgAttachOriginals,
+    'igCropMode': igCropMode.name,
+  };
+
   @override
   List<Object?> get _fields => [
     platform,
@@ -797,6 +982,11 @@ final class PublishedPostSnapshot extends _Value {
     this.paletteSeed,
     required this.capturedAt,
     this.stripGps = true,
+    this.skipOversizedTelegramOriginals = false,
+    this.watermark,
+    this.watermarkLogoSha256,
+    this.coverMediaId,
+    this.hasCorruptWatermark = false,
     List<PublishedMediaSnapshot> media = const [],
     Map<PlatformKind, PublishedTargetSnapshot> targets = const {},
   }) : media = List.unmodifiable(media),
@@ -807,8 +997,122 @@ final class PublishedPostSnapshot extends _Value {
   final String? paletteSeed;
   final DateTime capturedAt;
   final bool stripGps;
+  final bool skipOversizedTelegramOriginals;
+  final WatermarkConfig? watermark;
+  final String? watermarkLogoSha256;
+  final String? coverMediaId;
+
+  /// History remains readable, but this capture must never be published.
+  final bool hasCorruptWatermark;
   final List<PublishedMediaSnapshot> media;
   final Map<PlatformKind, PublishedTargetSnapshot> targets;
+
+  factory PublishedPostSnapshot.fromJson(Map<String, Object?> json) {
+    final raw = json['watermark'];
+    final watermark = WatermarkConfig.tryDecodeStored(raw);
+    final captured = json['capturedAt'];
+    final media = json['media'] as List<Object?>? ?? const [];
+    final targets = json['targets'] as Map<String, Object?>? ?? const {};
+    return PublishedPostSnapshot(
+      runId: json['runId'] as String,
+      groupTitle: json['groupTitle'] as String? ?? '',
+      paletteSeed: json['paletteSeed'] as String?,
+      capturedAt: captured is int
+          ? DateTime.fromMicrosecondsSinceEpoch(captured, isUtc: true)
+          : DateTime.parse(captured as String),
+      stripGps: json['stripGps'] as bool? ?? true,
+      watermark: watermark,
+      watermarkLogoSha256: json['watermarkLogoSha256'] as String?,
+      coverMediaId: json['coverMediaId'] as String?,
+      hasCorruptWatermark:
+          (raw != null && watermark == null) ||
+          (json['hasCorruptWatermark'] as bool? ?? false),
+      skipOversizedTelegramOriginals:
+          json['skipOversizedTelegramOriginals'] as bool? ?? false,
+      media: [
+        for (final m in media.cast<Map<String, Object?>>())
+          PublishedMediaSnapshot.fromJson(m),
+      ],
+      targets: targets.cast<String, Map<String, Object?>>().map((key, t) {
+        final platform = PlatformKind.values.byName(key);
+        return MapEntry(
+          platform,
+          PublishedTargetSnapshot(
+            platform: platform,
+            accountId: t['accountId'] as String?,
+            destinationId: t['destinationId'] as String?,
+            destinationLabel: t['destinationLabel'] as String?,
+            destinationAddress: t['destinationAddress'] as String?,
+            instagramAuthMode: t['instagramAuthMode'] == null
+                ? null
+                : InstagramAuthMode.values.byName(
+                    t['instagramAuthMode'] as String,
+                  ),
+            caption: t['caption'] as String,
+            title: t['title'] as String,
+            hashtags: (t['hashtags'] as List<dynamic>).cast<String>(),
+            boardId: t['boardId'] as String?,
+            standardAccess: t['standardAccess'] as bool?,
+            boardName: t['boardName'] as String?,
+            pinterestAllPhotos: t['pinterestAllPhotos'] as bool,
+            tgAttachOriginals: t['tgAttachOriginals'] as bool,
+            igCropMode: InstagramCropMode.values.byName(
+              t['igCropMode'] as String,
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'runId': runId,
+    'groupTitle': groupTitle,
+    'paletteSeed': paletteSeed,
+    'capturedAt': capturedAt.toIso8601String(),
+    'stripGps': stripGps,
+    'skipOversizedTelegramOriginals': skipOversizedTelegramOriginals,
+    'watermark': ?watermark?.toJson(),
+    'watermarkLogoSha256': ?watermarkLogoSha256,
+    'coverMediaId': ?coverMediaId,
+    if (hasCorruptWatermark) 'hasCorruptWatermark': true,
+    'media': [for (final item in media) item.toJson()],
+    'targets': {
+      for (final entry in targets.entries) entry.key.name: entry.value.toJson(),
+    },
+  };
+
+  PublishedPostSnapshot copyWith({
+    String? runId,
+    String? groupTitle,
+    Object? paletteSeed = _Field.omitted,
+    DateTime? capturedAt,
+    bool? stripGps,
+    bool? skipOversizedTelegramOriginals,
+    Object? watermark = _Field.omitted,
+    Object? watermarkLogoSha256 = _Field.omitted,
+    Object? coverMediaId = _Field.omitted,
+    bool? hasCorruptWatermark,
+    List<PublishedMediaSnapshot>? media,
+    Map<PlatformKind, PublishedTargetSnapshot>? targets,
+  }) => PublishedPostSnapshot(
+    runId: runId ?? this.runId,
+    groupTitle: groupTitle ?? this.groupTitle,
+    paletteSeed: _replace(paletteSeed, this.paletteSeed),
+    capturedAt: capturedAt ?? this.capturedAt,
+    stripGps: stripGps ?? this.stripGps,
+    skipOversizedTelegramOriginals:
+        skipOversizedTelegramOriginals ?? this.skipOversizedTelegramOriginals,
+    watermark: _replace(watermark, this.watermark),
+    watermarkLogoSha256: _replace(
+      watermarkLogoSha256,
+      this.watermarkLogoSha256,
+    ),
+    coverMediaId: _replace(coverMediaId, this.coverMediaId),
+    hasCorruptWatermark: hasCorruptWatermark ?? this.hasCorruptWatermark,
+    media: media ?? this.media,
+    targets: targets ?? this.targets,
+  );
 
   @override
   List<Object?> get _fields => [
@@ -817,6 +1121,11 @@ final class PublishedPostSnapshot extends _Value {
     paletteSeed,
     capturedAt,
     stripGps,
+    skipOversizedTelegramOriginals,
+    watermark,
+    watermarkLogoSha256,
+    coverMediaId,
+    hasCorruptWatermark,
     for (final platform in PlatformKind.values) targets[platform],
     ...media,
   ];
@@ -1027,6 +1336,7 @@ final class PublishTargetState extends _Value {
     bool? standardAccess,
     bool? isSandbox,
     this.status = PublishTargetStatus.draft,
+    this.intermediateUploadId,
     this.remotePostId,
     List<String> remotePostIds = const <String>[],
     this.remoteUrl,
@@ -1054,6 +1364,9 @@ final class PublishTargetState extends _Value {
   final bool? standardAccess;
   final bool? isSandbox;
   final PublishTargetStatus status;
+
+  /// A resumable container or media upload, never proof of publication.
+  final String? intermediateUploadId;
   final String? remotePostId;
   final List<String> remotePostIds;
   final String? remoteUrl;
@@ -1065,7 +1378,7 @@ final class PublishTargetState extends _Value {
   final DateTime updatedAt;
 
   bool get isOutcomeUnknown =>
-      status == PublishTargetStatus.failed && errorCode == 'outcome_unknown';
+      status.canRetry && errorCode == 'outcome_unknown';
 
   bool get hasUncertainOutcome => isOutcomeUnknown;
 
@@ -1099,6 +1412,7 @@ final class PublishTargetState extends _Value {
     Object? standardAccess = _Field.omitted,
     Object? isSandbox = _Field.omitted,
     PublishTargetStatus? status,
+    Object? intermediateUploadId = _Field.omitted,
     Object? remotePostId = _Field.omitted,
     List<String>? remotePostIds,
     Object? remoteUrl = _Field.omitted,
@@ -1125,6 +1439,10 @@ final class PublishTargetState extends _Value {
       standardAccess == _Field.omitted ? this.isSandbox : null,
     ),
     status: status ?? this.status,
+    intermediateUploadId: _replace(
+      intermediateUploadId,
+      this.intermediateUploadId,
+    ),
     remotePostId: _replace(remotePostId, this.remotePostId),
     remotePostIds: remotePostIds ?? this.remotePostIds,
     remoteUrl: _replace(remoteUrl, this.remoteUrl),
@@ -1148,6 +1466,7 @@ final class PublishTargetState extends _Value {
     standardAccess,
     isSandbox,
     status,
+    intermediateUploadId,
     remotePostId,
     remoteUrl,
     commentStatus,

@@ -140,6 +140,73 @@ void main() {
         },
       );
 
+      test('sharp PNG edges score higher than blurred edges', () async {
+        // The same 96x64 black-to-white edge, abrupt vs a 32-pixel ramp.
+        final sharp = File(p.join(dir.path, 'sharp.png'));
+        final blurry = File(p.join(dir.path, 'blurry.png'));
+        await sharp.writeAsBytes(base64Decode(_edgePng));
+        await blurry.writeAsBytes(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAAAAADAXy3SAAAAfklEQVR4AWNAAARAACDgEJBQ0DCwcPAIiEjIKKho6JgwY8GKDTsOnLhw48GLDz/+IwACIMB/JgYEQAAEQAAEQAAEQAAEAINRC0YtGLVg1IJRC0YtGLVg1IJRC0YtGLVg1IJRC0YtGLVg1IJRC0YtGLVg1IJRC0YtGLWA2hYAAN/rL99O7+mAAAAAAElFTkSuQmCC',
+          ),
+        );
+        final probes = await client.importBatch(
+          MediaImportRequest(
+            sourcePaths: [sharp.path, blurry.path],
+            thumbnailCacheDir: dir.path,
+          ),
+        );
+        expect(probes.map((p) => p.error), everyElement(isNull));
+        expect(
+          probes.first.sharpnessScore,
+          greaterThan(probes.last.sharpnessScore!),
+        );
+      });
+
+      test('text and PNG watermarks introduce edges on a flat JPEG', () async {
+        final source = File(p.join(dir.path, 'gray.png'));
+        final logo = File(p.join(dir.path, 'logo.png'));
+        await source.writeAsBytes(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAAAAADAXy3SAAAAYElEQVR4AWNQQAAEQAAEQAAEQAAEQAAwYGJAAARAAARAAARAAARAADAYtWDUglELRi0YtWDUglELRi0YtWDUglELRi0YtWDUglELRi0YtWDUglELRi0YtWDUglELqG0BANs6DH/1wMizAAAAAElFTkSuQmCC',
+          ),
+        );
+        await logo.writeAsBytes(base64Decode(_edgePng));
+        final paths = <String>[];
+        for (final mark in [
+          const WatermarkConfig.off(),
+          const WatermarkConfig(
+            mode: WatermarkMode.text,
+            text: 'FP',
+            scale: .5,
+          ),
+          WatermarkConfig(
+            mode: WatermarkMode.png,
+            logoPath: logo.path,
+            scale: .5,
+          ),
+        ]) {
+          final result = await client.exportForPlatform(
+            MediaExportRequest(
+              sourcePath: source.path,
+              outputPath: p.join(dir.path, '${mark.mode.name}.jpg'),
+              watermark: mark,
+            ),
+          );
+          paths.add(result.outputPath);
+        }
+        // Probe decoded pixels, so metadata-only changes cannot pass.
+        final probes = await client.importBatch(
+          MediaImportRequest(sourcePaths: paths, thumbnailCacheDir: dir.path),
+        );
+        expect(probes.map((p) => p.error), everyElement(isNull));
+        expect(probes.first.sharpnessScore, 0);
+        expect(
+          probes.skip(1).map((p) => p.sharpnessScore),
+          everyElement(greaterThan(0)),
+        );
+      });
+
       test(
         'ordered per-file errors, 8-item progress and cancellation between chunks',
         () async {
@@ -175,3 +242,6 @@ void main() {
         : 'Build native/media_core in debug or release to run native FFI tests.',
   );
 }
+
+const _edgePng =
+    'iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAAAAADAXy3SAAAAYElEQVR4AWNAAARAAASAgf8IgAAIgABQwMSAAAiAAAiAAAiAAAiAAGAwasGoBaMWjFowasGoBaMWjFowasGoBaMWjFowasGoBaMWjFowasGoBaMWjFowasGoBaMWUNsCAD0YME+gOmQvAAAAAElFTkSuQmCC';

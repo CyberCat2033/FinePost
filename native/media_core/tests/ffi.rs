@@ -49,6 +49,8 @@ fn round_trip_all_success_payloads_and_ordered_partial_failure() {
     assert_eq!(items.len(), 3);
     assert_eq!(items[0]["file_name"], "кадр.png");
     assert_eq!(items[0]["width"], 120);
+    assert_eq!(items[0]["sharpness_score"], 0.0);
+    assert_eq!(items[1].get("sharpness_score"), Some(&Value::Null));
     assert_eq!(items[0]["height"], 80);
     assert_eq!(items[0]["exif"]["has_gps"], false);
     assert_eq!(items[0]["embedding_model"], "visual_hist_v1");
@@ -84,8 +86,24 @@ fn round_trip_all_success_payloads_and_ordered_partial_failure() {
     );
     assert_eq!(
         result,
-        json!({"output_path":out,"width":40,"height":50,"file_size_bytes":out.metadata().unwrap().len(),"gps_stripped":true})
+        json!({"output_path":out,"width":40,"height":50,"file_size_bytes":out.metadata().unwrap().len(),"gps_stripped":true,"watermark_applied":false})
     );
+    let unmarked = fs::read(&out).unwrap();
+    for (mark, identical) in [
+        (Value::Null, true),
+        (json!({"mode":"off","logo_path":"missing.png"}), true),
+        (json!({"mode":"text","text":"©"}), false),
+    ] {
+        let result = call(
+            fp_export_for_platform,
+            json!({
+                "source_path":src,"output_path":out,"crop_mode":"crop_4_5","max_edge":50,
+                "jpeg_quality":90,"watermark":mark
+            }),
+        );
+        assert_eq!(result["watermark_applied"], !identical);
+        assert_eq!(fs::read(&out).unwrap() == unmarked, identical, "{mark}");
+    }
     let rect = call(
         fp_compute_crop_rect,
         json!({"width":120,"height":80,"crop_mode":"crop_1_91_1"}),

@@ -977,6 +977,9 @@ void main() {
         expect(job.targets[pin]!.effectiveRemotePostIds, ['pin1']);
       }
       expect(vm.activeGroup.drafts[pin]!.caption, 'edited');
+      // Restore the original frame order so adding Telegram reuses this run
+      // (divergent media order/culling/watermark starts a separate run).
+      vm.reorderPhoto(group.id, 'm_3', 2);
       vm.togglePlatform(tg);
       vm.updateDraftCaption(tg, 'new caption');
       await vm.publishActiveGroup();

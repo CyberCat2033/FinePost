@@ -72,6 +72,10 @@ abstract final class PhotoClusterer {
     return groups..addAll(locked.skip(nextLocked));
   }
 
+  // Older imports stored the backend name instead of the model ID.
+  static String? _canonicalModel(String? id) =>
+      id == 'siglip-onnx' ? 'siglip-base-patch16-224-q8' : id;
+
   static bool _matches(
     MediaItem a,
     MediaItem b,
@@ -88,8 +92,8 @@ abstract final class PhotoClusterer {
 
     final x = a.embedding;
     final y = b.embedding;
-    final modelA = a.embeddingModel;
-    final modelB = b.embeddingModel;
+    final modelA = _canonicalModel(a.embeddingModel);
+    final modelB = _canonicalModel(b.embeddingModel);
     if (x == null ||
         y == null ||
         x.isEmpty ||

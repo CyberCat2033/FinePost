@@ -19,6 +19,28 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+// Accept local file-manager drops without requesting move/delete access.
+static void files_received(FlView* view, GdkDragContext*, gint, gint,
+                           GtkSelectionData* data, guint, guint, gpointer) {
+  g_auto(GStrv) uris = gtk_selection_data_get_uris(data);
+  if (!uris) return;
+  g_autoptr(FlValue) paths = fl_value_new_list();
+  for (gchar** uri = uris; *uri; ++uri) {
+    g_autoptr(GFile) file = g_file_new_for_uri(*uri);
+    g_autofree gchar* path = g_file_get_path(file);
+    if (path && g_utf8_validate(path, -1, nullptr)) {
+      fl_value_append_take(paths, fl_value_new_string(path));
+    }
+  }
+  if (fl_value_get_length(paths) == 0) return;
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  g_autoptr(FlMethodChannel) channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "finepost/file_drop", FL_METHOD_CODEC(codec));
+  fl_method_channel_invoke_method(channel, "importPaths", paths, nullptr,
+                                  nullptr, nullptr);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -80,6 +102,10 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  gtk_drag_dest_set(GTK_WIDGET(view), GTK_DEST_DEFAULT_ALL, nullptr, 0,
+                    GDK_ACTION_COPY);
+  gtk_drag_dest_add_uri_targets(GTK_WIDGET(view));
+  g_signal_connect(view, "drag-data-received", G_CALLBACK(files_received), nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

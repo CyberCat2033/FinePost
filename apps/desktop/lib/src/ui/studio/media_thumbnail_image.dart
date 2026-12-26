@@ -47,6 +47,10 @@ class MediaThumbnailImage extends StatelessWidget {
   }
 
   ({File file, int defaultCacheWidth})? _resolveExistingFile() {
+    if (media.isVideo) {
+      final poster = _existingFile(media.thumbnailPath);
+      return poster == null ? null : (file: poster, defaultCacheWidth: 720);
+    }
     final primary = preferFullRes ? media.sourcePath : media.thumbnailPath;
     final secondary = preferFullRes ? media.thumbnailPath : media.sourcePath;
     final primaryWidth = preferFullRes ? 1440 : 320;
@@ -74,7 +78,7 @@ class MediaThumbnailImage extends StatelessWidget {
       color: context.colorScheme.surfaceContainerHigh,
       child: Center(
         child: Icon(
-          Icons.photo_outlined,
+          media.isVideo ? Icons.videocam_outlined : Icons.photo_outlined,
           color: context.colorScheme.onSurfaceVariant,
         ),
       ),

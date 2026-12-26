@@ -162,6 +162,7 @@ void _seedDemo(HistoryController c) {
         groupTitle: title,
         paletteSeed: seed,
         capturedAt: start,
+        coverMediaId: media.firstOrNull?.mediaId,
         media: media,
         targets: drafts,
       ),

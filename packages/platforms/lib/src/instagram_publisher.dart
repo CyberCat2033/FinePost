@@ -282,9 +282,22 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
   Future<PlatformPublishResult> publish(
     PublishJob job,
     CancelToken cancelToken, {
-    PublishProgressCallback? onProgress,
+    LegacyPublishProgressCallback? onProgress,
   }) async {
     PreparedMediaBatch? batch;
+    String? uploadId;
+    void checkpoint(String? id) {
+      uploadId = id;
+      if (onProgress is PublishProgressCallback) {
+        onProgress(
+          PublishTargetStatus.publishing,
+          detail: 'uploading',
+          intermediateUploadId: id,
+          clearIntermediateUploadId: id == null,
+        );
+      }
+    }
+
     MediaStagingProvider? staging;
     final handles = <StagedMediaHandle>[];
     var isR2 = true;
@@ -332,10 +345,11 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
       destinationId = account.isNotEmpty
           ? account
           : (user.isNotEmpty ? user : null);
-      if (job.mediaItems.isEmpty) {
+      final items = activeMediaItems(job.mediaItems);
+      if (items.isEmpty) {
         throw const _Failure('ig_photo_required', 'Instagram requires a photo');
       }
-      if (job.mediaItems.length > 10) {
+      if (items.length > 10) {
         throw const _Failure(
           'ig_too_many_photos',
           'Instagram accepts up to 10 photos',
@@ -361,34 +375,73 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
           remotePostIds: [id],
         );
       }
-      final unifiedId =
-          config.authMode == InstagramAuthMode.facebookBusinessSystemUser
-          ? (await graph.verifyAccount()).accountId
-          : null;
-      await graph.refreshIfNeeded(config.tokenExpiresAt);
-
-      onProgress?.call(
-        PublishTargetStatus.preparingMedia,
-        destinationId: safeDestination(),
-      );
-      batch = await mediaPreparer.prepareForInstagram(
-        job.mediaItems,
-        cropMode: job.group.igCropMode,
-        stripGps: job.group.stripGps,
-        cancelToken: cancelToken,
-      );
-      staging = stagingProviderFactory();
-      isR2 = staging!.kind == StagingProviderKind.cloudflareR2;
-      onProgress?.call(
-        PublishTargetStatus.staging,
-        destinationId: safeDestination(),
-        detail: isR2 ? 'staging_r2' : 'staging_tunnel',
-      );
-      for (final file in batch!.files) {
-        if (cancelToken.isCancelled) throw _cancelled;
-        handles.add(await staging!.stageFile(file.filePath, cancelToken));
+      final reel = items.any((item) => item.isVideo);
+      if (reel) {
+        final validation = PlatformRules.validateVideo(kind, items);
+        if (validation.issues.contains(VideoIssue.missingMetadata)) {
+          throw PublishMediaPreparer.invalidVideoMetadata;
+        }
+        if (!validation.isEligible) {
+          throw const _Failure(
+            'ig_invalid_reel',
+            'Select one MP4 or MOV video between 3 seconds and 15 minutes',
+          );
+        }
       }
-      if (cancelToken.isCancelled) throw _cancelled;
+      final unifiedId = graph.unifiedAccountId;
+      final mark = job.group.watermarkOverride;
+      Future<PreparedMediaBatch> prepare() {
+        onProgress?.call(
+          PublishTargetStatus.preparingMedia,
+          destinationId: safeDestination(),
+        );
+        if (reel) {
+          return mediaPreparer.prepareVideoForInstagramReels(
+            items.single,
+            stripGps: job.group.stripGps,
+            cancelToken: cancelToken,
+          );
+        }
+        return mediaPreparer.prepareForInstagram(
+          items,
+          watermark: mark,
+          cropMode: job.group.igCropMode,
+          stripGps: job.group.stripGps,
+          cancelToken: cancelToken,
+        );
+      }
+
+      // Only native export can confirm the logo actually decodes. Do this
+      // before account verification or refresh for watermarked posts.
+      if (!reel && mark?.isEnabled == true) batch = await prepare();
+      if (unifiedId != null) await graph.verifyAccount();
+      await graph.refreshIfNeeded(config.tokenExpiresAt);
+      if (reel && target?.intermediateUploadId != null) {
+        uploadId = graph.id(target!.intermediateUploadId);
+        if (!await graph.waitUntilReady(
+          uploadId!,
+          this,
+          reel: true,
+          resume: true,
+        )) {
+          checkpoint(null);
+        }
+      }
+      if (uploadId == null) {
+        batch ??= await prepare();
+        staging = stagingProviderFactory();
+        isR2 = staging!.kind == StagingProviderKind.cloudflareR2;
+        onProgress?.call(
+          PublishTargetStatus.staging,
+          destinationId: safeDestination(),
+          detail: isR2 ? 'staging_r2' : 'staging_tunnel',
+        );
+        for (final file in batch!.files) {
+          if (cancelToken.isCancelled) throw _cancelled;
+          handles.add(await staging!.stageFile(file.filePath, cancelToken));
+        }
+        if (cancelToken.isCancelled) throw _cancelled;
+      }
       onProgress?.call(
         PublishTargetStatus.publishing,
         destinationId: safeDestination(),
@@ -404,48 +457,55 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
         draft?.hashtags.join(' ').trim() ?? '',
       ].where((part) => part.isNotEmpty).join('\n\n');
 
-      final children = <String>[];
-      if (handles.length > 1) {
-        for (final handle in handles) {
-          children.add(
-            await graph.createContainer(userId, {
-              'image_url': handle.publicUrl.toString(),
-              'is_carousel_item': 'true',
-            }),
-          );
+      String container;
+      if (uploadId != null) {
+        container = uploadId!;
+      } else {
+        final children = <String>[];
+        if (handles.length > 1) {
+          for (final handle in handles) {
+            children.add(
+              await graph.createContainer(userId, {
+                'image_url': handle.publicUrl.toString(),
+                'is_carousel_item': 'true',
+              }),
+            );
+          }
+          for (final id in children) {
+            await graph.waitUntilReady(id, this);
+          }
         }
-        for (final id in children) {
-          await graph.waitUntilReady(id, this);
-        }
+        container = await graph.createContainer(userId, {
+          if (reel) ...{
+            'media_type': 'REELS',
+            'video_url': handles.single.publicUrl.toString(),
+            'thumb_offset': items.single.video!.coverTimestampMs.toString(),
+            'share_to_feed': 'true',
+          } else if (children.isEmpty)
+            'image_url': handles.single.publicUrl.toString()
+          else ...{
+            'media_type': 'CAROUSEL',
+            'children': children.join(','),
+          },
+          if (caption.isNotEmpty) 'caption': caption,
+        });
+        if (reel) checkpoint(container);
+        await graph.waitUntilReady(container, this, reel: reel);
       }
-      final container = await graph.createContainer(userId, {
-        if (children.isEmpty)
-          'image_url': handles.single.publicUrl.toString()
-        else ...{
-          'media_type': 'CAROUSEL',
-          'children': children.join(','),
-        },
-        if (caption.isNotEmpty) 'caption': caption,
-      });
-      await graph.waitUntilReady(container, this);
-      final JsonMap published;
+      if (cancelToken.isCancelled) throw _cancelled;
+      final String publishedId;
       try {
-        published = await graph.request(
+        final published = await graph.request(
           [userId, 'media_publish'],
           form: {'creation_id': container},
         );
-      } on PlatformHttpException catch (error) {
-        if (error.isCancelled ||
-            error.code == PlatformHttpErrorCode.timeout ||
-            error.code == PlatformHttpErrorCode.unreachable) {
-          throw const _Failure(
-            'outcome_unknown',
-            'Connection interrupted while confirming Instagram publish — check Instagram before retrying',
-          );
-        }
-        rethrow;
+        publishedId = graph.id(published['id']);
+      } on FormatException {
+        throw _outcomeUnknown;
+      } on PlatformHttpException {
+        throw _outcomeUnknown;
       }
-      final publishedId = graph.id(published['id']);
+      uploadId = null;
       onProgress?.call(
         PublishTargetStatus.postActions,
         destinationId: safeDestination(),
@@ -506,6 +566,7 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
         platform: kind,
         destinationId: safeDestination(),
         status: PublishTargetStatus.failed,
+        intermediateUploadId: uploadId,
         errorCode: failure.code,
         errorMessageSafe: safeMsg,
         detail: isTimeout
@@ -519,6 +580,10 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
 }
 
 const _cancelled = _Failure('cancelled', 'Publish cancelled');
+const _outcomeUnknown = _Failure(
+  'outcome_unknown',
+  'Could not confirm the post. Check Instagram before retrying',
+);
 const _containerTimeout = _Failure(
   'ig_container_timeout',
   'Instagram media container timed out (temporary staged files deleted)',
@@ -682,6 +747,13 @@ final class _Graph {
       }
       final error = data?['error'];
       final status = response.statusCode;
+      // Even a Graph auth error in an ambiguous response must not trigger
+      // a token refresh and a second media_publish.
+      if (form != null &&
+          path.last == 'media_publish' &&
+          (response.isServerError || (response.isSuccess && error != null))) {
+        throw _outcomeUnknown;
+      }
       final code = error is JsonMap ? _graphInt(error['code']) : null;
       final subcode = error is JsonMap
           ? _graphInt(error['error_subcode'])
@@ -740,7 +812,12 @@ final class _Graph {
     Map<String, String> form,
   ) async => id((await request([userId, 'media'], form: form))['id']);
 
-  Future<void> waitUntilReady(String id, InstagramPublisher options) async {
+  Future<bool> waitUntilReady(
+    String id,
+    InstagramPublisher options, {
+    bool reel = false,
+    bool resume = false,
+  }) async {
     // Limit both the HTTP calls and the delays without cancelling other targets.
     final poll = CancelToken();
     unawaited(cancel.onCancel.then((_) => poll.cancel()));
@@ -749,13 +826,22 @@ final class _Graph {
       while (!poll.isCancelled) {
         final data = await request(
           [id],
-          fields: 'status_code,status',
+          fields: reel ? 'status_code' : 'status_code,status',
           pollCancel: poll,
         );
         switch (data['status_code']) {
-          case 'FINISHED' || 'PUBLISHED':
-            return;
+          case 'FINISHED':
+            return true;
+          case 'PUBLISHED':
+            if (reel) {
+              throw const _Failure(
+                'outcome_unknown',
+                'Reel already published. Check Instagram before retrying',
+              );
+            }
+            return true;
           case 'ERROR' || 'EXPIRED':
+            if (resume) return false;
             throw const _Failure(
               'ig_container_error',
               'Instagram media container failed',

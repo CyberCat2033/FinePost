@@ -126,8 +126,36 @@ class _ShortcutsDialogState extends State<ShortcutsDialog> {
         keys: const <Widget>[FpKbdBadge('c')],
       ),
       _ShortcutEntry(
+        description: l10n.shortcutWatermarkStudio,
+        keys: const [FpKbdBadge('w')],
+      ),
+      _ShortcutEntry(
+        description: l10n.shortcutReviewCulls,
+        keys: const [FpKbdBadge('r')],
+      ),
+      _ShortcutEntry(
+        description: l10n.videoShortcut,
+        keys: const [FpKbdBadge('v')],
+      ),
+      _ShortcutEntry(
         description: l10n.shortcutToggleHelp,
         keys: const <Widget>[FpKbdBadge('?')],
+      ),
+      _ShortcutEntry(
+        description: l10n.scheduleShortcut,
+        keys: const [FpKbdBadge('s')],
+      ),
+      _ShortcutEntry(
+        description: l10n.scheduleMove,
+        keys: const [FpKbdBadge('j'), FpKbdBadge('k'), FpKbdBadge('↑↓')],
+      ),
+      _ShortcutEntry(
+        description: l10n.scheduleEnter,
+        keys: const [FpKbdBadge('Enter')],
+      ),
+      _ShortcutEntry(
+        description: l10n.scheduleClear,
+        keys: const [FpKbdBadge('Esc')],
       ),
       _ShortcutEntry(
         description: l10n.historyShortcutMove,

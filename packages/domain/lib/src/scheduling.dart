@@ -9,11 +9,13 @@ abstract interface class ScheduledPostRunner {
 }
 
 abstract final class SchedulePlanner {
+  static const defaultGraceWindow = Duration(seconds: 30);
+
   /// Returns only changed entries. A missed post requires an explicit action.
   static List<ScheduledPost> reconcileMissed(
     List<ScheduledPost> posts,
     DateTime nowUtc, {
-    Duration graceWindow = const Duration(seconds: 30),
+    Duration graceWindow = defaultGraceWindow,
   }) {
     if (graceWindow.isNegative) throw ArgumentError.value(graceWindow);
     final cutoff = nowUtc.subtract(graceWindow);
@@ -26,18 +28,43 @@ abstract final class SchedulePlanner {
   }
 
   /// Call only after establishing exclusive ownership of the local queue.
-  /// A previous runner may have dispatched before it crashed. Never auto-retry.
+  /// Supply the latest run for every previous claim that has one. Only posts
+  /// without a linked run can safely offer a fresh manual publish.
   static List<ScheduledPost> reconcileOnStartup(
     List<ScheduledPost> posts,
     DateTime nowUtc,
-    String instanceId,
-  ) => [
+    String instanceId, {
+    Map<String, PublishRun> linkedRunsByScheduleId = const {},
+  }) => [
     ...reconcileMissed(posts, nowUtc),
     for (final post in posts)
       if (post.status == ScheduledPostStatus.running &&
           post.claimedBy != instanceId)
-        _missed(post, nowUtc),
+        _recover(post, linkedRunsByScheduleId[post.id], nowUtc),
   ];
+
+  static ScheduledPost _recover(
+    ScheduledPost post,
+    PublishRun? run,
+    DateTime nowUtc,
+  ) {
+    if (run == null) return _missed(post, nowUtc);
+    if (run.scheduleId != post.id) {
+      throw ArgumentError('Run belongs to another schedule');
+    }
+    return post.copyWith(
+      status: switch (run.overallStatus) {
+        PublishRunStatus.published => ScheduledPostStatus.published,
+        PublishRunStatus.partiallyPublished =>
+          ScheduledPostStatus.partiallyPublished,
+        _ => ScheduledPostStatus.failed,
+      },
+      lastRunId: run.id,
+      updatedAtUtc: nowUtc,
+      claimedBy: null,
+      claimedAtUtc: null,
+    );
+  }
 
   static ScheduledPost _missed(ScheduledPost post, DateTime nowUtc) =>
       post.copyWith(

@@ -17,10 +17,25 @@ void main() {
 
   test('covers Telegram tokens and bot paths', () {
     final token = '12345678:AA${'x_-' * 7}';
+    // Opaque paths have no token syntax and need an explicit secret.
     expect(
-      redact('$token /bot$token/send /botopaque/get'),
+      redact(
+        '$token /bot$token/send /botopaque/get',
+        knownSecrets: ['/botopaque'],
+      ),
       '$mask $mask/send $mask/get',
     );
+  });
+
+  test('keeps botanical paths and Basic captions but masks credentials', () {
+    const path = '/home/user/botanical/shot.jpg';
+    const caption = 'Basic photography guide';
+    expect(redact('$path $caption'), '$path $caption');
+    final token = '12345:${'aB_-' * 6}';
+    expect(redact('/bot$token/getMe'), '$mask/getMe');
+    expect(redact('Authorization: Basic dTpw'), 'Authorization: $mask');
+    expect(redact('Basic dXNlcjpwYXNzd29yZA=='), mask);
+    expect(redact('Bearer token_value'), mask);
   });
 
   test('covers authorization schemes even with overlapping known secrets', () {

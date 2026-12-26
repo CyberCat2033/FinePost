@@ -2,17 +2,20 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:crypto/crypto.dart';
-
+import 'package:finepost_ai_client/finepost_ai_client.dart'
+    show VlmVideoContext;
 import 'package:finepost_domain/finepost_domain.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'history_controller.dart';
+import 'schedule_controller.dart';
 
 part 'studio_history.dart';
+part 'studio_media_tools.dart';
+part 'studio_video_tools.dart';
 
-enum AppSection { studio, history, settings }
+enum AppSection { studio, schedule, history, settings }
 
 enum ConnectionServiceKind { ai, telegram, instagram, staging, pinterest }
 
@@ -44,6 +47,8 @@ enum StudioNoticeKind {
   aiHashtagsUpdated,
   aiCancelled,
   aiFailed,
+  allCulled,
+  invalidWatermark,
   noTargets,
   noPending,
   publishPartial,
@@ -59,6 +64,9 @@ enum StudioNoticeKind {
   importCancelled,
   importFailed,
   mediaCoreUnavailable,
+  videoUnavailable,
+  videoEditFailed,
+  videoBlocked,
   groupSplit,
   groupMerged,
   groupsUnlocked,
@@ -133,6 +141,7 @@ class StudioViewModel extends ChangeNotifier {
   StudioViewModel({
     AppSettings? initialSettings,
     MediaCoreClient? mediaCore,
+    VideoMediaClient? videoMediaClient,
     VlmClient? vlmClient,
     PublishEngine? publishEngine,
     Map<PlatformKind, PlatformAnalyticsProvider>? analyticsProviders,
@@ -140,6 +149,9 @@ class StudioViewModel extends ChangeNotifier {
     Future<List<int>?> Function(String assetPath)? demoAssetLoader,
     String? thumbnailCacheDir,
     String? historyPreviewDir,
+    String? scheduleLockPath,
+    DateTime Function() scheduleClock = DateTime.now,
+    ScheduleTimerFactory scheduleTimerFactory = Timer.new,
     List<PublishedHashRecord>? publishedHashes,
     WorkspaceRepository? repository,
     SecretVault? secretVault,
@@ -148,6 +160,7 @@ class StudioViewModel extends ChangeNotifier {
     bool loadDemoData = true,
   }) : _settings = initialSettings ?? const AppSettings(),
        _mediaCore = mediaCore,
+       _video = _VideoState(videoMediaClient),
        _vlmClient = vlmClient,
        _publishEngine = publishEngine,
        _pinterestBoardCatalog = pinterestBoardCatalog,
@@ -167,8 +180,26 @@ class StudioViewModel extends ChangeNotifier {
       legacyAccount: legacyAccountFor,
       instagramGeneration: _instagramGeneration,
       onInstagramRevoked: markInstagramTokenRevoked,
+      onRunChanged: _rememberRun,
       loadDemoData:
           loadDemoData && publishEngine == null && analyticsProviders == null,
+    );
+    scheduleController = ScheduleController(
+      repository: repository,
+      history: historyController,
+      bindingFor: _scheduleBinding,
+      photosOf: orderedPhotosOf,
+      videoExport: () => settings.videoExport,
+      pendingVideoEdits: _pendingVideoEdits,
+      dispatchGroup: _dispatchGroup,
+      boardsFor: boardsForAccount,
+      mediaCore: mediaCore,
+      historyPreviewDir: historyPreviewDir,
+      dispatch: _dispatchScheduled,
+      skipOversizedFor: skipOversizedTelegramOriginalsFor,
+      now: scheduleClock,
+      timerFactory: scheduleTimerFactory,
+      lockPath: scheduleLockPath,
     );
     if (loadDemoData) {
       _isDemoDataOnly = true;
@@ -219,6 +250,7 @@ class StudioViewModel extends ChangeNotifier {
   ];
 
   AppSettings _settings;
+  _CullCache? _cullCache;
   WorkspaceRepository? _repository;
   SecretVault? _secretVault;
   final Future<SecretVault> Function()? _secretVaultFactory;
@@ -246,6 +278,7 @@ class StudioViewModel extends ChangeNotifier {
   late Future<void> _persistTail = Future<void>.value();
 
   final MediaCoreClient? _mediaCore;
+  final _VideoState _video;
   final VlmClient? _vlmClient;
   final PublishEngine? _publishEngine;
   final PinterestBoardCatalog? _pinterestBoardCatalog;
@@ -279,6 +312,9 @@ class StudioViewModel extends ChangeNotifier {
   bool _disposed = false;
   bool _isDemoDataOnly = false;
 
+  bool _importInFlight = false;
+  bool _applyingUpdate = false;
+  bool _persistenceFailed = false;
   bool _isImporting = false;
   int _importDone = 0;
   int _importTotal = 0;
@@ -301,7 +337,10 @@ class StudioViewModel extends ChangeNotifier {
   List<PostGroup> _groups = <PostGroup>[];
   final Map<String, PostGroup> _templatesByLeadMedia = <String, PostGroup>{};
   final Map<String, PublishRun> _publishRuns = <String, PublishRun>{};
+  // A new platform can have a different frozen snapshot from its siblings.
+  final _targetRuns = <String, Map<PlatformKind, PublishRun>>{};
   late final HistoryController historyController;
+  late final ScheduleController scheduleController;
 
   String _selectedGroupId = 'g1';
   String? _selectedPhotoId = 'p1';
@@ -338,7 +377,23 @@ class StudioViewModel extends ChangeNotifier {
       _connectionResults[ConnectionServiceKind.telegram]
           ?.metadata['channelTitle'];
   List<MediaItem> oversizedTelegramOriginalsOf(PostGroup group) =>
-      PlatformRules.findOversizedTelegramOriginals(orderedPhotosOf(group));
+      PlatformRules.findOversizedTelegramOriginals(keptPhotosOf(group));
+  int telegramOriginalCount(
+    PostGroup group, {
+    PublishedPostSnapshot? snapshot,
+  }) {
+    final media =
+        snapshot?.media.map((m) => mediaById(m.mediaId)).nonNulls ??
+        keptPhotosOf(group);
+    final skip =
+        snapshot?.skipOversizedTelegramOriginals ??
+        skipOversizedTelegramOriginalsFor(group.id);
+    final skipped = skip
+        ? PlatformRules.findOversizedTelegramOriginals(media).length
+        : 0;
+    return (snapshot?.media.length ?? media.length) - skipped;
+  }
+
   bool get aiLoading => _aiStage != AiGenerationStage.idle;
   AiGenerationStage get aiStage => _aiStage;
   VlmGenerationTarget get aiActiveTarget => _aiActiveTarget;
@@ -366,8 +421,9 @@ class StudioViewModel extends ChangeNotifier {
   bool get isReembedding => _isReembedding;
   int get reembedDone => _reembedDone;
   int get reembedTotal => _reembedTotal;
-  bool get hasManualLockedPhotoGroups =>
-      _groups.any((g) => g.isManualLocked && g.mediaIds.isNotEmpty);
+  bool get hasManualLockedPhotoGroups => _groups.any(
+    (g) => g.isManualLocked && g.mediaIds.isNotEmpty && videoOf(g) == null,
+  );
 
   bool get isPersistentStorageActive => _repository != null;
   String? get secretVaultBackendName => _secretVault?.backendName;
@@ -431,12 +487,11 @@ class StudioViewModel extends ChangeNotifier {
   MediaItem? mediaById(String id) => _mediaById[id];
 
   MediaItem? coverPhotoOf(PostGroup group) {
-    if (group.mediaIds.isEmpty) return null;
-    if (group.coverMediaId != null &&
-        group.mediaIds.contains(group.coverMediaId)) {
-      return _mediaById[group.coverMediaId!];
+    final cover = _mediaById[group.coverMediaId];
+    if (cover != null && !cover.isCulled && group.mediaIds.contains(cover.id)) {
+      return cover;
     }
-    return _mediaById[group.mediaIds.first];
+    return keptPhotosOf(group).firstOrNull;
   }
 
   /// Photos in manual/group filmstrip order.
@@ -483,13 +538,12 @@ class StudioViewModel extends ChangeNotifier {
       (item.sha256?.trim().isNotEmpty ?? false) ||
       (item.pHash?.trim().isNotEmpty ?? false);
 
-  bool groupHasDuplicates(PostGroup group) =>
-      orderedPhotosOf(group).any((item) {
-        if (!_hasHashes(item)) return item.isDuplicate;
-        final scope = duplicateMatchOf(group, item)?.scope;
-        return scope == DuplicateScope.sameDestination ||
-            scope == DuplicateScope.workspace;
-      });
+  bool groupHasDuplicates(PostGroup group) => keptPhotosOf(group).any((item) {
+    if (!_hasHashes(item)) return item.isDuplicate;
+    final scope = duplicateMatchOf(group, item)?.scope;
+    return scope == DuplicateScope.sameDestination ||
+        scope == DuplicateScope.workspace;
+  });
 
   void _refreshDuplicates(Iterable<PostGroup> groups) {
     final changed = <String, MediaItem>{};
@@ -517,6 +571,17 @@ class StudioViewModel extends ChangeNotifier {
 
   PublishRun? publishRunFor(String groupId) => _publishRuns[groupId];
 
+  PublishRun? targetRunFor(String groupId, PlatformKind platform) =>
+      _targetRuns[groupId]?[platform];
+
+  PublishRun? retryRunFor(PostGroup group) {
+    for (final p in PublishStateMachine.eligibleTargets(group)) {
+      final run = targetRunFor(group.id, p);
+      if (run?.targets[p]?.status.canRetry == true) return run;
+    }
+    return null;
+  }
+
   GroupStatusKind statusOf(PostGroup group) {
     if (isPublishingGroup(group.id)) return GroupStatusKind.sending;
     final eligible = PublishStateMachine.eligibleTargets(group);
@@ -524,8 +589,7 @@ class StudioViewModel extends ChangeNotifier {
     final run = _publishRuns[group.id];
     if (run != null) {
       final activeStates = <PublishTargetState>[
-        for (final p in eligible)
-          if (run.targets[p] != null) run.targets[p]!,
+        for (final p in eligible) ?targetRunFor(group.id, p)?.targets[p],
       ];
       if (activeStates.any((t) => t.status.isInFlight)) {
         return GroupStatusKind.sending;
@@ -759,6 +823,12 @@ class StudioViewModel extends ChangeNotifier {
     }
     if (_disposed) return;
     _refreshDuplicates(_groups);
+    try {
+      if (_repository != null) await scheduleController.hydrate();
+    } catch (_) {
+      _persistenceError();
+    }
+    if (_disposed) return;
     _hydrated = true;
     notifyListeners();
   }
@@ -926,6 +996,8 @@ class StudioViewModel extends ChangeNotifier {
     final repo = _repository;
     if (repo == null) return;
     try {
+      final ownsQueue = await scheduleController.acquireQueue();
+      if (_disposed) return;
       final (
         settings,
         boards,
@@ -980,15 +1052,13 @@ class StudioViewModel extends ChangeNotifier {
         // SQLite returns newest first, including ties on creation time.
         final recoveryTime = DateTime.now().toUtc();
         for (final rawRun in runs) {
+          if (rawRun.scheduleId != null && !ownsQueue) continue;
           final run = _recoverInterruptedRun(rawRun, now: recoveryTime);
           if (!identical(run, rawRun)) {
             historyController.upsertRun(run);
             _enqueuePersist(() => _repository!.savePublishRun(run));
           }
-          final current = _publishRuns[run.groupId];
-          if (current == null || run.createdAt.isAfter(current.createdAt)) {
-            _publishRuns[run.groupId] = run;
-          }
+          _rememberRun(run);
         }
       }
       // History can outlive a removed group and its original media.
@@ -1041,9 +1111,59 @@ class StudioViewModel extends ChangeNotifier {
     return max;
   }
 
+  bool get applyingUpdate => _applyingUpdate;
+  bool get activeWorkBusy =>
+      _disposed ||
+      _applyingUpdate ||
+      _importInFlight ||
+      _video.pending.isNotEmpty ||
+      isImporting ||
+      aiLoading ||
+      _publishing.isNotEmpty ||
+      scheduleController.hasActiveWork ||
+      isSiglipDownloading ||
+      isReembedding ||
+      _syncingBoardAccounts.isNotEmpty ||
+      historyController.refreshingRunIds.isNotEmpty ||
+      _testingAccounts.isNotEmpty ||
+      _testingServices.isNotEmpty;
+
+  Future<void> prepareForUpdate() async {
+    if (activeWorkBusy) {
+      throw const AppUpdateFailure(AppUpdateCode.activeWorkBusy);
+    }
+    scheduleController.pauseForUpdate();
+    _applyingUpdate = true;
+    notifyListeners();
+    // A vault completion can enqueue another workspace write while draining.
+    do {
+      final vault = _vaultTail;
+      final writes = _persistTail;
+      await flushPersistence();
+      if (vault == _vaultTail && writes == _persistTail) break;
+    } while (_applyingUpdate && !_disposed);
+    if (_disposed ||
+        !_applyingUpdate ||
+        _persistenceFailed ||
+        _repository == null) {
+      throw const AppUpdateFailure(AppUpdateCode.storage);
+    }
+    await scheduleController.releaseForUpdate();
+  }
+
+  Future<void> resumeAfterUpdateFailure() async {
+    if (!_applyingUpdate || _disposed) return;
+    await scheduleController.resumeAfterUpdateFailure();
+    _applyingUpdate = false;
+    notifyListeners();
+  }
+
   Future<void> flushPersistence() async {
     // During normal use callers can flush a confirmed ID mid-publish.
-    if (_disposed) await Future.wait(_publishing);
+    if (_disposed) {
+      await Future.wait(_publishing);
+      await scheduleController.closed;
+    }
     await _vaultTail;
     await _persistTail;
   }
@@ -1060,29 +1180,34 @@ class StudioViewModel extends ChangeNotifier {
   }
 
   void _persistenceError() {
+    _persistenceFailed = true;
     if (_disposed) return;
     _emitNotice(StudioNoticeKind.persistenceError);
     notifyListeners();
   }
 
   void _persistSettings() {
-    final settings = _demoAccounts
-        ? _settings.copyWith(activePresetId: null)
-        : _settings;
+    final settings = _settings.copyWith(
+      activePresetId: _demoAccounts ? null : _settings.activePresetId,
+      defaultWatermark: _storedWatermark(_settings.defaultWatermark),
+    );
     _enqueuePersist(() => _repository!.saveSettings(settings));
   }
 
   // Demo destinations only exist in memory, even when demo photos are edited.
-  PostGroup _forStorage(PostGroup group) => !_demoAccounts
-      ? group
-      : group.copyWith(
-          drafts: group.drafts.map(
-            (p, d) => MapEntry(
-              p,
-              d.copyWith(accountId: null, telegramChannelId: null),
-            ),
-          ),
-        );
+  PostGroup _forStorage(PostGroup group) {
+    final mark = group.watermarkOverride;
+    if (mark != null && mark.validate() != null) {
+      group = group.copyWith(watermarkOverride: _storedWatermark(mark));
+    }
+    if (!_demoAccounts) return group;
+    return group.copyWith(
+      drafts: group.drafts.map(
+        (p, d) =>
+            MapEntry(p, d.copyWith(accountId: null, telegramChannelId: null)),
+      ),
+    );
+  }
 
   void _persistGroup(PostGroup group) {
     if (_isDemoDataOnly) {
@@ -1164,16 +1289,7 @@ class StudioViewModel extends ChangeNotifier {
     _cleanBindings(persist: false, remap: remap);
   }
 
-  static final _rawCredential = RegExp(
-    r'^(?:[0-9a-fA-F]{32,64}$|IGAA|IGQV|EAAG|pina_|pinr_|ghp_|github_pat_)',
-  );
-
-  static bool isSafeMetadata(String value) {
-    final text = value.trim();
-    return !SecretKeys.isSecretKey(text) &&
-        !_rawCredential.hasMatch(text) &&
-        SecretSanitizer.redact(text) == text;
-  }
+  static bool isSafeMetadata(String value) => historyText(value) == value;
 
   static void _checkMetadata(Iterable<String> values) {
     for (final v in values) {
@@ -1739,7 +1855,9 @@ class StudioViewModel extends ChangeNotifier {
   void setActivePhotoAsCover() {
     final group = activeGroup;
     final photo = activePhotoOf(group);
-    if (photo == null || group.coverMediaId == photo.id) return;
+    if (photo == null || photo.isCulled || group.coverMediaId == photo.id) {
+      return;
+    }
     _replaceGroup(
       group.copyWith(
         coverMediaId: photo.id,
@@ -1876,6 +1994,7 @@ class StudioViewModel extends ChangeNotifier {
 
     final current = _groups[activeIdx];
     final target = _groups[targetIdx];
+    if (videoOf(current) != null || videoOf(target) != null) return;
 
     final mergedIds = <String>[
       ...current.mediaIds,
@@ -1906,6 +2025,7 @@ class StudioViewModel extends ChangeNotifier {
         nextGroups[i].copyWith(sortOrder: i),
     ];
     _publishRuns.remove(target.id);
+    _targetRuns.remove(target.id);
     _rememberTemplate(merged);
     _refreshDuplicates([merged]);
     _selectedGroupId = merged.id;
@@ -1923,7 +2043,7 @@ class StudioViewModel extends ChangeNotifier {
     if (_groups.isEmpty || _publishCancelTokens.isNotEmpty) return;
     _groups = <PostGroup>[
       for (final group in _groups)
-        group.mediaIds.isEmpty
+        group.mediaIds.isEmpty || videoOf(group) != null
             ? group.copyWith(isManualLocked: true)
             : group.copyWith(isManualLocked: false),
     ];
@@ -1944,6 +2064,7 @@ class StudioViewModel extends ChangeNotifier {
 
     final source = _groups[sourceIdx];
     final target = _groups[targetIdx];
+    if (videoOf(source) != null || videoOf(target) != null) return;
 
     final nextSourceIds = <String>[
       for (final id in source.mediaIds)
@@ -2026,9 +2147,11 @@ class StudioViewModel extends ChangeNotifier {
   void _reclusterWithCurrentSensitivity({required bool emitClusterNotice}) {
     final previousCount = _groups.length;
     final clustered = PhotoClusterer.cluster(
-      _mediaOrder,
+      _mediaOrder.where((m) => m.isPhoto).toList(),
       sensitivity: _settings.clusteringSensitivity,
-      existingGroups: _groups,
+      existingGroups: _groups.map(
+        (g) => videoOf(g) == null ? g : g.copyWith(isManualLocked: true),
+      ),
     );
 
     final restored = <PostGroup>[];
@@ -2140,8 +2263,18 @@ class StudioViewModel extends ChangeNotifier {
   }
 
   Future<void> importPaths(List<String> paths) async {
-    if (_isImporting || paths.isEmpty || _disposed) return;
+    if (_importInFlight || paths.isEmpty || _disposed || _applyingUpdate) {
+      return;
+    }
+    _importInFlight = true;
+    try {
+      await _importPaths(paths);
+    } finally {
+      _importInFlight = false;
+    }
+  }
 
+  Future<void> _importPaths(List<String> paths) async {
     final scan = await _scanInputPaths(paths);
     if (_disposed) return;
 
@@ -2158,14 +2291,17 @@ class StudioViewModel extends ChangeNotifier {
       return;
     }
 
+    final videos = scan.supported.where(_isVideoPath).toList();
+    final photos = scan.supported.where((path) => !_isVideoPath(path)).toList();
     final core = _mediaCore;
-    if (core == null || !core.isNativeAvailable) {
+    final canImportPhotos =
+        photos.isNotEmpty && core != null && core.isNativeAvailable;
+    if (!canImportPhotos && videos.isEmpty) {
       _emitNotice(StudioNoticeKind.mediaCoreUnavailable);
       notifyListeners();
       return;
     }
-
-    if (_siglipStatus == null) {
+    if (canImportPhotos && _siglipStatus == null) {
       await refreshSiglipStatus();
       if (_disposed) return;
     }
@@ -2177,28 +2313,40 @@ class StudioViewModel extends ChangeNotifier {
     _importTotal = scan.supported.length;
     notifyListeners();
 
-    List<MediaProbeResult> results;
+    final results = <MediaProbeResult>[];
+    var failedVideo = false;
     try {
-      final cacheDir =
-          _thumbnailCacheDir ??
-          p.join(Directory.systemTemp.path, 'finepost_thumbs');
-      final modelPath = _siglipStatus?.state == SiglipModelState.ready
-          ? _siglipStatus!.modelPath
-          : null;
-      results = await core.importBatch(
-        MediaImportRequest(
-          sourcePaths: scan.supported,
-          thumbnailCacheDir: cacheDir,
-          siglipModelPath: modelPath,
-        ),
-        cancelToken: token,
-        onProgress: (done, total) {
-          if (_disposed) return;
-          _importDone = done;
-          _importTotal = total;
-          notifyListeners();
-        },
-      );
+      if (canImportPhotos) {
+        results.addAll(
+          await core.importBatch(
+            MediaImportRequest(
+              sourcePaths: photos,
+              thumbnailCacheDir: _cacheDir,
+              siglipModelPath: _siglipStatus?.state == SiglipModelState.ready
+                  ? _siglipStatus!.modelPath
+                  : null,
+            ),
+            cancelToken: token,
+            onProgress: (done, total) {
+              if (_disposed) return;
+              _importDone = done;
+              notifyListeners();
+            },
+          ),
+        );
+      }
+      _importDone = photos.length;
+      for (final path in videos) {
+        if (_disposed || token.isCancelled) break;
+        final clip = await _probeClip(path, token);
+        if (clip == null) {
+          failedVideo = true;
+        } else {
+          results.add(clip);
+        }
+        _importDone++;
+        notifyListeners();
+      }
     } catch (_) {
       if (_disposed) return;
       _emitNotice(
@@ -2222,7 +2370,11 @@ class StudioViewModel extends ChangeNotifier {
 
     final okResults = results.where((r) => r.ok).toList();
     if (okResults.isEmpty) {
-      _emitNotice(StudioNoticeKind.importFailed);
+      _emitNotice(
+        failedVideo
+            ? StudioNoticeKind.videoUnavailable
+            : StudioNoticeKind.importFailed,
+      );
       notifyListeners();
       return;
     }
@@ -2234,6 +2386,7 @@ class StudioViewModel extends ChangeNotifier {
       _groups = <PostGroup>[];
       _templatesByLeadMedia.clear();
       _publishRuns.clear();
+      _targetRuns.clear();
       _selectedGroupId = '';
       _selectedPhotoId = null;
       _isDemoDataOnly = false;
@@ -2247,6 +2400,8 @@ class StudioViewModel extends ChangeNotifier {
         id: id,
         sourcePath: probe.sourcePath,
         fileName: probe.fileName,
+        kind: probe.video == null ? probe.kind : MediaKind.video,
+        video: probe.video,
         fileSizeBytes: probe.fileSizeBytes,
         width: probe.width,
         height: probe.height,
@@ -2254,6 +2409,7 @@ class StudioViewModel extends ChangeNotifier {
         exif: probe.exif,
         sha256: probe.sha256,
         pHash: probe.pHash,
+        sharpnessScore: probe.sharpnessScore,
         thumbnailPath: probe.thumbnailPath,
         embedding: probe.embedding,
         embeddingModel: probe.embeddingModel,
@@ -2262,6 +2418,7 @@ class StudioViewModel extends ChangeNotifier {
 
       _mediaOrder.add(item);
       _mediaById[id] = item;
+      if (item.isVideo) _groups.add(_videoGroup(item));
       importedIds.add(id);
     }
 
@@ -2281,7 +2438,11 @@ class StudioViewModel extends ChangeNotifier {
 
     _searchQuery = '';
     _pushSection(AppSection.studio);
-    if (scan.skippedUnsupported > 0) {
+    if (failedVideo) {
+      _emitNotice(StudioNoticeKind.videoUnavailable);
+    } else if (photos.isNotEmpty && !canImportPhotos) {
+      _emitNotice(StudioNoticeKind.mediaCoreUnavailable);
+    } else if (scan.skippedUnsupported > 0) {
       _emitNotice(
         StudioNoticeKind.importedBatchWithSkipped,
         arg1: '${okResults.length}',
@@ -2316,7 +2477,8 @@ class StudioViewModel extends ChangeNotifier {
       if (hasHiddenRelativeSegment(rel) || !seen.add(normalized)) return;
       final ext = p.extension(normalized).toLowerCase();
       final cleanExt = ext.startsWith('.') ? ext.substring(1) : ext;
-      if (supportedImageExtensions.contains(cleanExt)) {
+      if (supportedImageExtensions.contains(cleanExt) ||
+          supportedVideoExtensions.contains(cleanExt)) {
         supported.add(normalized);
       } else {
         skippedUnsupported++;
@@ -2457,34 +2619,32 @@ class StudioViewModel extends ChangeNotifier {
 
     _isReembedding = true;
     _reembedDone = 0;
-    _reembedTotal = _mediaOrder.length;
+    _reembedTotal = _mediaOrder.where((m) => m.isPhoto).length;
     notifyListeners();
 
     try {
       for (var i = 0; i < _mediaOrder.length; i++) {
         final item = _mediaOrder[i];
+        if (item.isVideo) continue;
         final embedding = await core.computeEmbedding(
           item.sourcePath,
           siglipModelPath: modelPath,
         );
         if (_disposed) return;
         if (embedding != null && embedding.isNotEmpty) {
-          final updated = item.copyWith(
+          final updated = _mediaOrder[i].copyWith(
             embedding: embedding,
             embeddingModel: modelPath != null ? modelId : item.embeddingModel,
           );
           _mediaOrder[i] = updated;
           _mediaById[updated.id] = updated;
         }
-        _reembedDone = i + 1;
+        _reembedDone++;
         notifyListeners();
       }
       _reclusterWithCurrentSensitivity(emitClusterNotice: false);
       _persistWorkspaceSnapshot();
-      _emitNotice(
-        StudioNoticeKind.siglipReembedded,
-        arg1: '${_mediaOrder.length}',
-      );
+      _emitNotice(StudioNoticeKind.siglipReembedded, arg1: '$_reembedDone');
     } finally {
       _isReembedding = false;
       notifyListeners();
@@ -2771,7 +2931,7 @@ class StudioViewModel extends ChangeNotifier {
       group.copyWith(
         drafts: <PlatformKind, PlatformDraft>{
           ...group.drafts,
-          platform: existing.copyWith(caption: value),
+          platform: _syncVariant(existing.copyWith(caption: value)),
         },
       ),
     );
@@ -2787,7 +2947,7 @@ class StudioViewModel extends ChangeNotifier {
       group.copyWith(
         drafts: <PlatformKind, PlatformDraft>{
           ...group.drafts,
-          platform: existing.copyWith(title: value),
+          platform: _syncVariant(existing.copyWith(title: value)),
         },
       ),
     );
@@ -2804,7 +2964,7 @@ class StudioViewModel extends ChangeNotifier {
       group.copyWith(
         drafts: <PlatformKind, PlatformDraft>{
           ...group.drafts,
-          platform: existing.copyWith(hashtags: parsed),
+          platform: _syncVariant(existing.copyWith(hashtags: parsed)),
         },
       ),
     );
@@ -3100,8 +3260,13 @@ class StudioViewModel extends ChangeNotifier {
     PlatformKind? targetPlatform,
     Duration? delay,
   }) async {
-    if (aiLoading || _disposed || _groups.isEmpty) return;
-    final targetGroup = activeGroup;
+    if (aiLoading || _disposed || _applyingUpdate || _groups.isEmpty) return;
+    final targetGroup = _activeDispatchGroup();
+    if (targetGroup == null) return;
+    final languages = {
+      for (final platform in PlatformKind.values)
+        platform: effectiveLanguageFor(targetGroup, platform),
+    };
     final hasMedia = targetGroup.mediaIds.isNotEmpty;
 
     if (target == VlmGenerationTarget.singlePlatform) {
@@ -3131,6 +3296,7 @@ class StudioViewModel extends ChangeNotifier {
     if (client == null) {
       await _runDemoAiGeneration(
         targetGroup: targetGroup,
+        languages: languages,
         target: target,
         targetPlatform: targetPlatform,
         token: token,
@@ -3142,15 +3308,28 @@ class StudioViewModel extends ChangeNotifier {
     try {
       final ordered = orderedPhotosOf(targetGroup);
       final selectedFrames = VlmFrameSelector.select(targetGroup, ordered);
+      // The AI adapter validates and attaches each clip's cached JPEGs once.
+      final videos = selectedFrames.where((item) => item.isVideo);
+      if (videos.any(
+        (clip) =>
+            (clip.video?.keyframePaths.isEmpty ?? true) &&
+            (clip.thumbnailPath?.trim().isEmpty ?? true),
+      )) {
+        throw const VlmException(
+          VlmErrorCode.imagePrepFailed,
+          'video_keyframes_missing',
+        );
+      }
+      final photos = selectedFrames.where((item) => item.isPhoto).toList();
       final preparedImages = <List<int>>[];
 
-      if (selectedFrames.isNotEmpty) {
+      if (photos.isNotEmpty) {
         _aiStage = AiGenerationStage.preparingImages;
         _aiPrepDone = 0;
-        _aiPrepTotal = selectedFrames.length;
+        _aiPrepTotal = photos.length;
         notifyListeners();
 
-        for (final frame in selectedFrames) {
+        for (final frame in photos) {
           if (token.isCancelled || _disposed) break;
           final bytes = await _prepareVlmFrameBytes(frame);
           if (token.isCancelled || _disposed) break;
@@ -3177,14 +3356,19 @@ class StudioViewModel extends ChangeNotifier {
       final request = VlmGenerationRequest(
         group: targetGroup,
         images: preparedImages,
-        localeCode: _settings.localeCode,
+        localeCode:
+            languages[targetPlatform ?? PlatformKind.telegram]!.primaryLanguage,
+        platformLanguages: languages,
         exif: <ExifSummary>[for (final frame in selectedFrames) frame.exif],
         boards: boardsForGroup(targetGroup),
         target: target,
         targetPlatform: targetPlatform,
         totalMediaCount: ordered.length,
       );
-      final result = await client.generateDrafts(request, token);
+      final result = await client.generateDrafts(
+        videos.isEmpty ? request : request.withMediaItems(selectedFrames),
+        token,
+      );
       if (_disposed) return;
       if (token.isCancelled) {
         _emitNotice(StudioNoticeKind.aiCancelled);
@@ -3193,6 +3377,7 @@ class StudioViewModel extends ChangeNotifier {
 
       _applyGeneratedDrafts(
         snapshot: targetGroup,
+        languages: languages,
         incomingDrafts: result.drafts,
         target: target,
         targetPlatform: targetPlatform,
@@ -3291,6 +3476,7 @@ class StudioViewModel extends ChangeNotifier {
 
   Future<void> _runDemoAiGeneration({
     required PostGroup targetGroup,
+    required Map<PlatformKind, PlatformLanguageConfig> languages,
     required VlmGenerationTarget target,
     required PlatformKind? targetPlatform,
     required CancelToken token,
@@ -3403,6 +3589,7 @@ class StudioViewModel extends ChangeNotifier {
 
       _applyGeneratedDrafts(
         snapshot: targetGroup,
+        languages: languages,
         incomingDrafts: demoDrafts,
         target: target,
         targetPlatform: targetPlatform,
@@ -3419,6 +3606,7 @@ class StudioViewModel extends ChangeNotifier {
 
   void _applyGeneratedDrafts({
     required PostGroup snapshot,
+    required Map<PlatformKind, PlatformLanguageConfig> languages,
     required Map<PlatformKind, PlatformDraft> incomingDrafts,
     required VlmGenerationTarget target,
     required PlatformKind? targetPlatform,
@@ -3427,12 +3615,17 @@ class StudioViewModel extends ChangeNotifier {
     if (idx == -1) return;
     final current = _groups[idx];
     // Discard stale results if photos in this group changed while AI ran.
-    if (!listEquals(current.mediaIds, snapshot.mediaIds)) return;
+    if (!listEquals(_dispatchGroup(current).mediaIds, snapshot.mediaIds)) {
+      return;
+    }
 
     final merged = <PlatformKind, PlatformDraft>{...current.drafts};
     var changedAny = false;
     for (final entry in incomingDrafts.entries) {
       final platform = entry.key;
+      if (languages[platform] != effectiveLanguageFor(current, platform)) {
+        continue;
+      }
       final incoming = entry.value;
       final existing =
           current.drafts[platform] ??
@@ -3482,7 +3675,7 @@ class StudioViewModel extends ChangeNotifier {
         boardId: nextBoardId,
       );
       if (nextDraft != existing) {
-        merged[platform] = nextDraft;
+        merged[platform] = _syncVariant(nextDraft);
         changedAny = true;
       }
     }
@@ -3563,9 +3756,27 @@ class StudioViewModel extends ChangeNotifier {
     bool confirmUnknownOutcomes = false,
     Duration? delay,
   }) async {
-    if (_disposed) return;
-    final group = activeGroup;
-    if (isPublishingGroup(group.id)) return;
+    if (_disposed || _applyingUpdate) return;
+    if (isPublishingActiveGroup) return;
+    final groupId = activeGroup.id;
+    while (true) {
+      final pending = _pendingVideoEdits(activeGroup);
+      if (pending == null) break;
+      if (!await pending ||
+          _disposed ||
+          _applyingUpdate ||
+          activeGroup.id != groupId ||
+          isPublishingActiveGroup) {
+        return;
+      }
+    }
+    final group = _activeDispatchGroup();
+    if (group == null) return;
+    if (!retryFailedOnly && hasBlockedVideoTarget(group)) {
+      _emitNotice(StudioNoticeKind.videoBlocked);
+      notifyListeners();
+      return;
+    }
     final eligible = PublishStateMachine.eligibleTargets(group);
     if (eligible.isEmpty) {
       _emitNotice(StudioNoticeKind.noTargets);
@@ -3573,7 +3784,16 @@ class StudioViewModel extends ChangeNotifier {
       return;
     }
 
-    final rawExistingRun = _publishRuns[group.id];
+    final rawExistingRun = retryRunFor(group) ?? _publishRuns[group.id];
+    final hasNewTargets =
+        !retryFailedOnly &&
+        eligible.any((p) => targetRunFor(group.id, p) == null);
+    if (rawExistingRun?.scheduleId != null && !hasNewTargets) {
+      return _retryHistoryRun(
+        rawExistingRun!.id,
+        confirmUnknownOutcomes: confirmUnknownOutcomes,
+      );
+    }
     // Never treat synthetic Stage 1-4 demo IDs as live confirmed posts.
     final existingRun =
         _publishEngine != null &&
@@ -3581,6 +3801,12 @@ class StudioViewModel extends ChangeNotifier {
             _isDemoSyntheticRun(rawExistingRun)
         ? null
         : rawExistingRun;
+    if ((existingRun == null || hasNewTargets) &&
+        group.watermarkOverride?.validate() != null) {
+      _emitNotice(StudioNoticeKind.invalidWatermark);
+      notifyListeners();
+      return;
+    }
     if (retryFailedOnly && existingRun == null) {
       _emitNotice(StudioNoticeKind.noPending);
       notifyListeners();
@@ -3603,7 +3829,7 @@ class StudioViewModel extends ChangeNotifier {
 
     final initial = PublishStateMachine.planInitialRun(
       group,
-      runId: existingRun?.id ?? newRunId(),
+      runId: newRunId(),
       targetBindings: {for (final p in eligible) p: _targetBinding(group, p)},
       now: now,
     );
@@ -3618,6 +3844,9 @@ class StudioViewModel extends ChangeNotifier {
       final targets = {...retry.targets};
       for (final platform in eligible) {
         final previous = existingRun.targets[platform];
+        if (previous == null && targetRunFor(group.id, platform) != null) {
+          continue;
+        }
         if (previous?.status == PublishTargetStatus.published) continue;
         if (previous == null || !previous.status.canRetry) {
           if (!retryFailedOnly) {
@@ -3646,6 +3875,25 @@ class StudioViewModel extends ChangeNotifier {
       }
     }
 
+    await _executePublish(
+      group,
+      run,
+      existingRun,
+      retryFailedOnly,
+      delay,
+      initial: hasNewTargets ? initial : null,
+    );
+  }
+
+  Future<void> _executePublish(
+    PostGroup group,
+    PublishRun run,
+    PublishRun? existingRun,
+    bool retryFailedOnly,
+    Duration? delay, {
+    PublishRun? initial,
+  }) async {
+    final copies = DispatchCopies();
     final token = CancelToken();
     final done = Completer<void>();
     _publishing.add(done.future);
@@ -3653,11 +3901,25 @@ class StudioViewModel extends ChangeNotifier {
     final unboundInstagramGeneration = _instagramGeneration(null);
     _publishCancelTokens[group.id] = token;
     notifyListeners();
-    try {
-      final prepared = await _prepareHistory(group, run, existingRun);
+    Future<void> dispatch(
+      PublishRun plan,
+      PublishRun? previous,
+      PublishedPostSnapshot? snapshot,
+    ) async {
+      final prepared = await _prepareHistory(
+        group,
+        plan,
+        previous,
+        snapshot,
+        copies,
+      );
       if (prepared == null || _disposed) return;
       final (planned, frozen, photos) = prepared;
-      final engine = _publishEngine;
+      final engine =
+          _publishEngine ??
+          (planned.scheduleId == null
+              ? null
+              : PublishEngine(publishers: const {}));
       if (engine != null) {
         // History may only now have resolved a legacy account. Use its
         // generation from the start of this attempt, before any async work.
@@ -3690,7 +3952,53 @@ class StudioViewModel extends ChangeNotifier {
           token,
         );
       }
+    }
+
+    try {
+      if (existingRun == null) {
+        await dispatch(run, null, null);
+        return;
+      }
+      final snapshot = await historyController.loadSnapshot(existingRun.id);
+      if (_disposed) return;
+      if (!historyController.snapshotLoaded(existingRun.id)) {
+        _persistenceError();
+        return;
+      }
+      if (initial != null &&
+          (existingRun.scheduleId != null ||
+              await _needsFreshRun(group, existingRun, snapshot))) {
+        // Keep retries on their original run. Never copy a successful target
+        // into a new snapshot or dispatch it a second time.
+        final retries = Map.of(run.targets)
+          ..removeWhere((p, _) => !existingRun.targets.containsKey(p));
+        if (retries.values.any((t) => t.status == PublishTargetStatus.queued)) {
+          await dispatch(
+            run.copyWith(
+              targets: retries,
+              tgAttachOriginals: existingRun.tgAttachOriginals,
+            ),
+            existingRun,
+            snapshot,
+          );
+          if (_disposed || token.isCancelled) return;
+        }
+        final added = Map.of(initial.targets)
+          ..removeWhere((p, _) => targetRunFor(group.id, p) != null);
+        if (added.isNotEmpty) {
+          await dispatch(initial.copyWith(targets: added), null, null);
+        }
+      } else {
+        await dispatch(run, existingRun, snapshot);
+      }
+    } on WatermarkFailure catch (failure) {
+      _emitNotice(StudioNoticeKind.invalidWatermark, arg1: failure.code);
     } finally {
+      try {
+        await copies.close();
+      } on FileSystemException {
+        _persistenceError();
+      }
       _publishCancelTokens.remove(group.id);
       _publishing.remove(done.future);
       done.complete();
@@ -3732,7 +4040,7 @@ class StudioViewModel extends ChangeNotifier {
       return;
     }
 
-    _publishRuns[group.id] = run;
+    historyController.upsertRun(run);
     notifyListeners();
 
     final effectiveDelay = delay ?? defaultPublishDelay;
@@ -3818,20 +4126,41 @@ class StudioViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _saveRun(PublishRun run) {
-    _publishRuns[run.groupId] = run;
-    historyController.upsertRun(run);
-    _enqueuePersist(() => _repository!.savePublishRun(run));
+  void _rememberRun(PublishRun run) {
+    final byPlatform = _targetRuns.putIfAbsent(run.groupId, () => {});
+    for (final p in run.targets.keys) {
+      final owner = byPlatform[p];
+      if (owner == null ||
+          owner.id == run.id ||
+          run.createdAt.isAfter(owner.createdAt)) {
+        byPlatform[p] = run;
+      }
+    }
+    final current = _publishRuns[run.groupId];
+    if (current == null ||
+        current.id == run.id ||
+        run.createdAt.isAfter(current.createdAt)) {
+      _publishRuns[run.groupId] = run;
+    }
   }
 
-  Future<void> _publishWithEngine(
+  void _saveRun(PublishRun run) {
+    historyController.upsertRun(run);
+    _enqueuePersist(() async {
+      await _repository!.savePublishRun(run);
+      if (run.scheduleId != null) await scheduleController.syncRetry(run);
+    });
+  }
+
+  Future<PublishRun> _publishWithEngine(
     PublishEngine engine,
     PostGroup group,
     PublishRun plannedRun,
     List<MediaItem> photos,
     CancelToken token,
-    int instagramGeneration,
-  ) async {
+    int instagramGeneration, {
+    bool scheduledDispatch = false,
+  }) async {
     final activePlatforms = <PlatformKind>[
       for (final entry in plannedRun.targets.entries)
         if (entry.value.status == PublishTargetStatus.queued) entry.key,
@@ -3839,25 +4168,28 @@ class StudioViewModel extends ChangeNotifier {
     if (activePlatforms.isEmpty) {
       _emitNotice(StudioNoticeKind.noPending);
       notifyListeners();
-      return;
+      return plannedRun;
     }
 
-    final persistedIds = <PlatformKind, List<String>>{
-      for (final entry in plannedRun.targets.entries)
-        entry.key: entry.value.effectiveRemotePostIds,
-    };
+    var checkpoint = plannedRun;
     notifyListeners();
     final finalRun = await engine.execute(
       run: plannedRun,
       group: group,
       mediaItems: photos,
       cancelToken: token,
-      skipOversizedTelegramOriginals: _skipOversizedGroups.contains(group.id),
+      skipOversizedTelegramOriginals:
+          historyController
+              .snapshotFor(plannedRun.id)
+              ?.skipOversizedTelegramOriginals ??
+          skipOversizedTelegramOriginalsFor(group.id),
       onUpdate: (updatedRun) {
         const ig = PlatformKind.instagram;
-        final wasPublishing =
-            _publishRuns[group.id]?.targets[ig]?.status.isInFlight;
-        _publishRuns[group.id] = updatedRun;
+        final wasPublishing = historyController
+            .runById(plannedRun.id)
+            ?.targets[ig]
+            ?.status
+            .isInFlight;
         if (wasPublishing == true &&
             updatedRun.targets[ig]?.errorCode == 'ig_token_revoked') {
           markInstagramTokenRevoked(
@@ -3866,26 +4198,30 @@ class StudioViewModel extends ChangeNotifier {
           );
         }
         historyController.upsertRun(updatedRun);
-        // Immediately persist confirmed remotePostId to SQLite so even an
-        // unexpected exit mid-comment never causes duplicate posts on retry.
-        var shouldPersist = false;
-        for (final entry in updatedRun.targets.entries) {
-          final ids = entry.value.effectiveRemotePostIds;
-          if (ids.isNotEmpty && !listEquals(persistedIds[entry.key], ids)) {
-            persistedIds[entry.key] = ids;
-            shouldPersist = true;
-          }
-        }
-        if (shouldPersist) {
+        // A final request can reach the platform before we receive its ID.
+        // Checkpoint that phase even for publishers without a resumable upload.
+        if (updatedRun.targets.entries.any((entry) {
+          final previous = checkpoint.targets[entry.key]!;
+          final target = entry.value;
+          return target.intermediateUploadId != previous.intermediateUploadId ||
+              !listEquals(
+                target.effectiveRemotePostIds,
+                previous.effectiveRemotePostIds,
+              ) ||
+              (target.status != previous.status &&
+                  (target.status == PublishTargetStatus.publishing ||
+                      target.status == PublishTargetStatus.postActions));
+        })) {
+          checkpoint = updatedRun;
           _enqueuePersist(() => _repository!.savePublishRun(updatedRun));
         }
         notifyListeners();
       },
     );
 
-    _saveRun(finalRun);
+    if (!scheduledDispatch) _saveRun(finalRun);
     _recordPublishedHashes(group, finalRun, activePlatforms, photos);
-    if (_disposed) return;
+    if (_disposed || scheduledDispatch) return finalRun;
 
     final anyRetryable = finalRun.targets.values.any((t) => t.status.canRetry);
     final anySucceeded = finalRun.targets.values.any(
@@ -3902,6 +4238,7 @@ class StudioViewModel extends ChangeNotifier {
     } else {
       _emitNotice(StudioNoticeKind.publishFailed);
     }
+    return finalRun;
   }
 
   // --- Appearance & Settings ---
@@ -4737,7 +5074,13 @@ class StudioViewModel extends ChangeNotifier {
     for (final entry in run.targets.entries) {
       final target = entry.value;
       if (!target.status.isInFlight) continue;
-      final confirmed = target.remotePostId != null;
+      final confirmed = target.effectiveRemotePostIds.isNotEmpty;
+      final uncertain =
+          !confirmed &&
+          (target.intermediateUploadId != null ||
+              target.status == PublishTargetStatus.publishing ||
+              target.status == PublishTargetStatus.postActions ||
+              target.errorCode == 'outcome_unknown');
       recovered = PublishStateMachine.applyTargetTransition(
         recovered,
         target.copyWith(
@@ -4748,7 +5091,7 @@ class StudioViewModel extends ChangeNotifier {
               ? CommentDeliveryStatus.failed
               : target.commentStatus,
           detail: null,
-          errorCode: 'interrupted',
+          errorCode: uncertain ? 'outcome_unknown' : 'interrupted',
           errorMessageSafe: confirmed
               ? 'Interrupted on previous session — retry post-actions only'
               : 'Interrupted on previous session — check platform before retrying',
@@ -5236,9 +5579,13 @@ class StudioViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    scheduleController.dispose();
     historyController.dispose();
     _aiCancelToken?.cancel();
     _importCancelToken?.cancel();
+    for (final edit in _video.pending.values) {
+      edit.token.cancel();
+    }
     _siglipDownloadCancelToken?.cancel();
     for (final token in _syncingBoardAccounts.values) {
       token.cancel();

@@ -109,10 +109,19 @@ abstract final class PublishStateMachine {
       throw StateError('A confirmed post cannot be published again');
     }
 
+    final mergedRemotePostId = switch ((
+      current.remotePostId,
+      updated.remotePostId,
+    )) {
+      (null, final next) => next,
+      (final existing, final next?) when next.startsWith('$existing,') => next,
+      (final existing, _) => existing,
+    };
+
     final targets = {
       ...run.targets,
       updated.platform: updated.copyWith(
-        remotePostId: current.remotePostId ?? updated.remotePostId,
+        remotePostId: mergedRemotePostId,
         remoteUrl: current.remoteUrl ?? updated.remoteUrl,
         updatedAt: now,
       ),

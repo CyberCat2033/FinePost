@@ -935,4 +935,110 @@ class AppLocalizationsEn extends AppLocalizations {
   String noticeSiglipReembedded(int count) {
     return 'Updated visual embeddings for $count photos';
   }
+
+  @override
+  String tgOversizedWarning(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count originals exceed Telegram\'s 50 MB Bot API limit ($names)',
+      one: '1 original exceeds Telegram\'s 50 MB Bot API limit ($names)',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get optionSkipOversizedOriginals => 'Skip originals over 50 MB';
+
+  @override
+  String get previewOversizedBadge => '> 50 MB';
+
+  @override
+  String get previewMore => 'more';
+
+  @override
+  String get previewLess => 'less';
+
+  @override
+  String get actionSyncBoards => 'Sync boards';
+
+  @override
+  String get actionSyncingBoards => 'Syncing…';
+
+  @override
+  String get settingsPinRefreshTokenLabel => 'Refresh token (optional)';
+
+  @override
+  String settingsPinBoardsSynced(int count) {
+    return '$count boards cached';
+  }
+
+  @override
+  String get deliveryPreparingMedia => 'Preparing media...';
+
+  @override
+  String get deliveryStagingTunnel => 'Staging via cloudflared tunnel...';
+
+  @override
+  String get deliveryTgWaitingForward =>
+      'Post sent · waiting for discussion forward...';
+
+  @override
+  String get deliveryTgUploadingOriginals =>
+      'Uploading originals to comments...';
+
+  @override
+  String get deliveryTgCommentTimeout =>
+      'Post sent · discussion comment timed out (retry comment only)';
+
+  @override
+  String get deliveryTgPostedOversizedSkipped =>
+      'Posted to Telegram (originals > 50 MB skipped)';
+
+  @override
+  String get deliveryIgPublishedTunnel =>
+      'Published · cloudflared tunnel stopped';
+
+  @override
+  String get deliveryIgPublishedCleanupWarning =>
+      'Published · could not delete R2 temp file (24h lifecycle applies)';
+
+  @override
+  String get deliveryIgTimeoutCleanupFailed =>
+      'IG container timeout (could not confirm R2 deletion; 24h lifecycle applies)';
+
+  @override
+  String deliveryPinPublishedTrial(String board) {
+    return 'Pinned to \"$board\" (Trial sandbox)';
+  }
+
+  @override
+  String deliveryPinPublishedStandard(String board) {
+    return 'Pinned to \"$board\" (Standard)';
+  }
+
+  @override
+  String get historyTargetTgCommentFailed => 'TG (comments failed)';
+
+  @override
+  String historyTargetPartialFailed(String platform) {
+    return '$platform Partial';
+  }
+
+  @override
+  String get noticePublishFailed =>
+      'Publish failed — check platform errors below';
+
+  @override
+  String get noticePublishCancelled => 'Publish cancelled';
+
+  @override
+  String noticeBoardsSynced(int count) {
+    return 'Synced $count Pinterest boards';
+  }
+
+  @override
+  String noticeBoardsSyncFailed(String reason) {
+    return 'Could not sync Pinterest boards: $reason';
+  }
 }

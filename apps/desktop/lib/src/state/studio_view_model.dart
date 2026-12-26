@@ -41,6 +41,10 @@ enum StudioNoticeKind {
   noPending,
   publishPartial,
   publishSuccess,
+  publishFailed,
+  publishCancelled,
+  boardsSynced,
+  boardsSyncFailed,
   importedBatch,
   importedBatchWithSkipped,
   importUnsupportedOnly,
@@ -90,6 +94,7 @@ final class PublishHistoryEntry {
     required this.targets,
     required this.tgAttachOriginals,
     required this.isWarning,
+    this.errorSummary,
   });
 
   final String id;
@@ -99,6 +104,7 @@ final class PublishHistoryEntry {
   final Map<PlatformKind, PublishTargetStatus> targets;
   final bool tgAttachOriginals;
   final bool isWarning;
+  final String? errorSummary;
 }
 
 /// Desktop Studio MVVM state backed strictly by `finepost_domain` models.
@@ -107,6 +113,8 @@ class StudioViewModel extends ChangeNotifier {
     AppSettings? initialSettings,
     MediaCoreClient? mediaCore,
     VlmClient? vlmClient,
+    PublishEngine? publishEngine,
+    PinterestBoardCatalog? pinterestBoardCatalog,
     Future<List<int>?> Function(String assetPath)? demoAssetLoader,
     String? thumbnailCacheDir,
     List<PublishedHashRecord>? publishedHashes,
@@ -118,6 +126,8 @@ class StudioViewModel extends ChangeNotifier {
   }) : _settings = initialSettings ?? const AppSettings(),
        _mediaCore = mediaCore,
        _vlmClient = vlmClient,
+       _publishEngine = publishEngine,
+       _pinterestBoardCatalog = pinterestBoardCatalog,
        _demoAssetLoader = demoAssetLoader,
        _thumbnailCacheDir = thumbnailCacheDir,
        _repository = repository,
@@ -176,6 +186,7 @@ class StudioViewModel extends ChangeNotifier {
   final Future<SecretVault> Function()? _secretVaultFactory;
   final ServiceConnectionTester? _connectionTester;
   final _savedSecretKeys = <String>{};
+  final _secretGenerations = <ConnectionServiceKind, int>{};
   final _testingServices = <ConnectionServiceKind>{};
   final _connectionResults = <ConnectionServiceKind, ConnectionCheckResult>{};
   final _invalidatedTests = <ConnectionServiceKind>{};
@@ -188,9 +199,16 @@ class StudioViewModel extends ChangeNotifier {
 
   final MediaCoreClient? _mediaCore;
   final VlmClient? _vlmClient;
+  final PublishEngine? _publishEngine;
+  final PinterestBoardCatalog? _pinterestBoardCatalog;
   final Future<List<int>?> Function(String assetPath)? _demoAssetLoader;
   final String? _thumbnailCacheDir;
   final List<PublishedHashRecord> _publishedHashes;
+  final Map<String, CancelToken> _publishCancelTokens = <String, CancelToken>{};
+  CancelToken? _boardSyncCancelToken;
+  bool _isSyncingBoards = false;
+  String? _boardSyncError;
+  final Set<String> _skipOversizedGroups = <String>{};
 
   AppSection _section = AppSection.studio;
   PreviewDeviceMode _previewDevice = PreviewDeviceMode.phone;
@@ -247,6 +265,27 @@ class StudioViewModel extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   bool get showCropGrid => _showCropGrid;
   bool get simulateIgError => _simulateIgError;
+  bool get isLivePublishEnabled => _publishEngine != null;
+  bool get isPublishingActiveGroup =>
+      _publishCancelTokens.containsKey(activeGroup.id);
+  bool isPublishingGroup(String groupId) =>
+      _publishCancelTokens.containsKey(groupId);
+  bool get isSyncingBoards => _isSyncingBoards;
+  String? get boardSyncError => _boardSyncError;
+  bool get hasRealCachedBoards => _hasRealCachedBoards;
+  bool get skipOversizedTelegramOriginals =>
+      _skipOversizedGroups.contains(activeGroup.id);
+  bool skipOversizedTelegramOriginalsFor(String groupId) =>
+      _skipOversizedGroups.contains(groupId);
+  int secretGeneration(ConnectionServiceKind service) =>
+      _secretGenerations[service] ?? 0;
+  String? get connectedInstagramUsername =>
+      _connectionResults[ConnectionServiceKind.instagram]?.metadata['username'];
+  String? get connectedTelegramChannelTitle =>
+      _connectionResults[ConnectionServiceKind.telegram]
+          ?.metadata['channelTitle'];
+  List<MediaItem> oversizedTelegramOriginalsOf(PostGroup group) =>
+      PlatformRules.findOversizedTelegramOriginals(orderedPhotosOf(group));
   bool get aiLoading => _aiStage != AiGenerationStage.idle;
   AiGenerationStage get aiStage => _aiStage;
   VlmGenerationTarget get aiActiveTarget => _aiActiveTarget;
@@ -390,8 +429,14 @@ class StudioViewModel extends ChangeNotifier {
         if (board.id == id) return board;
       }
     }
+    if (boards.isEmpty) {
+      return const PinterestBoard(id: '', name: '—');
+    }
     return boards.first;
   }
+
+  bool hasValidBoard(String? id) =>
+      id != null && id.isNotEmpty && boards.any((b) => b.id == id);
 
   List<String> relatedAssetsForBoard(String? boardId) {
     return switch (boardId) {
@@ -465,7 +510,12 @@ class StudioViewModel extends ChangeNotifier {
       if (runs.isNotEmpty) {
         _historyEntries.clear();
         // SQLite returns newest first, including ties on creation time.
-        for (final run in runs) {
+        final recoveryTime = DateTime.now().toUtc();
+        for (final rawRun in runs) {
+          final run = _recoverInterruptedRun(rawRun, now: recoveryTime);
+          if (!identical(run, rawRun)) {
+            _enqueuePersist(() => _repository!.savePublishRun(run));
+          }
           final current = _publishRuns[run.groupId];
           if (current == null || run.createdAt.isAfter(current.createdAt)) {
             _publishRuns[run.groupId] = run;
@@ -629,6 +679,7 @@ class StudioViewModel extends ChangeNotifier {
   }
 
   void reorderPhoto(String groupId, String draggedPhotoId, int targetIndex) {
+    if (isPublishingGroup(groupId)) return;
     final groupIdx = _groups.indexWhere((g) => g.id == groupId);
     if (groupIdx == -1) return;
     final group = _groups[groupIdx];
@@ -662,6 +713,7 @@ class StudioViewModel extends ChangeNotifier {
   void splitGroupAtActivePhoto() {
     if (_groups.isEmpty) return;
     final group = activeGroup;
+    if (isPublishingGroup(group.id)) return;
     if (group.mediaIds.length < 2) return;
     final groupIdx = _groups.indexWhere((g) => g.id == group.id);
     if (groupIdx == -1) return;
@@ -743,6 +795,9 @@ class StudioViewModel extends ChangeNotifier {
 
   void mergeActiveGroupWith(String targetGroupId) {
     if (_groups.length < 2) return;
+    if (isPublishingGroup(activeGroup.id) || isPublishingGroup(targetGroupId)) {
+      return;
+    }
     final activeIdx = _groups.indexWhere((g) => g.id == activeGroup.id);
     final targetIdx = _groups.indexWhere((g) => g.id == targetGroupId);
     if (activeIdx == -1 || targetIdx == -1 || activeIdx == targetIdx) return;
@@ -792,7 +847,7 @@ class StudioViewModel extends ChangeNotifier {
   }
 
   void unlockManualGroupsAndRecluster() {
-    if (_groups.isEmpty) return;
+    if (_groups.isEmpty || _publishCancelTokens.isNotEmpty) return;
     _groups = <PostGroup>[
       for (final group in _groups)
         group.mediaIds.isEmpty
@@ -1528,6 +1583,7 @@ class StudioViewModel extends ChangeNotifier {
 
   void togglePlatform(PlatformKind platform) {
     final group = activeGroup;
+    if (isPublishingGroup(group.id)) return;
     final eligible = PlatformRules.isPlatformEligible(
       platform,
       hasMedia: group.mediaIds.isNotEmpty,
@@ -1546,6 +1602,7 @@ class StudioViewModel extends ChangeNotifier {
 
   void setCropMode(InstagramCropMode mode) {
     final group = activeGroup;
+    if (isPublishingGroup(group.id)) return;
     _replaceGroup(group.copyWith(igCropMode: mode));
     if (group.mediaIds.isNotEmpty) {
       _previewChannel = PlatformKind.instagram;
@@ -1596,11 +1653,13 @@ class StudioViewModel extends ChangeNotifier {
   }
 
   void setTgOriginals(bool value) {
+    if (isPublishingActiveGroup) return;
     _replaceGroup(activeGroup.copyWith(tgAttachOriginals: value));
     notifyListeners();
   }
 
   void setStripGps(bool value) {
+    if (isPublishingActiveGroup) return;
     _replaceGroup(activeGroup.copyWith(stripGps: value));
     notifyListeners();
   }
@@ -1612,11 +1671,12 @@ class StudioViewModel extends ChangeNotifier {
 
   void setPinterestAllPhotos(bool value) {
     final group = activeGroup;
+    if (isPublishingGroup(group.id)) return;
     final draft =
         group.drafts[PlatformKind.pinterest] ??
         PlatformDraft(
           platform: PlatformKind.pinterest,
-          boardId: boards.first.id,
+          boardId: boards.firstOrNull?.id,
         );
     _replaceGroup(
       group.copyWith(
@@ -1691,6 +1751,7 @@ class StudioViewModel extends ChangeNotifier {
 
   void updateDraftBoard(String boardId) {
     final group = activeGroup;
+    if (isPublishingGroup(group.id)) return;
     final existing =
         group.drafts[PlatformKind.pinterest] ??
         PlatformDraft(platform: PlatformKind.pinterest);
@@ -1710,6 +1771,150 @@ class StudioViewModel extends ChangeNotifier {
     if (_simulateIgError == value) return;
     _simulateIgError = value;
     notifyListeners();
+  }
+
+  void setSkipOversizedTelegramOriginals(bool value) {
+    final groupId = activeGroup.id;
+    if (groupId.isEmpty) return;
+    final changed = value
+        ? _skipOversizedGroups.add(groupId)
+        : _skipOversizedGroups.remove(groupId);
+    if (!changed) return;
+    notifyListeners();
+  }
+
+  void cancelActivePublish() {
+    _publishCancelTokens[activeGroup.id]?.cancel();
+  }
+
+  Future<void> handleInstagramTokenRefreshed(
+    String accessToken,
+    DateTime? expiresAt, {
+    int? expectedGeneration,
+  }) async {
+    if (_disposed) return;
+    if (expectedGeneration != null &&
+        expectedGeneration !=
+            secretGeneration(ConnectionServiceKind.instagram)) {
+      return;
+    }
+    final trimmed = accessToken.trim();
+    if (trimmed.isEmpty) return;
+    final vault = _secretVault;
+    if (vault != null) {
+      try {
+        await vault.write(SecretKeys.instagramAccessToken, trimmed);
+        _savedSecretKeys.add(SecretKeys.instagramAccessToken);
+      } catch (_) {
+        // Do not advance expiry metadata if credential persistence failed.
+        return;
+      }
+    }
+    if (_disposed) return;
+    if (expectedGeneration != null &&
+        expectedGeneration !=
+            secretGeneration(ConnectionServiceKind.instagram)) {
+      return;
+    }
+    final nextExpiry = expiresAt == null
+        ? ''
+        : expiresAt.toUtc().toIso8601String();
+    if (nextExpiry != _settings.instagramSessionExpiresAt) {
+      _settings = _settings.copyWith(instagramSessionExpiresAt: nextExpiry);
+      _persistSettings();
+    }
+    notifyListeners();
+  }
+
+  Future<void> handlePinterestTokenRefreshed({
+    required String accessToken,
+    String? refreshToken,
+    DateTime? expiresAt,
+    int? expectedGeneration,
+  }) async {
+    if (_disposed) return;
+    if (expectedGeneration != null &&
+        expectedGeneration !=
+            secretGeneration(ConnectionServiceKind.pinterest)) {
+      return;
+    }
+    final trimmedAccess = accessToken.trim();
+    if (trimmedAccess.isEmpty) return;
+    final vault = _secretVault;
+    if (vault != null) {
+      try {
+        await vault.write(SecretKeys.pinterestAccessToken, trimmedAccess);
+        _savedSecretKeys.add(SecretKeys.pinterestAccessToken);
+        final trimmedRefresh = refreshToken?.trim() ?? '';
+        if (trimmedRefresh.isNotEmpty) {
+          await vault.write(SecretKeys.pinterestRefreshToken, trimmedRefresh);
+          _savedSecretKeys.add(SecretKeys.pinterestRefreshToken);
+        }
+      } catch (_) {
+        // Do not advance expiry metadata if credential persistence failed.
+        return;
+      }
+    }
+    if (_disposed) return;
+    if (expectedGeneration != null &&
+        expectedGeneration !=
+            secretGeneration(ConnectionServiceKind.pinterest)) {
+      return;
+    }
+    final nextExpiry = expiresAt == null
+        ? ''
+        : expiresAt.toUtc().toIso8601String();
+    if (nextExpiry != _settings.pinterestSessionExpiresAt) {
+      _settings = _settings.copyWith(pinterestSessionExpiresAt: nextExpiry);
+      _persistSettings();
+    }
+    notifyListeners();
+  }
+
+  Future<bool> syncPinterestBoards({bool silent = false}) async {
+    final catalog = _pinterestBoardCatalog;
+    if (catalog == null || _disposed || _isSyncingBoards) return false;
+    final startGen = secretGeneration(ConnectionServiceKind.pinterest);
+    final startTier = _settings.pinterestStandardAccess;
+    final token = CancelToken();
+    _boardSyncCancelToken = token;
+    _isSyncingBoards = true;
+    _boardSyncError = null;
+    notifyListeners();
+    try {
+      final fetched = await catalog.listBoards(cancelToken: token);
+      if (_disposed ||
+          token.isCancelled ||
+          startGen != secretGeneration(ConnectionServiceKind.pinterest) ||
+          startTier != _settings.pinterestStandardAccess) {
+        return false;
+      }
+      _boards = List<PinterestBoard>.unmodifiable(fetched);
+      _hasRealCachedBoards = true;
+      _enqueuePersist(() => _repository!.saveCachedBoards(_boards));
+      if (!silent) {
+        _emitNotice(StudioNoticeKind.boardsSynced, arg1: '${fetched.length}');
+      }
+      return true;
+    } catch (error) {
+      if (_disposed || token.isCancelled) return false;
+      final safe = SecretSanitizer.redact(
+        error is Exception
+            ? error.toString()
+            : 'Could not sync Pinterest boards',
+      );
+      _boardSyncError = safe;
+      if (!silent) {
+        _emitNotice(StudioNoticeKind.boardsSyncFailed, arg1: safe);
+      }
+      return false;
+    } finally {
+      _isSyncingBoards = false;
+      if (identical(_boardSyncCancelToken, token)) {
+        _boardSyncCancelToken = null;
+      }
+      notifyListeners();
+    }
   }
 
   // --- Local AI Caption & Hashtag Generation ---
@@ -2168,7 +2373,14 @@ class StudioViewModel extends ChangeNotifier {
       return;
     }
 
-    final existingRun = _publishRuns[group.id];
+    final rawExistingRun = _publishRuns[group.id];
+    // Never treat synthetic Stage 1-4 demo IDs as live confirmed posts.
+    final existingRun =
+        _publishEngine != null &&
+            rawExistingRun != null &&
+            _isDemoSyntheticRun(rawExistingRun)
+        ? null
+        : rawExistingRun;
     if (existingRun != null &&
         existingRun.overallStatus == PublishRunStatus.inProgress) {
       return;
@@ -2194,18 +2406,32 @@ class StudioViewModel extends ChangeNotifier {
           continue;
         }
         queuedAny = true;
-        mergedTargets[platform] = PublishTargetState(
-          platform: platform,
-          status: PublishTargetStatus.queued,
-          attemptCount: prev == null ? 1 : prev.attemptCount + 1,
-          commentStatus:
-              platform == PlatformKind.telegram &&
-                  group.tgAttachOriginals &&
-                  group.mediaIds.isNotEmpty
-              ? CommentDeliveryStatus.pending
-              : CommentDeliveryStatus.notApplicable,
-          updatedAt: now,
-        );
+        if (prev != null && prev.status.canRetry) {
+          mergedTargets[platform] = prev.copyWith(
+            status: PublishTargetStatus.queued,
+            attemptCount: prev.attemptCount + 1,
+            commentStatus: prev.commentStatus == CommentDeliveryStatus.failed
+                ? CommentDeliveryStatus.pending
+                : prev.commentStatus,
+            errorCode: null,
+            errorMessageSafe: null,
+            detail: null,
+            updatedAt: now,
+          );
+        } else {
+          mergedTargets[platform] = PublishTargetState(
+            platform: platform,
+            status: PublishTargetStatus.queued,
+            attemptCount: prev == null ? 1 : prev.attemptCount + 1,
+            commentStatus:
+                platform == PlatformKind.telegram &&
+                    group.tgAttachOriginals &&
+                    group.mediaIds.isNotEmpty
+                ? CommentDeliveryStatus.pending
+                : CommentDeliveryStatus.notApplicable,
+            updatedAt: now,
+          );
+        }
       }
       if (!queuedAny) {
         _emitNotice(StudioNoticeKind.noPending);
@@ -2221,7 +2447,13 @@ class StudioViewModel extends ChangeNotifier {
       );
     }
 
-    // Move queued targets into active upload/staging state.
+    final engine = _publishEngine;
+    if (engine != null) {
+      await _publishWithEngine(engine, group, run);
+      return;
+    }
+
+    // Demo-only publish path (used when no PublishEngine is wired in tests).
     final activePlatforms = <PlatformKind>[];
     for (final entry in run.targets.entries) {
       if (entry.value.status != PublishTargetStatus.queued) continue;
@@ -2322,6 +2554,90 @@ class StudioViewModel extends ChangeNotifier {
           : StudioNoticeKind.publishSuccess,
     );
     notifyListeners();
+  }
+
+  Future<void> _publishWithEngine(
+    PublishEngine engine,
+    PostGroup group,
+    PublishRun plannedRun,
+  ) async {
+    final activePlatforms = <PlatformKind>[
+      for (final entry in plannedRun.targets.entries)
+        if (entry.value.status == PublishTargetStatus.queued) entry.key,
+    ];
+    if (activePlatforms.isEmpty) {
+      _emitNotice(StudioNoticeKind.noPending);
+      notifyListeners();
+      return;
+    }
+
+    final token = CancelToken();
+    _publishCancelTokens[group.id] = token;
+    _publishRuns[group.id] = plannedRun;
+    final persistedIds = <PlatformKind, String?>{
+      for (final entry in plannedRun.targets.entries)
+        entry.key: entry.value.remotePostId,
+    };
+    notifyListeners();
+
+    try {
+      final finalRun = await engine.execute(
+        run: plannedRun,
+        group: group,
+        mediaItems: orderedPhotosOf(group),
+        cancelToken: token,
+        skipOversizedTelegramOriginals: _skipOversizedGroups.contains(group.id),
+        onUpdate: (updatedRun) {
+          if (_disposed) return;
+          _publishRuns[group.id] = updatedRun;
+          // Immediately persist confirmed remotePostId to SQLite so even an
+          // unexpected exit mid-comment never causes duplicate posts on retry.
+          var shouldPersist = false;
+          for (final entry in updatedRun.targets.entries) {
+            final prevId = persistedIds[entry.key];
+            if (entry.value.remotePostId != null &&
+                entry.value.remotePostId != prevId) {
+              persistedIds[entry.key] = entry.value.remotePostId;
+              shouldPersist = true;
+            }
+          }
+          if (shouldPersist) {
+            _enqueuePersist(() => _repository!.savePublishRun(updatedRun));
+          }
+          notifyListeners();
+        },
+      );
+
+      if (_disposed) return;
+      _publishRuns[group.id] = finalRun;
+      _historyEntries.removeWhere((entry) => entry.id == finalRun.id);
+      _historyEntries.insert(0, _historyEntry(finalRun, justNow: true));
+      _enqueuePersist(() => _repository!.savePublishRun(finalRun));
+      _recordPublishedHashes(group, finalRun, activePlatforms);
+
+      final anyRetryable = finalRun.targets.values.any(
+        (t) => t.status.canRetry,
+      );
+      final anySucceeded = finalRun.targets.values.any(
+        (t) =>
+            t.status == PublishTargetStatus.published ||
+            t.status == PublishTargetStatus.partialFailed,
+      );
+      if (token.isCancelled && !anySucceeded) {
+        _emitNotice(StudioNoticeKind.publishCancelled);
+      } else if (!anyRetryable) {
+        _emitNotice(StudioNoticeKind.publishSuccess);
+      } else if (anySucceeded) {
+        _emitNotice(StudioNoticeKind.publishPartial);
+      } else {
+        _emitNotice(StudioNoticeKind.publishFailed);
+      }
+    } finally {
+      if (identical(_publishCancelTokens[group.id], token)) {
+        _publishCancelTokens.remove(group.id);
+      }
+      notifyListeners();
+    }
   }
 
   // --- Appearance & Settings ---
@@ -2455,14 +2771,29 @@ class StudioViewModel extends ChangeNotifier {
     ConnectionServiceKind.staging,
   );
 
-  void setPinterestConfig({String? appId, bool? standardAccess}) =>
-      _updateSettings(
-        _settings.copyWith(
-          pinterestAppId: appId,
-          pinterestStandardAccess: standardAccess,
-        ),
-        ConnectionServiceKind.pinterest,
-      );
+  void setPinterestConfig({String? appId, bool? standardAccess}) {
+    final tierChanged =
+        standardAccess != null &&
+        standardAccess != _settings.pinterestStandardAccess;
+    _updateSettings(
+      _settings.copyWith(
+        pinterestAppId: appId,
+        pinterestStandardAccess: standardAccess,
+      ),
+      ConnectionServiceKind.pinterest,
+    );
+    if (tierChanged) {
+      _resetPinterestBoards();
+      notifyListeners();
+    }
+  }
+
+  void _resetPinterestBoards() {
+    _boardSyncCancelToken?.cancel();
+    _hasRealCachedBoards = false;
+    _boards = _isDemoDataOnly ? defaultBoards : const <PinterestBoard>[];
+    _enqueuePersist(() => _repository!.saveCachedBoards(const []));
+  }
 
   void _invalidateConnection(ConnectionServiceKind service) {
     _connectionResults.remove(service);
@@ -2512,6 +2843,26 @@ class StudioViewModel extends ChangeNotifier {
     } catch (_) {
       _persistenceError();
       return false;
+    }
+    _secretGenerations[service] = secretGeneration(service) + 1;
+    if (key == SecretKeys.instagramAccessToken) {
+      final nextExpiry = value == null
+          ? ''
+          : DateTime.now()
+                .toUtc()
+                .add(const Duration(days: 55))
+                .toIso8601String();
+      if (nextExpiry != _settings.instagramSessionExpiresAt) {
+        _settings = _settings.copyWith(instagramSessionExpiresAt: nextExpiry);
+        _persistSettings();
+      }
+    } else if (key == SecretKeys.pinterestAccessToken ||
+        key == SecretKeys.pinterestRefreshToken) {
+      if (_settings.pinterestSessionExpiresAt.isNotEmpty) {
+        _settings = _settings.copyWith(pinterestSessionExpiresAt: '');
+        _persistSettings();
+      }
+      _resetPinterestBoards();
     }
     _invalidateConnection(service);
     _emitNotice(
@@ -2617,6 +2968,11 @@ class StudioViewModel extends ChangeNotifier {
         _settings = next;
         _persistSettings();
       }
+      if (service == ConnectionServiceKind.pinterest &&
+          result.metadata['mode'] != 'app_only' &&
+          _pinterestBoardCatalog != null) {
+        unawaited(syncPinterestBoards(silent: true));
+      }
     }
     _emitNotice(
       result.ok
@@ -2672,18 +3028,26 @@ class StudioViewModel extends ChangeNotifier {
     }
   }
 
-  PublishHistoryEntry _historyEntry(PublishRun run, {bool justNow = false}) =>
-      PublishHistoryEntry(
-        id: run.id,
-        title: run.groupTitle,
-        photoCount: run.photoCount,
-        dateLabel: justNow
-            ? 'Just now'
-            : run.createdAt.toLocal().toString().substring(0, 16),
-        targets: run.targets.map((key, target) => MapEntry(key, target.status)),
-        tgAttachOriginals: run.tgAttachOriginals,
-        isWarning: run.targets.values.any((t) => t.status.canRetry),
-      );
+  PublishHistoryEntry _historyEntry(PublishRun run, {bool justNow = false}) {
+    final errors = <String>[
+      for (final target in run.targets.values)
+        if (target.status.canRetry &&
+            (target.errorMessageSafe?.trim().isNotEmpty ?? false))
+          target.errorMessageSafe!.trim(),
+    ];
+    return PublishHistoryEntry(
+      id: run.id,
+      title: run.groupTitle,
+      photoCount: run.photoCount,
+      dateLabel: justNow
+          ? 'Just now'
+          : run.createdAt.toLocal().toString().substring(0, 16),
+      targets: run.targets.map((key, target) => MapEntry(key, target.status)),
+      tgAttachOriginals: run.tgAttachOriginals,
+      isWarning: run.targets.values.any((t) => t.status.canRetry),
+      errorSummary: errors.isEmpty ? null : errors.join(' · '),
+    );
+  }
 
   void _recordPublishedHashes(
     PostGroup group,
@@ -2691,10 +3055,41 @@ class StudioViewModel extends ChangeNotifier {
     List<PlatformKind> active,
   ) {
     final records = <PublishedHashRecord>[];
+    final ordered = orderedPhotosOf(group);
+    final cover = coverPhotoOf(group);
     for (final platform in active) {
       final target = run.targets[platform]!;
-      if (target.status != PublishTargetStatus.published) continue;
-      for (final item in orderedPhotosOf(group)) {
+      final confirmedPost =
+          target.status == PublishTargetStatus.published ||
+          (target.status == PublishTargetStatus.partialFailed &&
+              (target.remotePostId?.isNotEmpty ?? false));
+      if (!confirmedPost) continue;
+      if (platform == PlatformKind.pinterest &&
+          _publishEngine != null &&
+          !_settings.pinterestStandardAccess) {
+        // Keep Pinterest Trial sandbox pins out of production duplicate guard.
+        continue;
+      }
+      final Iterable<MediaItem> publishedItems;
+      if (platform == PlatformKind.pinterest) {
+        final pinDraft = group.drafts[PlatformKind.pinterest];
+        if (pinDraft?.pinterestAllPhotos == true) {
+          final confirmedCount = (target.remotePostId ?? '')
+              .split(',')
+              .where((id) => id.isNotEmpty)
+              .length;
+          publishedItems = target.status == PublishTargetStatus.published
+              ? ordered
+              : ordered.take(confirmedCount);
+        } else {
+          publishedItems = cover == null
+              ? const <MediaItem>[]
+              : <MediaItem>[cover];
+        }
+      } else {
+        publishedItems = ordered;
+      }
+      for (final item in publishedItems) {
         if ((item.sha256 ?? '').isEmpty && (item.pHash ?? '').isEmpty) continue;
         records.add(
           PublishedHashRecord(
@@ -2711,6 +3106,47 @@ class StudioViewModel extends ChangeNotifier {
     if (records.isEmpty) return;
     _publishedHashes.addAll(records);
     _enqueuePersist(() => _repository!.savePublishedHashes(records));
+  }
+
+  static final RegExp _demoSyntheticIdPattern = RegExp(
+    r'^(tg|ig|pin)_.*_run_\d+(?:_a\d+)?$',
+  );
+
+  static bool _isDemoSyntheticRun(PublishRun run) => run.targets.values.any(
+    (t) =>
+        t.remotePostId != null &&
+        _demoSyntheticIdPattern.hasMatch(t.remotePostId!),
+  );
+
+  static PublishRun _recoverInterruptedRun(
+    PublishRun run, {
+    required DateTime now,
+  }) {
+    if (!run.targets.values.any((t) => t.status.isInFlight)) return run;
+    var recovered = run;
+    for (final entry in run.targets.entries) {
+      final target = entry.value;
+      if (!target.status.isInFlight) continue;
+      final confirmed = target.remotePostId != null;
+      recovered = PublishStateMachine.applyTargetTransition(
+        recovered,
+        target.copyWith(
+          status: confirmed
+              ? PublishTargetStatus.partialFailed
+              : PublishTargetStatus.failed,
+          commentStatus: target.commentStatus == CommentDeliveryStatus.pending
+              ? CommentDeliveryStatus.failed
+              : target.commentStatus,
+          detail: null,
+          errorCode: 'interrupted',
+          errorMessageSafe: confirmed
+              ? 'Interrupted on previous session — retry post-actions only'
+              : 'Interrupted on previous session — check platform before retrying',
+        ),
+        now: now,
+      );
+    }
+    return recovered;
   }
 
   bool _matchesSearch(PostGroup group, String query) {
@@ -3138,6 +3574,11 @@ class StudioViewModel extends ChangeNotifier {
     _aiCancelToken?.cancel();
     _importCancelToken?.cancel();
     _siglipDownloadCancelToken?.cancel();
+    _boardSyncCancelToken?.cancel();
+    for (final token in _publishCancelTokens.values) {
+      token.cancel();
+    }
+    _publishCancelTokens.clear();
     super.dispose();
   }
 }

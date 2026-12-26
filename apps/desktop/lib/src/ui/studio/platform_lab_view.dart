@@ -957,12 +957,13 @@ class _CenterEditorColumn extends StatelessWidget {
                           ),
                         ),
                       ),
-                      _InlineCheckbox(
-                        key: const Key('checkbox_demo_ig_error'),
-                        label: l10n.demoIgError,
-                        value: viewModel.simulateIgError,
-                        onChanged: viewModel.setSimulateIgError,
-                      ),
+                      if (!viewModel.isLivePublishEnabled)
+                        _InlineCheckbox(
+                          key: const Key('checkbox_demo_ig_error'),
+                          label: l10n.demoIgError,
+                          value: viewModel.simulateIgError,
+                          onChanged: viewModel.setSimulateIgError,
+                        ),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -1007,6 +1008,18 @@ class _CenterEditorColumn extends StatelessWidget {
                       value: group.tgAttachOriginals,
                       onChanged: viewModel.setTgOriginals,
                     ),
+                    if (group.tgAttachOriginals &&
+                        viewModel
+                            .oversizedTelegramOriginalsOf(group)
+                            .isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 6),
+                      _TelegramOversizedBanner(
+                        viewModel: viewModel,
+                        oversized: viewModel.oversizedTelegramOriginalsOf(
+                          group,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     Wrap(
                       spacing: 14,
@@ -1333,48 +1346,103 @@ class _CenterEditorColumn extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Semantics(
-                          label: l10n.pinBoardSemantics,
-                          child: InputDecorator(
-                            decoration: InputDecoration(
-                              labelText: l10n.pinBoardSemantics,
-                            ),
-                            child: DropdownButtonHideUnderline(
-                              child: DropdownButton<String>(
-                                key: const Key('dropdown_pin_board'),
-                                value: viewModel
-                                    .boardById(pinDraft?.boardId)
-                                    .id,
-                                isDense: true,
-                                isExpanded: true,
-                                style: textTheme.bodyMedium?.copyWith(
-                                  color: scheme.onSurface,
-                                ),
-                                onChanged: (boardId) {
-                                  if (boardId != null) {
-                                    viewModel.updateDraftBoard(boardId);
-                                  }
-                                },
-                                items: <DropdownMenuItem<String>>[
-                                  for (final board in viewModel.boards)
-                                    DropdownMenuItem<String>(
-                                      value: board.id,
-                                      child: Text(
-                                        board.name,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: <Widget>[
+                            Expanded(
+                              child: Semantics(
+                                label: l10n.pinBoardSemantics,
+                                child: InputDecorator(
+                                  decoration: InputDecoration(
+                                    labelText: l10n.pinBoardSemantics,
+                                  ),
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<String>(
+                                      key: const Key('dropdown_pin_board'),
+                                      value:
+                                          viewModel.hasValidBoard(
+                                            pinDraft?.boardId,
+                                          )
+                                          ? pinDraft!.boardId
+                                          : null,
+                                      hint: Text(
+                                        l10n.pinBoardSemantics,
                                         overflow: TextOverflow.ellipsis,
                                       ),
+                                      isDense: true,
+                                      isExpanded: true,
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        color: scheme.onSurface,
+                                      ),
+                                      onChanged: (boardId) {
+                                        if (boardId != null) {
+                                          viewModel.updateDraftBoard(boardId);
+                                        }
+                                      },
+                                      items: <DropdownMenuItem<String>>[
+                                        for (final board in viewModel.boards)
+                                          DropdownMenuItem<String>(
+                                            value: board.id,
+                                            child: Text(
+                                              board.name,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                      ],
                                     ),
-                                ],
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                            if (viewModel.isLivePublishEnabled) ...<Widget>[
+                              const SizedBox(width: 6),
+                              IconButton(
+                                key: const Key('btn_sync_boards'),
+                                tooltip: viewModel.isSyncingBoards
+                                    ? l10n.actionSyncingBoards
+                                    : l10n.actionSyncBoards,
+                                onPressed: viewModel.isSyncingBoards
+                                    ? null
+                                    : () => unawaited(
+                                        viewModel.syncPinterestBoards(),
+                                      ),
+                                icon: viewModel.isSyncingBoards
+                                    ? SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: scheme.primary,
+                                        ),
+                                      )
+                                    : const Icon(Icons.sync_rounded, size: 18),
+                              ),
+                            ],
+                          ],
                         ),
                         const SizedBox(height: 6),
-                        _InlineCheckbox(
-                          key: const Key('checkbox_pinterest_all'),
-                          label: l10n.optionPinterestAll,
-                          value: pinDraft?.pinterestAllPhotos == true,
-                          onChanged: viewModel.setPinterestAllPhotos,
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: <Widget>[
+                            _InlineCheckbox(
+                              key: const Key('checkbox_pinterest_all'),
+                              label: l10n.optionPinterestAll,
+                              value: pinDraft?.pinterestAllPhotos == true,
+                              onChanged: viewModel.setPinterestAllPhotos,
+                            ),
+                            FpStatusBadge(
+                              key: const Key('badge_editor_pin_tier'),
+                              label: viewModel.settings.pinterestStandardAccess
+                                  ? l10n.settingsStatusStandard
+                                  : l10n.settingsStatusTrial,
+                              tone: viewModel.settings.pinterestStandardAccess
+                                  ? FpStatusTone.neutral
+                                  : FpStatusTone.warning,
+                              showDot: false,
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -1613,6 +1681,14 @@ class _PublishSendBar extends StatelessWidget {
       );
     }
 
+    final failedDetails = <String>[
+      if (run != null)
+        for (final platform in eligible)
+          if (run.targets[platform] case final target?
+              when target.status.canRetry)
+            '${platformLabel(l10n, platform)}: ${deliveryDetailText(l10n, viewModel, group, platform, target)}',
+    ];
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
@@ -1620,96 +1696,212 @@ class _PublishSendBar extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Expanded(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  for (final platform in eligible)
-                    Builder(
-                      builder: (context) {
-                        final targetState = run?.targets[platform];
-                        final targetStatus = targetState?.status;
-                        final detail = deliveryDetailText(
-                          l10n,
-                          viewModel,
-                          group,
-                          platform,
-                          targetState,
-                        );
-                        final Color iconColor;
-                        Widget? trailing;
-                        if (targetStatus == PublishTargetStatus.published) {
-                          iconColor = semantic.ok;
-                          trailing = Icon(
-                            Icons.check_rounded,
-                            size: 13,
-                            color: semantic.ok,
-                          );
-                        } else if (targetStatus != null &&
-                            targetStatus.canRetry) {
-                          iconColor = scheme.error;
-                          trailing = Icon(
-                            Icons.error_outline_rounded,
-                            size: 13,
-                            color: scheme.error,
-                          );
-                        } else if (targetStatus != null &&
-                            targetStatus.isInFlight) {
-                          iconColor = scheme.primary;
-                          trailing = SizedBox(
-                            width: 11,
-                            height: 11,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.8,
-                              color: scheme.primary,
-                            ),
-                          );
-                        } else {
-                          iconColor = scheme.onSurfaceVariant;
-                        }
-
-                        return Tooltip(
-                          message: detail,
-                          child: DecoratedBox(
-                            key: Key('delivery_status_${platform.name}'),
-                            decoration: BoxDecoration(
-                              color: scheme.surfaceContainer,
-                              borderRadius: AppRadii.pillBorder,
-                              border: Border.all(color: scheme.outlineVariant),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 5,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Icon(
-                                    platformIcon(platform),
-                                    size: 15,
-                                    color: iconColor,
-                                  ),
-                                  if (trailing != null) ...<Widget>[
-                                    const SizedBox(width: 4),
-                                    trailing,
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+            if (failedDetails.isNotEmpty) ...<Widget>[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Tooltip(
+                  message: failedDetails.join('\n'),
+                  child: DecoratedBox(
+                    key: const Key('publish_error_strip'),
+                    decoration: BoxDecoration(
+                      color: scheme.errorContainer,
+                      borderRadius: AppRadii.smBorder,
                     ),
-                ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        failedDetails.join(' · '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.bodySmall?.copyWith(
+                          color: scheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
+            ],
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      for (final platform in eligible)
+                        Builder(
+                          builder: (context) {
+                            final targetState = run?.targets[platform];
+                            final targetStatus = targetState?.status;
+                            final detail = deliveryDetailText(
+                              l10n,
+                              viewModel,
+                              group,
+                              platform,
+                              targetState,
+                            );
+                            final Color iconColor;
+                            Widget? trailing;
+                            if (targetStatus == PublishTargetStatus.published) {
+                              iconColor = semantic.ok;
+                              trailing = Icon(
+                                Icons.check_rounded,
+                                size: 13,
+                                color: semantic.ok,
+                              );
+                            } else if (targetStatus ==
+                                PublishTargetStatus.partialFailed) {
+                              iconColor = semantic.warning;
+                              trailing = Icon(
+                                Icons.warning_amber_rounded,
+                                size: 13,
+                                color: semantic.warning,
+                              );
+                            } else if (targetStatus != null &&
+                                targetStatus.canRetry) {
+                              iconColor = scheme.error;
+                              trailing = Icon(
+                                Icons.error_outline_rounded,
+                                size: 13,
+                                color: scheme.error,
+                              );
+                            } else if (targetStatus != null &&
+                                targetStatus.isInFlight) {
+                              iconColor = scheme.primary;
+                              trailing = SizedBox(
+                                width: 11,
+                                height: 11,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.8,
+                                  color: scheme.primary,
+                                ),
+                              );
+                            } else {
+                              iconColor = scheme.onSurfaceVariant;
+                            }
+
+                            return Tooltip(
+                              message: detail,
+                              child: DecoratedBox(
+                                key: Key('delivery_status_${platform.name}'),
+                                decoration: BoxDecoration(
+                                  color: scheme.surfaceContainer,
+                                  borderRadius: AppRadii.pillBorder,
+                                  border: Border.all(
+                                    color: scheme.outlineVariant,
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 5,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Icon(
+                                        platformIcon(platform),
+                                        size: 15,
+                                        color: iconColor,
+                                      ),
+                                      if (trailing != null) ...<Widget>[
+                                        const SizedBox(width: 4),
+                                        trailing,
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                if (status == GroupStatusKind.sending &&
+                    viewModel.isPublishingActiveGroup) ...<Widget>[
+                  TextButton(
+                    key: const Key('btn_cancel_publish'),
+                    onPressed: viewModel.cancelActivePublish,
+                    child: Text(l10n.actionCancel),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                actionButton,
+              ],
             ),
-            const SizedBox(width: 10),
-            actionButton,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TelegramOversizedBanner extends StatelessWidget {
+  const _TelegramOversizedBanner({
+    required this.viewModel,
+    required this.oversized,
+  });
+
+  final StudioViewModel viewModel;
+  final List<MediaItem> oversized;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final names = oversized.take(2).map((item) => item.fileName).join(', ');
+    final suffix = oversized.length > 2 ? ' +${oversized.length - 2}' : '';
+
+    return DecoratedBox(
+      key: const Key('tg_oversized_banner'),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: AppRadii.smBorder,
+        border: Border.all(color: semantic.warning),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: 16,
+                  color: semantic.warning,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.tgOversizedWarning(oversized.length, '$names$suffix'),
+                    style: context.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            _InlineCheckbox(
+              key: const Key('checkbox_skip_oversized_originals'),
+              label: l10n.optionSkipOversizedOriginals,
+              value: viewModel.skipOversizedTelegramOriginals,
+              onChanged: viewModel.setSkipOversizedTelegramOriginals,
+            ),
           ],
         ),
       ),

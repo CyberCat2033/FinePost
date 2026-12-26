@@ -57,37 +57,53 @@ class HistoryPage extends StatelessWidget {
                             horizontal: 16,
                             vertical: 14,
                           ),
-                          child: Wrap(
-                            spacing: 12,
-                            runSpacing: 8,
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
-                              Text.rich(
-                                TextSpan(
-                                  children: <InlineSpan>[
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 8,
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: <Widget>[
+                                  Text.rich(
                                     TextSpan(
-                                      text: entry.title,
-                                      style: textTheme.bodyMedium?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        color: scheme.onSurface,
-                                      ),
+                                      children: <InlineSpan>[
+                                        TextSpan(
+                                          text: entry.title,
+                                          style: textTheme.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: scheme.onSurface,
+                                          ),
+                                        ),
+                                        TextSpan(
+                                          text: ' · $meta',
+                                          style: textTheme.bodyMedium?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    TextSpan(
-                                      text: ' · $meta',
-                                      style: textTheme.bodyMedium?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
+                                  ),
+                                  FpStatusBadge(
+                                    label: formatHistorySummary(l10n, entry),
+                                    tone: entry.isWarning
+                                        ? FpStatusTone.warning
+                                        : FpStatusTone.ok,
+                                  ),
+                                ],
+                              ),
+                              if (entry.errorSummary != null) ...<Widget>[
+                                const SizedBox(height: 6),
+                                Text(
+                                  entry.errorSummary!,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: scheme.error,
+                                  ),
                                 ),
-                              ),
-                              FpStatusBadge(
-                                label: formatHistorySummary(l10n, entry),
-                                tone: entry.isWarning
-                                    ? FpStatusTone.warning
-                                    : FpStatusTone.ok,
-                              ),
+                              ],
                             ],
                           ),
                         );

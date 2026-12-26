@@ -4,6 +4,61 @@
 
 ---
 
+## Стадия 5 — Платформенные адаптеры (TG, IG + R2/`cloudflared`, Pinterest) и движок публикации (`done`)
+
+**Дата**: 2026-12-26
+
+### Сделано
+- Расширен чистый Dart-слой `packages/domain` и хранилище `packages/storage`:
+  - создан `PublishEngine` (`publish_engine.dart`, экспортирован в `finepost_domain.dart`): параллельный запуск очередей по каждой площадке поверх `PublishStateMachine`, live-коллбэки прогресса, отмена через `CancelToken`, санитизация ошибок через `SecretSanitizer` и идемпотентный «Retry failed platforms only» без повторной отправки уже успешных площадок;
+  - расширены контракты (`contracts.dart`, `models.dart`, `publishing.dart`, `secret_sanitizer.dart`): `PublishProgressCallback`, поле `detail` в `PlatformPublishResult`, флаг `skipOversizedTelegramOriginals` в `PublishJob`, `PinterestBoardCatalog`, несекретные метки истечения токенов `instagramSessionExpiresAt` / `pinterestSessionExpiresAt` в `AppSettings` (allowlist-сохранение в `packages/storage/lib/src/settings.dart`), поддержка дописывания `remotePostId` при частичном ретрае многопинового Pinterest и расширение редактирования секретов (`refresh_token`, `x-amz-credential`, `x-amz-signature`).
+- Реализован пакет `packages/platforms` (`finepost_platforms`, при участии 3 параллельных воркеров Codex `gpt-6.3-astra --effort high`):
+  - общие утилиты: `PlatformHttpClient` (`platform_http.dart`: JSON, form, потоковый multipart с точным `Content-Length`, `followRedirects = false`, `DIRECT` для loopback, таймауты и мгновенный обрыв сокета по `CancelToken`), `AwsSigV4Signer` (`aws_sigv4.dart`: подпись S3 `HEAD`/`PUT`/`DELETE` с `cache-control`) и `PublishMediaPreparer` (`media_preparer.dart`: строгая очистка GPS через `MediaCoreClient` с проверкой `exported.gpsStripped` при `stripGps: true`, проверка JPEG-сигнатуры на raw fallback и автоочистка временных файлов прогона);
+  - стейджинг Instagram: `CloudflareR2Staging` (`cloudflare_r2_staging.dart`: S3 SigV4 `PUT` с `Cache-Control: no-store`, привязка `DELETE` к снапшоту конфигурации загрузки, гарантированная очистка в `finally` и best-effort очистка при прерванном `PUT`, read-only `testConnection`) и `CloudflaredTunnelStaging` (`cloudflared_tunnel_staging.dart`: ленивый loopback HTTP-сервер на `127.0.0.1` с криптослучайными одноразовыми токенами + запуск/гарантированная остановка `cloudflared tunnel --url`);
+  - `TelegramPublisher` (`telegram_publisher.dart`): `sendMessage` / `sendPhoto` / `sendMediaGroup`, отложенный поллинг `getUpdates` строго во время `postActions` (сериализован и кэширует перехваченные `is_automatic_forward`), автоприкрепление оригиналов в комментариях батчами по 10 через `sendDocument`/`sendMediaGroup`, контроль лимита 50 MB Bot API (с опцией пропуска тяжёлых оригиналов) и честный статус `outcome_unknown` при обрыве финального запроса;
+  - `InstagramPublisher` (`instagram_publisher.dart`): одиночное фото и карусель 2–10 кадров через `graph.instagram.com`, поллинг статуса контейнера, автообновление 60-дневного токена (со слиянием параллельных refresh-запросов), валидация `instagram.com` permalink, очистка всех staged-объектов в `finally` и честные коды `ig_timeout_cleanup_failed` / `ig_published_cleanup_warning` при сбое удаления;
+  - `PinterestPublisher` (`pinterest_publisher.dart`): пагинация `GET /v5/boards` с защитой от зацикливания, `POST /v5/pins` через `image_base64` с опциональным fallback через staging URL, OAuth2 refresh-token flow, переключение `api-sandbox.pinterest.com` (Trial) vs `api.pinterest.com` (Standard) и дубликат-безопасный частичный ретрай многопиновой публикации.
+- Интегрировано в `apps/desktop`:
+  - `LiveServiceConnectionTester.testR2` / `testCloudflared` делегированы в `CloudflareR2Staging.testConnection()` и `CloudflaredTunnelStaging.testConnection()` (удалён дубликат SigV4 и закрыта утечка процесса при отмене);
+  - `FinePostApp` подключает живой `PublishEngine` (`TelegramPublisher.dynamic`, `InstagramPublisher.dynamic`, `PinterestPublisher.dynamic`, R2/`cloudflared`, `PublishMediaPreparer`, мемоизированный `SecretVault` и защищённые счётчиком поколений refresh-коллбэки);
+  - `StudioViewModel` выполняет реальный пайплайн `_publishWithEngine`: немедленная запись `remotePostId` в SQLite, восстановление прерванных `inProgress`-запусков на старте, заморозка правок у активно публикующейся группы, `cancelActivePublish`, пер-групповой `skipOversizedTelegramOriginals`, `syncPinterestBoards`, сброс кэша досок при смене тарифа/аккаунта Pinterest, 55-дневное окно обновления при сохранении IG-токена, изоляция демо-ID и точный учёт опубликованных хэшей (исключая Trial-пины и неопубликованные кадры cover-only Pinterest);
+  - обновлены `PlatformLabView`, `PlatformPreviewStage`, `SettingsPage`, `HistoryPage`, `DesktopShell` и локализация EN/RU (`app_en.arb`/`app_ru.arb`): живая полоса прогресса и кнопка `Cancel` (плюс `Esc`), отображение канала Telegram и бейджа `+N` для альбомов >3, предупреждение >50 MB с переключателем пропуска оригиналов, сворачивание длинной подписи Instagram (`… more`/`less`) и реальный handle, бейдж `Trial / Sandbox` vs `Standard`, кнопка `Sync boards` и поле `Refresh token` в Vault, скрытие демо-чипа `Demo IG error` в live-режиме.
+- Проведено полное ревью всех 23 файлов Стадии 5 через Codex (`gpt-6.3-astra`, `--effort high`), исправлены все 20 выявленных замечаний (P0–P2) и покрыты регрессионными тестами.
+
+### Проверено
+- `dart format --output=none --set-exit-if-changed apps packages` — 0 расхождений (90 файлов).
+- `flutter analyze --no-pub` по всему workspace — 0 замечаний.
+- `python3 tool/check_workspace.py` — 0 нарушений; `python3 -m unittest -v tool/test_check_workspace.py` — 11/11 passed.
+- Единый полный прогон всех Dart/Flutter тестов workspace (лог в scratch `stage5_full_suite.log`) + точечный перезапуск `persistence_and_settings_test.dart` после актуализации проверки cover-only хэшей Pinterest — **261/261 passed**:
+  - `packages/domain`: 49/49 passed (включая `PublishEngine` и multi-pin partial retry);
+  - `packages/design_system`: 9/9 passed;
+  - `packages/media_core`: 18/18 passed;
+  - `packages/storage`: 18/18 passed;
+  - `packages/ai_client`: 14/14 passed;
+  - `packages/platforms`: 69/69 passed (`staging_test.dart` 18, `telegram_publisher_test.dart` 20, `instagram_pinterest_publisher_test.dart` 30, `finepost_platforms_test.dart` 1 E2E TG+IG/R2+Pinterest с частичным ретраем);
+  - `apps/desktop`: 84/84 passed (72 прежних + 12 новых в `stage5_publishing_test.dart`, написанных через Codex `gpt-6.3-astra --effort medium` и дополненных регрессиями P0/P1, включая EN/RU 1.5x на `960×700`).
+- Сборка `flutter build linux --debug` (`apps/desktop/build/linux/x64/debug/bundle/finepost_desktop`), живой запуск на Linux/Hyprland с изолированным `XDG_DATA_HOME` (`libfinepost_media_core.so` и `libsqlite3.so` подтверждены в `/proc/<pid>/maps`, 0 runtime-ошибок Flutter) и визуальная проверка скриншота `stage5_live_window.png` (`940×1002`) — чистая вёрстка без переполнений и артефактов.
+
+### Не проверено
+- Живые внешние API: Telegram Bot API, Instagram Login Graph API, Cloudflare R2, бинарник `cloudflared` против реального туннеля и Pinterest API v5 — все проверки выполнялись на локальных mock-HTTP/mock-process серверах без реальных публикаций и загрузок в облако.
+- Второй ПК (ноутбук AMD Cezanne) и сборки/запуск под Windows и macOS.
+
+### Риски
+- На macOS для fallback-режима `cloudflared` (локальный loopback HTTP-сервер `HttpServer.bind(127.0.0.1, 0)`) в `apps/desktop/macos/Runner/Release.entitlements` потребуется право `com.apple.security.network.server` (оставлено на Стадию 6, чтобы не конфликтовать с несвязанными правками entitlements в рабочем дереве).
+- Метод Telegram Bot API `getUpdates` несовместим с активным webhook на том же боте и может конкурировать с другими клиентами того же токена — для публикации оригиналов в комментариях следует использовать выделенного бота без webhook.
+- В режиме Pinterest `Trial / Sandbox` созданные пины видны только владельцу приложения и не попадают в индекс дублей; для публичных пинов требуется `Standard Access`.
+
+### Контролируемый чек-лист живого теста (с владельцем перед первой реальной публикацией)
+- [ ] **Telegram**: тестовый приватный канал + привязанная группа обсуждений → 1 текстовый пост и 1 альбом (2 фото) с оригиналами (<50 MB), а также проверка предупреждения при файле >50 MB.
+- [ ] **Instagram + R2 / `cloudflared`**: тестовый бакет R2 (с Lifecycle 24h) → 1 фото и карусель из 2 фото → убедиться, что временные объекты удалены из бакета сразу после публикации; опционально проверить fallback через `cloudflared`.
+- [ ] **Pinterest**: `Sync boards` в Settings → публикация 1 пина в `Trial / Sandbox` (проверить бейдж режима и обновление списка досок).
+- [ ] **Частичный ретрай**: воспроизвести сбой одной из площадок (например, неверный токен на одной площадке) и проверить, что «Retry failed platforms only» доотправляет только упавшую площадку без дублей на остальных.
+
+### Следующий шаг
+- **Стадия 6**: кроссплатформенная полировка, полный клавиатурный и a11y-аудит (масштаб ×2, ширины `900`/`1280`/`1600`/`2560`, `disableAnimations`, добавление `com.apple.security.network.server` при необходимости), проверка на обоих устройствах владельца (AMD Cezanne + Lenovo Legion RTX 3060) и финальные релизные сборки.
+
+---
+
 ## Стадия 4 — Локальный ИИ-клиент (Ollama / OpenAI-compatible VLM) (`done`)
 
 **Дата**: 2026-12-26

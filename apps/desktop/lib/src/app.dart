@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:finepost_ai_client/finepost_ai_client.dart';
 import 'package:finepost_design_system/finepost_design_system.dart';
 import 'package:finepost_media_core/finepost_media_core.dart';
+import 'package:finepost_platforms/finepost_platforms.dart';
 import 'package:finepost_storage/finepost_storage.dart'
     show CompositeSecretVault, SqliteWorkspaceRepository;
 import 'package:flutter/material.dart';
@@ -47,18 +48,29 @@ class _FinePostAppState extends State<FinePostApp> {
     } catch (_) {
       _ownedRepository = null;
     }
-    SecretVault? openedVault;
+    Future<SecretVault>? vaultFuture;
+    Future<SecretVault> ensureVault() =>
+        vaultFuture ??= CompositeSecretVault.open();
+    Future<String> readSecret(String key) async {
+      try {
+        final vault = await ensureVault();
+        return await vault.read(key) ?? '';
+      } catch (_) {
+        return '';
+      }
+    }
+
+    Future<List<int>?> loadDemoAsset(String assetPath) async {
+      final data = await rootBundle.load(assetPath);
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    }
+
     late final StudioViewModel vm;
     final vlmClient = OpenAiCompatibleVlmClient.dynamic(
       configProvider: () async {
         final snappedBaseUrl = vm.settings.aiBaseUrl;
         final snappedModel = vm.settings.aiModel;
-        String? apiKey;
-        try {
-          apiKey = await openedVault?.read(SecretKeys.aiApiKey);
-        } catch (_) {
-          apiKey = null;
-        }
+        final apiKey = await readSecret(SecretKeys.aiApiKey);
         // Abort if the user changed the AI endpoint while reading the vault so
         // credentials cannot be sent to a different origin.
         if (vm.settings.aiBaseUrl != snappedBaseUrl) {
@@ -70,22 +82,116 @@ class _FinePostAppState extends State<FinePostApp> {
         return VlmEndpointConfig(
           baseUrl: snappedBaseUrl,
           model: snappedModel,
-          apiKey: apiKey,
+          apiKey: apiKey.isEmpty ? null : apiKey,
         );
       },
     );
     _ownedVlmClient = vlmClient;
+
+    final mediaPreparer = PublishMediaPreparer(
+      mediaCore: mediaCore,
+      demoAssetLoader: loadDemoAsset,
+    );
+
+    CloudflareR2Staging createR2Staging() => CloudflareR2Staging.dynamic(
+      configProvider: () async {
+        final s = vm.settings;
+        return CloudflareR2Config(
+          accountId: s.r2AccountId,
+          bucketName: s.r2BucketName,
+          publicBaseUrl: s.r2PublicBaseUrl,
+          accessKeyId: await readSecret(SecretKeys.r2AccessKeyId),
+          secretAccessKey: await readSecret(SecretKeys.r2SecretAccessKey),
+        );
+      },
+    );
+
+    MediaStagingProvider createInstagramStaging() =>
+        vm.settings.stagingProvider == StagingProviderKind.cloudflaredTunnel
+        ? CloudflaredTunnelStaging(
+            config: CloudflaredConfig(
+              binaryPath: vm.settings.cloudflaredBinaryPath,
+            ),
+          )
+        : createR2Staging();
+
+    final telegramPublisher = TelegramPublisher.dynamic(
+      configProvider: () async {
+        final s = vm.settings;
+        return TelegramPublisherConfig(
+          botToken: await readSecret(SecretKeys.telegramBotToken),
+          channelId: s.telegramChannelId,
+          discussionGroupId: s.telegramDiscussionGroupId,
+        );
+      },
+      mediaPreparer: mediaPreparer,
+    );
+
+    var igCredGen = 0;
+    final instagramPublisher = InstagramPublisher.dynamic(
+      configProvider: () async {
+        igCredGen = vm.secretGeneration(ConnectionServiceKind.instagram);
+        final s = vm.settings;
+        return InstagramPublisherConfig(
+          accessToken: await readSecret(SecretKeys.instagramAccessToken),
+          userId: s.instagramUserId,
+          tokenExpiresAt: DateTime.tryParse(s.instagramSessionExpiresAt),
+        );
+      },
+      stagingProviderFactory: createInstagramStaging,
+      mediaPreparer: mediaPreparer,
+      onTokenRefreshed: (token, expiresAt) => vm.handleInstagramTokenRefreshed(
+        token,
+        expiresAt,
+        expectedGeneration: igCredGen,
+      ),
+    );
+
+    var pinCredGen = 0;
+    final pinterestPublisher = PinterestPublisher.dynamic(
+      configProvider: () async {
+        pinCredGen = vm.secretGeneration(ConnectionServiceKind.pinterest);
+        final s = vm.settings;
+        return PinterestPublisherConfig(
+          accessToken: await readSecret(SecretKeys.pinterestAccessToken),
+          refreshToken: await readSecret(SecretKeys.pinterestRefreshToken),
+          appId: s.pinterestAppId,
+          appSecret: await readSecret(SecretKeys.pinterestAppSecret),
+          standardAccess: s.pinterestStandardAccess,
+          tokenExpiresAt: DateTime.tryParse(s.pinterestSessionExpiresAt),
+        );
+      },
+      stagingProviderFactory: () =>
+          vm.settings.stagingProvider == StagingProviderKind.cloudflareR2
+          ? createR2Staging()
+          : createInstagramStaging(),
+      mediaPreparer: mediaPreparer,
+      onTokenRefreshed: ({required accessToken, refreshToken, expiresAt}) =>
+          vm.handlePinterestTokenRefreshed(
+            accessToken: accessToken,
+            refreshToken: refreshToken,
+            expiresAt: expiresAt,
+            expectedGeneration: pinCredGen,
+          ),
+    );
+
+    final publishEngine = PublishEngine(
+      publishers: <PlatformKind, PlatformPublisher>{
+        PlatformKind.telegram: telegramPublisher,
+        PlatformKind.instagram: instagramPublisher,
+        PlatformKind.pinterest: pinterestPublisher,
+      },
+    );
+
     vm = StudioViewModel(
       repository: _ownedRepository,
-      secretVaultFactory: () async =>
-          openedVault ??= await CompositeSecretVault.open(),
+      secretVaultFactory: ensureVault,
       connectionTester: LiveServiceConnectionTester(),
       mediaCore: mediaCore,
       vlmClient: vlmClient,
-      demoAssetLoader: (assetPath) async {
-        final data = await rootBundle.load(assetPath);
-        return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-      },
+      publishEngine: publishEngine,
+      pinterestBoardCatalog: pinterestPublisher,
+      demoAssetLoader: loadDemoAsset,
       thumbnailCacheDir: defaultThumbnailCacheDir(),
     );
     unawaited(vm.hydrate());

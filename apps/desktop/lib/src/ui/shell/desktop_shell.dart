@@ -177,6 +177,11 @@ class _DesktopShellState extends State<DesktopShell> {
         widget.viewModel.cancelAiGeneration();
         return KeyEventResult.handled;
       }
+      if (widget.viewModel.section == AppSection.studio &&
+          widget.viewModel.isPublishingActiveGroup) {
+        widget.viewModel.cancelActivePublish();
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
     }
 

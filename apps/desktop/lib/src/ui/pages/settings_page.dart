@@ -487,7 +487,38 @@ class _SettingsPageState extends State<SettingsPage> {
           SecretKeys.pinterestAccessToken,
           l.settingsPinTokenLabel,
         ),
+        _secret(
+          'secret_pin_refresh_token',
+          SecretKeys.pinterestRefreshToken,
+          l.settingsPinRefreshTokenLabel,
+        ),
         _check(ConnectionServiceKind.pinterest, vm.testPinterestConnection),
+        if (vm.isLivePublishEnabled)
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('btn_settings_sync_boards'),
+                onPressed: vm.isSyncingBoards
+                    ? null
+                    : () => unawaited(vm.syncPinterestBoards()),
+                icon: const Icon(Icons.sync_rounded, size: 16),
+                label: Text(
+                  vm.isSyncingBoards
+                      ? l.actionSyncingBoards
+                      : l.actionSyncBoards,
+                ),
+              ),
+              if (vm.hasRealCachedBoards)
+                FpStatusBadge(
+                  label: l.settingsPinBoardsSynced(vm.boards.length),
+                  tone: FpStatusTone.ok,
+                  showDot: false,
+                ),
+            ],
+          ),
       ]),
     ], key: const Key('settings_platforms_card'));
   }

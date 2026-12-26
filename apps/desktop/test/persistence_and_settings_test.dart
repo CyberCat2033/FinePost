@@ -454,7 +454,16 @@ void main() {
       vm.dispose();
       final initial = (await repo.loadPublishHistory()).single;
       expect(initial.overallStatus, PublishRunStatus.partiallyPublished);
-      expect(await repo.loadPublishedHashes(), hasLength(4));
+      // Telegram published both photos (2); cover-only Pinterest pinned only m_73 (1).
+      final initialHashes = await repo.loadPublishedHashes();
+      expect(initialHashes, hasLength(3));
+      expect(
+        initialHashes
+            .where((r) => r.platform == PlatformKind.pinterest)
+            .map((r) => r.pHash)
+            .toList(),
+        ['1234567890abcdef'],
+      );
 
       final restored = StudioViewModel(repository: repo);
       addTearDown(restored.dispose);
@@ -475,7 +484,8 @@ void main() {
         retry.targets[PlatformKind.telegram],
         initial.targets[PlatformKind.telegram],
       );
-      expect(await repo.loadPublishedHashes(), hasLength(6));
+      // Instagram retry added the 2 newly published hashes (3 + 2 = 5).
+      expect(await repo.loadPublishedHashes(), hasLength(5));
       restored.splitGroupAtActivePhoto();
       expect(restored.activeGroup.id, 'g_manual_42');
       await restored.flushPersistence();

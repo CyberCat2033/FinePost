@@ -943,4 +943,112 @@ class AppLocalizationsRu extends AppLocalizations {
   String noticeSiglipReembedded(int count) {
     return 'Обновлены визуальные эмбеддинги для $count фото';
   }
+
+  @override
+  String tgOversizedWarning(int count, String names) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count оригиналов превышают лимит Telegram Bot API 50 МБ ($names)',
+      few: '$count оригинала превышают лимит Telegram Bot API 50 МБ ($names)',
+      one: '1 оригинал превышает лимит Telegram Bot API 50 МБ ($names)',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get optionSkipOversizedOriginals => 'Пропускать оригиналы > 50 МБ';
+
+  @override
+  String get previewOversizedBadge => '> 50 МБ';
+
+  @override
+  String get previewMore => 'ещё';
+
+  @override
+  String get previewLess => 'свернуть';
+
+  @override
+  String get actionSyncBoards => 'Обновить доски';
+
+  @override
+  String get actionSyncingBoards => 'Обновление…';
+
+  @override
+  String get settingsPinRefreshTokenLabel => 'Токен обновления (необязательно)';
+
+  @override
+  String settingsPinBoardsSynced(int count) {
+    return 'В кэше досок: $count';
+  }
+
+  @override
+  String get deliveryPreparingMedia => 'Подготовка медиа...';
+
+  @override
+  String get deliveryStagingTunnel => 'Временный туннель cloudflared...';
+
+  @override
+  String get deliveryTgWaitingForward =>
+      'Пост отправлен · ожидание форварда в обсуждении...';
+
+  @override
+  String get deliveryTgUploadingOriginals =>
+      'Отправка оригиналов в комментарии...';
+
+  @override
+  String get deliveryTgCommentTimeout =>
+      'Пост отправлен · таймаут комментария (повторить только комментарий)';
+
+  @override
+  String get deliveryTgPostedOversizedSkipped =>
+      'Опубликовано в Telegram (оригиналы > 50 МБ пропущены)';
+
+  @override
+  String get deliveryIgPublishedTunnel =>
+      'Опубликовано · туннель cloudflared остановлен';
+
+  @override
+  String get deliveryIgPublishedCleanupWarning =>
+      'Опубликовано · не удалось удалить временный файл R2 (сработает TTL 24 ч)';
+
+  @override
+  String get deliveryIgTimeoutCleanupFailed =>
+      'Таймаут контейнера IG (удаление R2 не подтверждено; сработает TTL 24 ч)';
+
+  @override
+  String deliveryPinPublishedTrial(String board) {
+    return 'Пин на доске «$board» (песочница Trial)';
+  }
+
+  @override
+  String deliveryPinPublishedStandard(String board) {
+    return 'Пин на доске «$board» (Standard)';
+  }
+
+  @override
+  String get historyTargetTgCommentFailed => 'TG (коммент не ушёл)';
+
+  @override
+  String historyTargetPartialFailed(String platform) {
+    return '$platform частично';
+  }
+
+  @override
+  String get noticePublishFailed =>
+      'Публикация не удалась — проверьте ошибки площадок ниже';
+
+  @override
+  String get noticePublishCancelled => 'Публикация отменена';
+
+  @override
+  String noticeBoardsSynced(int count) {
+    return 'Загружено досок Pinterest: $count';
+  }
+
+  @override
+  String noticeBoardsSyncFailed(String reason) {
+    return 'Не удалось обновить доски Pinterest: $reason';
+  }
 }

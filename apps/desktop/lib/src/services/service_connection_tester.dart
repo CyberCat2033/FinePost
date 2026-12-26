@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
 import 'package:finepost_ai_client/finepost_ai_client.dart';
+import 'package:finepost_platforms/finepost_platforms.dart';
 
 typedef _Json = Map<String, dynamic>;
 
@@ -27,7 +27,7 @@ final class LiveServiceConnectionTester implements ServiceConnectionTester {
        pinterestSandboxApiBase =
            pinterestSandboxApiBase ??
            Uri.parse('https://api-sandbox.pinterest.com/v5'),
-       processRunner = processRunner ?? Process.run;
+       _processRunner = processRunner;
 
   final Duration timeout;
   final Uri telegramApiBase;
@@ -35,7 +35,7 @@ final class LiveServiceConnectionTester implements ServiceConnectionTester {
   final Uri pinterestApiBase;
   final Uri pinterestSandboxApiBase;
   final Uri Function(String accountId, String bucketName)? r2EndpointBuilder;
-  final Future<ProcessResult> Function(String, List<String>) processRunner;
+  final Future<ProcessResult> Function(String, List<String>)? _processRunner;
 
   @override
   Future<ConnectionCheckResult> testAi({
@@ -151,24 +151,11 @@ final class LiveServiceConnectionTester implements ServiceConnectionTester {
 
   @override
   Future<ConnectionCheckResult> testCloudflared({String binaryPath = ''}) =>
-      _check('cloudflared', const [], () async {
-        final path = binaryPath.trim();
-        final result = await processRunner(
-          path.isEmpty ? 'cloudflared' : path,
-          ['--version'],
-        ).timeout(timeout);
-        if (result.exitCode != 0) {
-          throw _Failure('Version check failed (exit ${result.exitCode})');
-        }
-        final version = [result.stdout, result.stderr]
-            .whereType<String>()
-            .expand(const LineSplitter().convert)
-            .map((line) => line.trim())
-            .where((line) => line.isNotEmpty)
-            .firstOrNull;
-        if (version == null) throw const _Failure('No version reported');
-        return _Details(version, metadata: {'version': version});
-      });
+      CloudflaredTunnelStaging(
+        config: CloudflaredConfig(binaryPath: binaryPath),
+        processRunner: _processRunner,
+        checkTimeout: timeout,
+      ).testConnection();
 
   @override
   Future<ConnectionCheckResult> testR2({
@@ -177,40 +164,25 @@ final class LiveServiceConnectionTester implements ServiceConnectionTester {
     required String publicBaseUrl,
     required String accessKeyId,
     required String secretAccessKey,
-  }) => _check('R2', [accessKeyId, secretAccessKey], () async {
-    final account = accountId.trim();
-    final bucket = bucketName.trim();
-    final key = accessKeyId.trim();
-    final secret = secretAccessKey.trim();
-    if ([account, bucket, publicBaseUrl.trim(), key, secret].contains('')) {
-      throw const _Failure('Fill in all five R2 fields');
-    }
-    if (_baseUri(publicBaseUrl)?.scheme != 'https') {
-      throw const _Failure('Enter a valid HTTPS public base URL');
-    }
-    if (!RegExp(r'^[A-Za-z0-9-]+$').hasMatch(account) ||
-        !RegExp(r'^[A-Za-z0-9-]+$').hasMatch(bucket)) {
-      throw const _Failure('Invalid account ID or bucket name');
-    }
-    final uri =
-        r2EndpointBuilder?.call(account, bucket) ??
-        Uri.https('$account.r2.cloudflarestorage.com', '/$bucket');
-    await _request(uri, headHeaders: _signedHead(uri, key, secret));
-    return _Details('R2 bucket "$bucket" reachable (read-only check)');
-  });
+  }) => CloudflareR2Staging(
+    config: CloudflareR2Config(
+      accountId: accountId,
+      bucketName: bucketName,
+      publicBaseUrl: publicBaseUrl,
+      accessKeyId: accessKeyId,
+      secretAccessKey: secretAccessKey,
+    ),
+    endpointBuilder: r2EndpointBuilder == null
+        ? null
+        : (account, bucket, _) => r2EndpointBuilder!(account, bucket),
+    timeout: timeout,
+  ).testConnection();
 
-  Future<_Json> _request(
-    Uri uri, {
-    String? bearer,
-    Map<String, String>? headHeaders,
-  }) async {
+  Future<_Json> _request(Uri uri, {String? bearer}) async {
     final client = HttpClient()..connectionTimeout = timeout;
     Future<_Json> send() async {
-      final request = headHeaders == null
-          ? await client.getUrl(uri)
-          : await client.headUrl(uri);
+      final request = await client.getUrl(uri);
       request.followRedirects = false;
-      headHeaders?.forEach(request.headers.set);
       final token = bearer?.trim() ?? '';
       if (token.isNotEmpty) {
         request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
@@ -225,7 +197,6 @@ final class LiveServiceConnectionTester implements ServiceConnectionTester {
         };
         throw _Failure(status);
       }
-      if (headHeaders != null) return const {};
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response) {
         if (bytes.length + chunk.length > 4 * 1024 * 1024) {
@@ -244,21 +215,6 @@ final class LiveServiceConnectionTester implements ServiceConnectionTester {
       client.close(force: true);
     }
   }
-}
-
-Uri? _baseUri(String input) {
-  final uri = Uri.tryParse(input.trim());
-  if (uri == null ||
-      !['http', 'https'].contains(uri.scheme) ||
-      uri.host.isEmpty ||
-      uri.host.contains('%') ||
-      uri.userInfo.isNotEmpty ||
-      uri.hasQuery ||
-      uri.hasFragment ||
-      uri.port > 65535) {
-    return null;
-  }
-  return uri;
 }
 
 Uri _endpoint(Uri base, List<String> segments, [Map<String, String>? query]) =>
@@ -325,41 +281,4 @@ Future<ConnectionCheckResult> _check(
       accessTier: accessTier,
     );
   }
-}
-
-// SigV4 for S3 HeadBucket. The request has no query or payload.
-Map<String, String> _signedHead(Uri uri, String key, String secret) {
-  const payload =
-      'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
-  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
-  final utc = DateTime.now().toUtc().toIso8601String();
-  final timestamp = "${utc.substring(0, 19).replaceAll(RegExp('[-:]'), '')}Z";
-  final date = timestamp.substring(0, 8);
-  final scope = '$date/auto/s3/aws4_request';
-  final canonical = [
-    'HEAD',
-    uri.path.isEmpty ? '/' : uri.path,
-    '',
-    'host:${uri.authority}',
-    'x-amz-content-sha256:$payload',
-    'x-amz-date:$timestamp',
-    '',
-    signedHeaders,
-    payload,
-  ].join('\n');
-  final digest = sha256.convert(utf8.encode(canonical));
-  final toSign = 'AWS4-HMAC-SHA256\n$timestamp\n$scope\n$digest';
-
-  List<int> signingKey = utf8.encode('AWS4$secret');
-  for (final part in [date, 'auto', 's3', 'aws4_request']) {
-    signingKey = Hmac(sha256, signingKey).convert(utf8.encode(part)).bytes;
-  }
-  final signature = Hmac(sha256, signingKey).convert(utf8.encode(toSign));
-  return {
-    'x-amz-content-sha256': payload,
-    'x-amz-date': timestamp,
-    HttpHeaders.authorizationHeader:
-        'AWS4-HMAC-SHA256 Credential=$key/$scope, '
-        'SignedHeaders=$signedHeaders, Signature=$signature',
-  };
 }

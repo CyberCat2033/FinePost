@@ -583,5 +583,83 @@
         "type": "int"
       }
     }
+  },
+  "tgOversizedWarning": "{count, plural, =1{1 original exceeds Telegram''s 50 MB Bot API limit ({names})} other{{count} originals exceed Telegram''s 50 MB Bot API limit ({names})}}",
+  "@tgOversizedWarning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "optionSkipOversizedOriginals": "Skip originals over 50 MB",
+  "previewOversizedBadge": "> 50 MB",
+  "previewMore": "more",
+  "previewLess": "less",
+  "actionSyncBoards": "Sync boards",
+  "actionSyncingBoards": "Syncing…",
+  "settingsPinRefreshTokenLabel": "Refresh token (optional)",
+  "settingsPinBoardsSynced": "{count} boards cached",
+  "@settingsPinBoardsSynced": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deliveryPreparingMedia": "Preparing media...",
+  "deliveryStagingTunnel": "Staging via cloudflared tunnel...",
+  "deliveryTgWaitingForward": "Post sent · waiting for discussion forward...",
+  "deliveryTgUploadingOriginals": "Uploading originals to comments...",
+  "deliveryTgCommentTimeout": "Post sent · discussion comment timed out (retry comment only)",
+  "deliveryTgPostedOversizedSkipped": "Posted to Telegram (originals > 50 MB skipped)",
+  "deliveryIgPublishedTunnel": "Published · cloudflared tunnel stopped",
+  "deliveryIgPublishedCleanupWarning": "Published · could not delete R2 temp file (24h lifecycle applies)",
+  "deliveryIgTimeoutCleanupFailed": "IG container timeout (could not confirm R2 deletion; 24h lifecycle applies)",
+  "deliveryPinPublishedTrial": "Pinned to \"{board}\" (Trial sandbox)",
+  "@deliveryPinPublishedTrial": {
+    "placeholders": {
+      "board": {
+        "type": "String"
+      }
+    }
+  },
+  "deliveryPinPublishedStandard": "Pinned to \"{board}\" (Standard)",
+  "@deliveryPinPublishedStandard": {
+    "placeholders": {
+      "board": {
+        "type": "String"
+      }
+    }
+  },
+  "historyTargetTgCommentFailed": "TG (comments failed)",
+  "historyTargetPartialFailed": "{platform} Partial",
+  "@historyTargetPartialFailed": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "noticePublishFailed": "Publish failed — check platform errors below",
+  "noticePublishCancelled": "Publish cancelled",
+  "noticeBoardsSynced": "Synced {count} Pinterest boards",
+  "@noticeBoardsSynced": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeBoardsSyncFailed": "Could not sync Pinterest boards: {reason}",
+  "@noticeBoardsSyncFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
   }
 }

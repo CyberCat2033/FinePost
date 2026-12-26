@@ -1735,6 +1735,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Updated visual embeddings for {count} photos'**
   String noticeSiglipReembedded(int count);
+
+  /// No description provided for @tgOversizedWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 original exceeds Telegram\'\'s 50 MB Bot API limit ({names})} other{{count} originals exceed Telegram\'\'s 50 MB Bot API limit ({names})}}'**
+  String tgOversizedWarning(int count, String names);
+
+  /// No description provided for @optionSkipOversizedOriginals.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip originals over 50 MB'**
+  String get optionSkipOversizedOriginals;
+
+  /// No description provided for @previewOversizedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'> 50 MB'**
+  String get previewOversizedBadge;
+
+  /// No description provided for @previewMore.
+  ///
+  /// In en, this message translates to:
+  /// **'more'**
+  String get previewMore;
+
+  /// No description provided for @previewLess.
+  ///
+  /// In en, this message translates to:
+  /// **'less'**
+  String get previewLess;
+
+  /// No description provided for @actionSyncBoards.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync boards'**
+  String get actionSyncBoards;
+
+  /// No description provided for @actionSyncingBoards.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get actionSyncingBoards;
+
+  /// No description provided for @settingsPinRefreshTokenLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh token (optional)'**
+  String get settingsPinRefreshTokenLabel;
+
+  /// No description provided for @settingsPinBoardsSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} boards cached'**
+  String settingsPinBoardsSynced(int count);
+
+  /// No description provided for @deliveryPreparingMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing media...'**
+  String get deliveryPreparingMedia;
+
+  /// No description provided for @deliveryStagingTunnel.
+  ///
+  /// In en, this message translates to:
+  /// **'Staging via cloudflared tunnel...'**
+  String get deliveryStagingTunnel;
+
+  /// No description provided for @deliveryTgWaitingForward.
+  ///
+  /// In en, this message translates to:
+  /// **'Post sent · waiting for discussion forward...'**
+  String get deliveryTgWaitingForward;
+
+  /// No description provided for @deliveryTgUploadingOriginals.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading originals to comments...'**
+  String get deliveryTgUploadingOriginals;
+
+  /// No description provided for @deliveryTgCommentTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Post sent · discussion comment timed out (retry comment only)'**
+  String get deliveryTgCommentTimeout;
+
+  /// No description provided for @deliveryTgPostedOversizedSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Posted to Telegram (originals > 50 MB skipped)'**
+  String get deliveryTgPostedOversizedSkipped;
+
+  /// No description provided for @deliveryIgPublishedTunnel.
+  ///
+  /// In en, this message translates to:
+  /// **'Published · cloudflared tunnel stopped'**
+  String get deliveryIgPublishedTunnel;
+
+  /// No description provided for @deliveryIgPublishedCleanupWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Published · could not delete R2 temp file (24h lifecycle applies)'**
+  String get deliveryIgPublishedCleanupWarning;
+
+  /// No description provided for @deliveryIgTimeoutCleanupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'IG container timeout (could not confirm R2 deletion; 24h lifecycle applies)'**
+  String get deliveryIgTimeoutCleanupFailed;
+
+  /// No description provided for @deliveryPinPublishedTrial.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned to \"{board}\" (Trial sandbox)'**
+  String deliveryPinPublishedTrial(String board);
+
+  /// No description provided for @deliveryPinPublishedStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned to \"{board}\" (Standard)'**
+  String deliveryPinPublishedStandard(String board);
+
+  /// No description provided for @historyTargetTgCommentFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'TG (comments failed)'**
+  String get historyTargetTgCommentFailed;
+
+  /// No description provided for @historyTargetPartialFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'{platform} Partial'**
+  String historyTargetPartialFailed(String platform);
+
+  /// No description provided for @noticePublishFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish failed — check platform errors below'**
+  String get noticePublishFailed;
+
+  /// No description provided for @noticePublishCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish cancelled'**
+  String get noticePublishCancelled;
+
+  /// No description provided for @noticeBoardsSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced {count} Pinterest boards'**
+  String noticeBoardsSynced(int count);
+
+  /// No description provided for @noticeBoardsSyncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not sync Pinterest boards: {reason}'**
+  String noticeBoardsSyncFailed(String reason);
 }
 
 class _AppLocalizationsDelegate

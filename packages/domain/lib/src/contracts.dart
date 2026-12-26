@@ -78,6 +78,7 @@ final class PublishJob {
     required this.group,
     required List<MediaItem> mediaItems,
     required Map<PlatformKind, PublishTargetState> targets,
+    this.skipOversizedTelegramOriginals = false,
   }) : mediaItems = List.unmodifiable(mediaItems),
        targets = Map.unmodifiable({
          for (final entry in targets.entries)
@@ -88,10 +89,20 @@ final class PublishJob {
   final String runId;
   final PostGroup group;
   final List<MediaItem> mediaItems;
+  final bool skipOversizedTelegramOriginals;
 
   /// Only queued targets are dispatched. A remotePostId means post-actions only.
   final Map<PlatformKind, PublishTargetState> targets;
 }
+
+typedef PublishProgressCallback =
+    void Function(
+      PublishTargetStatus status, {
+      String? detail,
+      String? remotePostId,
+      String? remoteUrl,
+      CommentDeliveryStatus? commentStatus,
+    });
 
 final class PlatformPublishResult {
   const PlatformPublishResult({
@@ -100,6 +111,7 @@ final class PlatformPublishResult {
     this.remotePostId,
     this.remoteUrl,
     this.commentStatus = CommentDeliveryStatus.notApplicable,
+    this.detail,
     this.errorCode,
     this.errorMessageSafe,
   });
@@ -109,6 +121,7 @@ final class PlatformPublishResult {
   final String? remotePostId;
   final String? remoteUrl;
   final CommentDeliveryStatus commentStatus;
+  final String? detail;
   final String? errorCode;
   final String? errorMessageSafe;
 }
@@ -118,8 +131,13 @@ abstract interface class PlatformPublisher {
   Future<ConnectionCheckResult> testConnection();
   Future<PlatformPublishResult> publish(
     PublishJob job,
-    CancelToken cancelToken,
-  );
+    CancelToken cancelToken, {
+    PublishProgressCallback? onProgress,
+  });
+}
+
+abstract interface class PinterestBoardCatalog {
+  Future<List<PinterestBoard>> listBoards({CancelToken? cancelToken});
 }
 
 final class StagedMediaHandle {

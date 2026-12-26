@@ -384,6 +384,8 @@ final class AppSettings extends _Value {
     this.cloudflaredBinaryPath = '',
     this.pinterestAppId = '',
     this.pinterestStandardAccess = false,
+    this.instagramSessionExpiresAt = '',
+    this.pinterestSessionExpiresAt = '',
   }) : assert(clusteringSensitivity >= 0 && clusteringSensitivity <= 1);
 
   final CanvasModePreference canvasMode;
@@ -407,6 +409,8 @@ final class AppSettings extends _Value {
   final String cloudflaredBinaryPath;
   final String pinterestAppId;
   final bool pinterestStandardAccess;
+  final String instagramSessionExpiresAt;
+  final String pinterestSessionExpiresAt;
 
   AppSettings copyWith({
     CanvasModePreference? canvasMode,
@@ -430,6 +434,8 @@ final class AppSettings extends _Value {
     String? cloudflaredBinaryPath,
     String? pinterestAppId,
     bool? pinterestStandardAccess,
+    String? instagramSessionExpiresAt,
+    String? pinterestSessionExpiresAt,
   }) => AppSettings(
     canvasMode: canvasMode ?? this.canvasMode,
     brightness: brightness ?? this.brightness,
@@ -457,6 +463,10 @@ final class AppSettings extends _Value {
     pinterestAppId: pinterestAppId ?? this.pinterestAppId,
     pinterestStandardAccess:
         pinterestStandardAccess ?? this.pinterestStandardAccess,
+    instagramSessionExpiresAt:
+        instagramSessionExpiresAt ?? this.instagramSessionExpiresAt,
+    pinterestSessionExpiresAt:
+        pinterestSessionExpiresAt ?? this.pinterestSessionExpiresAt,
   );
 
   @override
@@ -482,6 +492,8 @@ final class AppSettings extends _Value {
     cloudflaredBinaryPath,
     pinterestAppId,
     pinterestStandardAccess,
+    instagramSessionExpiresAt,
+    pinterestSessionExpiresAt,
   ];
 }
 

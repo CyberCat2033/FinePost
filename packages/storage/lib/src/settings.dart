@@ -29,6 +29,8 @@ Map<String, Object> _encodeSettings(AppSettings settings) {
     'cloudflaredBinaryPath': settings.cloudflaredBinaryPath,
     'pinterestAppId': settings.pinterestAppId,
     'pinterestStandardAccess': settings.pinterestStandardAccess,
+    'instagramSessionExpiresAt': settings.instagramSessionExpiresAt,
+    'pinterestSessionExpiresAt': settings.pinterestSessionExpiresAt,
   };
   for (final entry in values.entries) {
     final value = entry.value;
@@ -102,5 +104,11 @@ AppSettings _decodeSettings(Map<String, Object?> values) {
     pinterestStandardAccess:
         values['pinterestStandardAccess'] as bool? ??
         defaults.pinterestStandardAccess,
+    instagramSessionExpiresAt:
+        values['instagramSessionExpiresAt'] as String? ??
+        defaults.instagramSessionExpiresAt,
+    pinterestSessionExpiresAt:
+        values['pinterestSessionExpiresAt'] as String? ??
+        defaults.pinterestSessionExpiresAt,
   );
 }

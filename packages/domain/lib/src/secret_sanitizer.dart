@@ -8,7 +8,7 @@ abstract final class SecretSanitizer {
     RegExp(r'-----BEGIN ([A-Z0-9 -]*PRIVATE KEY)-----[\s\S]*?-----END \1-----'),
   ];
   static final _query = RegExp(
-    r'\b(?:access_token|api_key|token|secret|client_secret)=([^&#\s]+)',
+    r'\b(?:access_token|refresh_token|api_key|token|secret|client_secret|x-amz-credential|x-amz-signature)=([^&#\s]+)',
     caseSensitive: false,
   );
 

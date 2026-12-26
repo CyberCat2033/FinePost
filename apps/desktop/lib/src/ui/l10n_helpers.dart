@@ -119,18 +119,38 @@ String deliveryDetailText(
   PublishTargetState? state,
 ) {
   if (state == null) return platformLabel(l10n, platform);
+  final boardName = vm
+      .boardById(group.drafts[PlatformKind.pinterest]?.boardId)
+      .name;
+  if (state.status.canRetry) {
+    return switch (state.detail) {
+      'ig_timeout' => l10n.deliveryIgTimeout,
+      'ig_timeout_cleanup_failed' => l10n.deliveryIgTimeoutCleanupFailed,
+      'tg_comment_timeout' => l10n.deliveryTgCommentTimeout,
+      _ => state.errorMessageSafe ?? platformLabel(l10n, platform),
+    };
+  }
   return switch (state.detail) {
+    'preparing_media' => l10n.deliveryPreparingMedia,
     'staging_r2' => l10n.deliveryStagingR2,
+    'staging_tunnel' => l10n.deliveryStagingTunnel,
     'uploading' => l10n.deliveryUploading,
+    'tg_waiting_forward' => l10n.deliveryTgWaitingForward,
+    'tg_uploading_originals' => l10n.deliveryTgUploadingOriginals,
+    'tg_comment_timeout' => l10n.deliveryTgCommentTimeout,
+    'tg_posted_oversized_skipped' => l10n.deliveryTgPostedOversizedSkipped,
     'ig_timeout' => l10n.deliveryIgTimeout,
+    'ig_timeout_cleanup_failed' => l10n.deliveryIgTimeoutCleanupFailed,
     'tg_posted' =>
       group.tgAttachOriginals && group.mediaIds.isNotEmpty
           ? l10n.deliveryTgPostedWithOriginals(group.mediaIds.length)
           : l10n.deliveryTgPosted,
     'ig_published' => l10n.deliveryIgPublished,
-    'pin_published' => l10n.deliveryPinPublished(
-      vm.boardById(group.drafts[PlatformKind.pinterest]?.boardId).name,
-    ),
+    'ig_published_tunnel' => l10n.deliveryIgPublishedTunnel,
+    'ig_published_cleanup_warning' => l10n.deliveryIgPublishedCleanupWarning,
+    'pin_published' => l10n.deliveryPinPublished(boardName),
+    'pin_published_trial' => l10n.deliveryPinPublishedTrial(boardName),
+    'pin_published_standard' => l10n.deliveryPinPublishedStandard(boardName),
     _ => state.errorMessageSafe ?? platformLabel(l10n, platform),
   };
 }
@@ -173,6 +193,14 @@ String formatNoticeMessage(AppLocalizations l10n, StudioNotice notice) {
     StudioNoticeKind.noPending => l10n.noticeNoPending,
     StudioNoticeKind.publishPartial => l10n.noticePublishPartial,
     StudioNoticeKind.publishSuccess => l10n.noticePublishSuccess,
+    StudioNoticeKind.publishFailed => l10n.noticePublishFailed,
+    StudioNoticeKind.publishCancelled => l10n.noticePublishCancelled,
+    StudioNoticeKind.boardsSynced => l10n.noticeBoardsSynced(
+      int.tryParse(notice.arg1 ?? '') ?? 0,
+    ),
+    StudioNoticeKind.boardsSyncFailed => l10n.noticeBoardsSyncFailed(
+      notice.arg1 ?? '',
+    ),
     StudioNoticeKind.importedBatch => l10n.noticeImportedBatch(
       int.tryParse(notice.arg1 ?? '') ?? 0,
       int.tryParse(notice.arg2 ?? '') ?? 0,
@@ -211,6 +239,16 @@ String formatHistorySummary(AppLocalizations l10n, PublishHistoryEntry entry) {
   for (final platform in PlatformKind.values) {
     final status = entry.targets[platform];
     if (status == null) continue;
+    if (status == PublishTargetStatus.partialFailed) {
+      if (platform == PlatformKind.telegram) {
+        parts.add(l10n.historyTargetTgCommentFailed);
+      } else {
+        parts.add(
+          l10n.historyTargetPartialFailed(platformLabel(l10n, platform)),
+        );
+      }
+      continue;
+    }
     if (status.canRetry) {
       if (platform == PlatformKind.instagram) {
         parts.add(l10n.historyTargetIgFailed);

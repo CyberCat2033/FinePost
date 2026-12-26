@@ -291,4 +291,176 @@ void main() {
       );
     },
   );
+
+  test(
+    'PublishEngine runs queued targets in parallel, preserves published targets on retry, and sanitizes errors',
+    () async {
+      final group = post([tg, ig, pin]).copyWith(tgAttachOriginals: true);
+      final calls = <PlatformKind, int>{};
+      final updates = <PublishRun>[];
+      var failIg = true;
+      var failTgComment = true;
+
+      final engine = PublishEngine(
+        clock: () => finish,
+        publishers: {
+          tg: _FakePublisher(tg, (job, cancel, onProgress) async {
+            calls[tg] = (calls[tg] ?? 0) + 1;
+            final target = job.targets[tg]!;
+            if (target.remotePostId == null) {
+              onProgress?.call(PublishTargetStatus.preparingMedia);
+              onProgress?.call(PublishTargetStatus.publishing);
+              onProgress?.call(
+                PublishTargetStatus.postActions,
+                remotePostId: '101',
+                remoteUrl: 'https://t.me/studio/101',
+              );
+            } else {
+              onProgress?.call(PublishTargetStatus.postActions);
+            }
+            if (failTgComment) {
+              return const PlatformPublishResult(
+                platform: tg,
+                status: PublishTargetStatus.partialFailed,
+                remotePostId: '101',
+                commentStatus: CommentDeliveryStatus.failed,
+                errorCode: 'tg_forward_timeout',
+                errorMessageSafe:
+                    'Timed out waiting for forward Bearer secret123',
+              );
+            }
+            return const PlatformPublishResult(
+              platform: tg,
+              status: PublishTargetStatus.published,
+              remotePostId: '101',
+              commentStatus: CommentDeliveryStatus.delivered,
+              detail: 'tg_posted',
+            );
+          }),
+          ig: _FakePublisher(ig, (job, cancel, onProgress) async {
+            calls[ig] = (calls[ig] ?? 0) + 1;
+            onProgress?.call(PublishTargetStatus.staging, detail: 'staging_r2');
+            if (failIg) {
+              throw StateError('raw leak Bearer secret123');
+            }
+            return const PlatformPublishResult(
+              platform: ig,
+              status: PublishTargetStatus.published,
+              remotePostId: 'ig_99',
+              detail: 'ig_published',
+            );
+          }),
+          pin: _FakePublisher(pin, (job, cancel, onProgress) async {
+            calls[pin] = (calls[pin] ?? 0) + 1;
+            onProgress?.call(PublishTargetStatus.publishing);
+            return const PlatformPublishResult(
+              platform: pin,
+              status: PublishTargetStatus.published,
+              remotePostId: 'pin_1',
+              detail: 'pin_published',
+            );
+          }),
+        },
+      );
+
+      final firstRun = await engine.execute(
+        run: initial(group),
+        group: group,
+        mediaItems: const [],
+        cancelToken: CancelToken(),
+        onUpdate: updates.add,
+      );
+
+      expect(updates, isNotEmpty);
+      expect(firstRun.overallStatus, PublishRunStatus.partiallyPublished);
+      expect(firstRun.targets[pin]!.status, PublishTargetStatus.published);
+      expect(firstRun.targets[tg]!.status, PublishTargetStatus.partialFailed);
+      expect(firstRun.targets[tg]!.remotePostId, '101');
+      expect(firstRun.targets[tg]!.commentStatus, CommentDeliveryStatus.failed);
+      expect(
+        firstRun.targets[tg]!.errorMessageSafe,
+        isNot(contains('secret123')),
+      );
+      expect(firstRun.targets[ig]!.status, PublishTargetStatus.failed);
+      expect(
+        firstRun.targets[ig]!.errorMessageSafe,
+        isNot(contains('secret123')),
+      );
+
+      failIg = false;
+      failTgComment = false;
+      final retryPlan = PublishStateMachine.planRetryFailed(
+        firstRun,
+        group,
+        now: later,
+      );
+      final secondRun = await engine.execute(
+        run: retryPlan,
+        group: group,
+        mediaItems: const [],
+        cancelToken: CancelToken(),
+      );
+
+      expect(secondRun.overallStatus, PublishRunStatus.published);
+      expect(calls[pin], 1); // Never re-dispatched!
+      expect(calls[tg], 2);
+      expect(calls[ig], 2);
+      expect(secondRun.targets[tg]!.remotePostId, '101');
+      expect(
+        secondRun.targets[tg]!.commentStatus,
+        CommentDeliveryStatus.delivered,
+      );
+      expect(secondRun.targets[ig]!.remotePostId, 'ig_99');
+    },
+  );
+
+  test(
+    'PublishStateMachine allows extending comma-separated remotePostId on multi-pin retry',
+    () {
+      final group = post([pin]);
+      var run = initial(group);
+      run = PublishStateMachine.applyTargetTransition(
+        run,
+        run.targets[pin]!.copyWith(
+          status: PublishTargetStatus.partialFailed,
+          remotePostId: 'pin_1',
+        ),
+        now: finish,
+      );
+      final retry = PublishStateMachine.planRetryFailed(run, group, now: later);
+      final done = PublishStateMachine.applyTargetTransition(
+        retry,
+        retry.targets[pin]!.copyWith(
+          status: PublishTargetStatus.published,
+          remotePostId: 'pin_1,pin_2',
+        ),
+        now: later,
+      );
+      expect(done.targets[pin]!.remotePostId, 'pin_1,pin_2');
+    },
+  );
+}
+
+final class _FakePublisher implements PlatformPublisher {
+  _FakePublisher(this.kind, this._handler);
+
+  @override
+  final PlatformKind kind;
+  final Future<PlatformPublishResult> Function(
+    PublishJob job,
+    CancelToken cancelToken,
+    PublishProgressCallback? onProgress,
+  )
+  _handler;
+
+  @override
+  Future<ConnectionCheckResult> testConnection() async =>
+      ConnectionCheckResult(ok: true, messageSafe: 'ok');
+
+  @override
+  Future<PlatformPublishResult> publish(
+    PublishJob job,
+    CancelToken cancelToken, {
+    PublishProgressCallback? onProgress,
+  }) => _handler(job, cancelToken, onProgress);
 }

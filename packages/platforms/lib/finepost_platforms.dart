@@ -1,9 +1,13 @@
 /// Platform publisher and media staging adapters for FinePost.
-///
-/// Stage 1 workspace boundary skeleton; concrete implementations land in Stage 5.
 library;
 
 export 'package:finepost_domain/finepost_domain.dart';
 
-/// Placeholder identifier verifying the platforms adapter package loads cleanly.
-const String platformsAdapterStage = 'stage1-skeleton';
+export 'src/aws_sigv4.dart';
+export 'src/cloudflare_r2_staging.dart';
+export 'src/cloudflared_tunnel_staging.dart';
+export 'src/instagram_publisher.dart';
+export 'src/media_preparer.dart';
+export 'src/pinterest_publisher.dart';
+export 'src/platform_http.dart';
+export 'src/telegram_publisher.dart';

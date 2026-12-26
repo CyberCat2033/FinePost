@@ -11,6 +11,7 @@ export 'src/widgets/fp_empty_state.dart';
 export 'src/widgets/fp_filter_chip.dart';
 export 'src/widgets/fp_kbd_badge.dart';
 export 'src/widgets/fp_metric_tile.dart';
+export 'src/widgets/fp_mini_calendar.dart';
 export 'src/widgets/fp_segmented_pill.dart';
 export 'src/widgets/fp_selectable_tile.dart';
 export 'src/widgets/fp_status_badge.dart';

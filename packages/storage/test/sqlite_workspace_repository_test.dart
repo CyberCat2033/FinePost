@@ -156,6 +156,7 @@ void main() {
         title: 'Evening',
         hashtags: ['#peak', '#вечер'],
         boardId: 'board',
+        standardAccess: false,
         boardName: 'Trips',
         pinterestAllPhotos: true,
       ),
@@ -631,9 +632,19 @@ void main() {
     },
   );
 
-  void checkV3(Database db) {
-    expect(SqliteWorkspaceRepository.schemaVersion, 3);
-    expect(db.userVersion, 3);
+  void checkV4(Database db) {
+    expect(SqliteWorkspaceRepository.schemaVersion, 4);
+    expect(db.userVersion, 4);
+    expect(
+      db.select('PRAGMA table_info(publish_runs)').map((r) => r['name']),
+      contains('schedule_id'),
+    );
+    expect(
+      db
+          .select('PRAGMA index_info(idx_scheduled_posts_status_time)')
+          .map((r) => r['name']),
+      ['status', 'scheduled_at_utc'],
+    );
     expect(
       db.select('PRAGMA table_info(publish_targets)').map((r) => r['name']),
       contains('instagram_auth_mode'),
@@ -642,10 +653,220 @@ void main() {
       db.select(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
       ),
-      hasLength(14),
+      hasLength(15),
     );
     expect(db.select('PRAGMA foreign_key_check'), isEmpty);
   }
+
+  ScheduledPost scheduled({
+    String id = 'schedule',
+    PublishedPostSnapshot? capture,
+  }) => ScheduledPost(
+    id: id,
+    groupId: group.id,
+    title: 'Winter',
+    scheduledAtUtc: time,
+    timezoneName: 'MSK',
+    snapshot: capture ?? snapshot,
+    createdAtUtc: time,
+    updatedAtUtc: time,
+  );
+
+  test(
+    'v3 preserves existing schedule links and snapshots without a tier',
+    () async {
+      final repo = open();
+      final linked = run.copyWith(scheduleId: 'old');
+      await repo.createPublishRun(linked, snapshot: snapshot);
+      await repo.close();
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      db.execute("""
+      DROP TABLE scheduled_posts;
+      UPDATE publish_snapshots SET targets_json =
+        json_remove(targets_json, '\$.pinterest.standardAccess');
+      PRAGMA user_version = 3;
+    """);
+      final upgraded = open();
+      checkV4(db);
+      expect(await upgraded.loadPublishHistory(), [linked]);
+      final legacy = (await upgraded.loadPublishSnapshot(
+        run.id,
+      ))!.targets[PlatformKind.pinterest]!;
+      expect(legacy.boardId, 'board');
+      expect(legacy.standardAccess, isNull);
+      expect(await upgraded.loadScheduledPosts(), isEmpty);
+      await upgraded.saveScheduledPost(scheduled());
+      await upgraded.close();
+      expect(await open().loadScheduledPosts(), [scheduled()]);
+    },
+  );
+
+  test(
+    'failed v4 migration rolls back column and version before retry',
+    () async {
+      await open().close();
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      db.execute('''
+      DROP TABLE scheduled_posts;
+      ALTER TABLE publish_runs DROP COLUMN schedule_id;
+      CREATE TABLE scheduled_posts(id TEXT PRIMARY KEY);
+      PRAGMA user_version = 3;
+    ''');
+      expect(() => open(), throwsA(isA<SqliteException>()));
+      expect(db.userVersion, 3);
+      expect(
+        db.select('PRAGMA table_info(publish_runs)').map((r) => r['name']),
+        isNot(contains('schedule_id')),
+      );
+      db.execute('DROP TABLE scheduled_posts');
+      await open().close();
+      checkV4(db);
+    },
+  );
+
+  test(
+    'queue upsert, frozen routing, ordering and history survive reopen',
+    () async {
+      final repo = open();
+      final first = scheduled(
+        id: 'z',
+      ).copyWith(scheduledAtUtc: DateTime.utc(2026, 12, 12, 9, 8, 7, 6));
+      final later = scheduled();
+      await repo.saveScheduledPost(later);
+      await repo.saveScheduledPost(first);
+      final linked = run.copyWith(scheduleId: later.id);
+      await repo.createPublishRun(linked, snapshot: snapshot);
+      await repo.close();
+      final reopened = open();
+      expect(await reopened.loadScheduledPosts(), [first, later]);
+      expect(await reopened.loadPublishHistory(), [linked]);
+      expect(await reopened.loadPublishSnapshot(run.id), snapshot);
+      final updated = later.copyWith(
+        title: 'Updated',
+        status: ScheduledPostStatus.partiallyPublished,
+        lastRunId: run.id,
+        claimedBy: 'worker',
+        claimedAtUtc: time,
+        updatedAtUtc: time.add(const Duration(seconds: 1)),
+        errorMessageSafe: 'timeout',
+      );
+      await reopened.saveScheduledPost(updated);
+      await reopened.deleteScheduledPost(first.id);
+      expect(await reopened.loadScheduledPosts(), [updated]);
+      await reopened.deleteScheduledPost(updated.id);
+      expect(await reopened.loadScheduledPosts(), isEmpty);
+      expect(await reopened.loadPublishHistory(), [linked]);
+      await reopened.savePublishRun(run);
+      expect(await reopened.loadPublishHistory(), [run]);
+    },
+  );
+
+  test(
+    'one connection wins a claim, missed requires opt-in and terminal states stay closed',
+    () async {
+      final repo = open();
+      final other = open();
+      final post = scheduled();
+      final at = time.add(const Duration(seconds: 3));
+      Future<bool> claim(
+        WorkspaceRepository store,
+        String owner, {
+        bool allow = false,
+      }) => store.claimScheduledPost(
+        post.id,
+        instanceId: owner,
+        claimedAtUtc: at.toLocal(),
+        allowMissed: allow,
+      );
+      expect(await claim(repo, 'one'), isFalse);
+      await repo.saveScheduledPost(post);
+      expect(await Future.wait([claim(repo, 'one'), claim(other, 'two')]), [
+        true,
+        false,
+      ]);
+      expect(await claim(repo, 'one', allow: true), isFalse);
+      expect(await other.loadScheduledPosts(), [
+        post.copyWith(
+          status: ScheduledPostStatus.running,
+          claimedBy: 'one',
+          claimedAtUtc: at,
+          updatedAtUtc: at,
+        ),
+      ]);
+      await repo.saveScheduledPost(
+        post.copyWith(status: ScheduledPostStatus.missed),
+      );
+      expect(await claim(other, 'two'), isFalse);
+      expect(await claim(other, 'two', allow: true), isTrue);
+      expect(await claim(repo, 'one', allow: true), isFalse);
+      for (final status in [
+        ScheduledPostStatus.published,
+        ScheduledPostStatus.partiallyPublished,
+        ScheduledPostStatus.failed,
+        ScheduledPostStatus.cancelled,
+      ]) {
+        await repo.saveScheduledPost(post.copyWith(status: status));
+        expect(await claim(other, 'two', allow: true), isFalse);
+      }
+    },
+  );
+
+  test(
+    'queue redacts each string before JSON encoding and retains media hashes',
+    () async {
+      final repo = open();
+      const marker = 'dummyValue';
+      const unsafe = 'Bearer $marker';
+      final digest = 'a' * 64;
+      final capture = PublishedPostSnapshot(
+        runId: 'capture',
+        groupTitle: unsafe,
+        capturedAt: time,
+        media: [
+          PublishedMediaSnapshot(
+            mediaId: 'frame',
+            fileName: 'winter.jpg',
+            sourcePath: '/images/winter.jpg?token=$marker',
+            sha256: digest,
+          ),
+        ],
+        targets: {
+          PlatformKind.pinterest: PublishedTargetSnapshot(
+            platform: PlatformKind.pinterest,
+            caption: 'token=$marker',
+            title: unsafe,
+            hashtags: [unsafe],
+            boardName: unsafe,
+            destinationLabel: unsafe,
+            boardId: 'board',
+            standardAccess: true,
+          ),
+        },
+      );
+      await repo.saveScheduledPost(
+        scheduled(
+          capture: capture,
+        ).copyWith(title: unsafe, errorMessageSafe: 'token=$marker'),
+      );
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      expect(
+        db.select('SELECT * FROM scheduled_posts').single.values.join(),
+        isNot(contains(marker)),
+      );
+      final saved = (await repo.loadScheduledPosts()).single;
+      expect(saved.title, '[REDACTED]');
+      expect(saved.errorMessageSafe, contains('[REDACTED]'));
+      expect(saved.snapshot.media.single.sha256, digest);
+      expect(saved.snapshot.targets.values.single.standardAccess, isTrue);
+      expect(
+        saved.snapshot.targets.values.single.caption,
+        contains('[REDACTED]'),
+      );
+    },
+  );
 
   void createV1(Database db) {
     db.execute(File(p.join('test', 'workspace_v1.sql')).readAsStringSync());
@@ -663,7 +884,7 @@ void main() {
   }
 
   test(
-    'history v2 to v3 keeps legacy snapshots, metrics and targets',
+    'history v2 to v4 keeps legacy snapshots, metrics and targets',
     () async {
       final db = createV2(_historyV2);
       db.execute('''
@@ -677,7 +898,7 @@ void main() {
         (1,'run','telegram','available',108,'{"views":17}',NULL,NULL);
     ''');
       final repo = open();
-      checkV3(db);
+      checkV4(db);
       final history = (await repo.loadPublishHistory()).single;
       expect(history.coverPreviewPath, 'preview.jpg');
       expect(history.targets[bot.platform]!.instagramAuthMode, isNull);
@@ -720,9 +941,14 @@ void main() {
       await repo.close();
       final db = sqlite3.open(path);
       addTearDown(db.dispose);
-      db.execute('ALTER TABLE publish_targets DROP COLUMN instagram_auth_mode');
+      db.execute('''
+        DROP TABLE scheduled_posts;
+        ALTER TABLE publish_runs DROP COLUMN schedule_id;
+        ALTER TABLE publish_targets DROP COLUMN instagram_auth_mode;
+        PRAGMA user_version = 3;
+      ''');
       final upgraded = open();
-      checkV3(db);
+      checkV4(db);
       final targets = (await upgraded.loadPublishHistory()).single.targets;
       expect(targets[PlatformKind.instagram]!.instagramAuthMode, isNull);
       await upgraded.savePublishRun(run);
@@ -731,7 +957,7 @@ void main() {
     },
   );
 
-  test('multi-account v2 to v3 preserves routing and adds history', () async {
+  test('multi-account v2 to v4 preserves routing and adds history', () async {
     final db = createV2(_accountsV2);
     db.execute('''
       INSERT INTO platform_accounts VALUES
@@ -746,7 +972,7 @@ void main() {
       INSERT INTO cached_boards VALUES ('pinterest','pin_a','b','Private','','secret',109);
     ''');
     final repo = open();
-    checkV3(db);
+    checkV4(db);
     expect(await repo.loadAccounts(), [ig, bot]);
     expect(await repo.loadTelegramChannels(), [channel]);
     expect(await repo.loadAccountPresets(), [preset]);
@@ -778,7 +1004,7 @@ void main() {
   });
 
   test(
-    'v1 to v3 migration preserves every stored column and supports scoped writes',
+    'v1 to v4 migration preserves every stored column and supports scoped writes',
     () async {
       Directory(p.dirname(path)).createSync(recursive: true);
       final db = sqlite3.open(path);
@@ -799,7 +1025,7 @@ void main() {
           table: db.select('SELECT * FROM $table ORDER BY rowid'),
       };
       final repo = open();
-      checkV3(db);
+      checkV4(db);
       for (final entry in original.entries) {
         final columns = entry.value.columnNames.join(',');
         final rows = db.select(
@@ -898,7 +1124,7 @@ void main() {
     expect(db.select('SELECT * FROM cached_boards').single['synced_at'], 108);
     db.execute('DROP TABLE cached_boards_v1');
     expect((await open().loadCachedBoards()).single.id, 'b');
-    checkV3(db);
+    checkV4(db);
   });
 
   test(
@@ -1059,7 +1285,7 @@ void main() {
         await repo.close();
         final db = sqlite3.open(path);
         try {
-          checkV3(db);
+          checkV4(db);
           expect(db.select('PRAGMA journal_mode').single.values.single, 'wal');
           expect(
             db
@@ -1384,7 +1610,7 @@ void main() {
       await repo.close();
       final migrated = sqlite3.open(path);
       try {
-        checkV3(migrated);
+        checkV4(migrated);
         expect(
           migrated
               .select('SELECT profile_id, schedule_id FROM publish_runs')

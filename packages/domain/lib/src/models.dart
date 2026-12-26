@@ -747,6 +747,7 @@ final class PublishedTargetSnapshot extends _Value {
     this.title = '',
     List<String> hashtags = const [],
     this.boardId,
+    this.standardAccess,
     this.boardName,
     this.pinterestAllPhotos = false,
     this.tgAttachOriginals = false,
@@ -763,6 +764,7 @@ final class PublishedTargetSnapshot extends _Value {
   final String title;
   final List<String> hashtags;
   final String? boardId;
+  final bool? standardAccess;
   final String? boardName;
   final bool pinterestAllPhotos;
   final bool tgAttachOriginals;
@@ -779,6 +781,7 @@ final class PublishedTargetSnapshot extends _Value {
     caption,
     title,
     boardId,
+    standardAccess,
     boardName,
     pinterestAllPhotos,
     tgAttachOriginals,
@@ -816,6 +819,94 @@ final class PublishedPostSnapshot extends _Value {
     stripGps,
     for (final platform in PlatformKind.values) targets[platform],
     ...media,
+  ];
+}
+
+enum ScheduledPostStatus {
+  scheduled,
+  missed,
+  running,
+  published,
+  partiallyPublished,
+  failed,
+  cancelled,
+}
+
+final class ScheduledPost extends _Value {
+  ScheduledPost({
+    required this.id,
+    required this.groupId,
+    required this.title,
+    required DateTime scheduledAtUtc,
+    required this.timezoneName,
+    required DateTime createdAtUtc,
+    required DateTime updatedAtUtc,
+    this.status = ScheduledPostStatus.scheduled,
+    required this.snapshot,
+    this.lastRunId,
+    this.claimedBy,
+    DateTime? claimedAtUtc,
+    this.errorMessageSafe,
+  }) : scheduledAtUtc = scheduledAtUtc.toUtc(),
+       createdAtUtc = createdAtUtc.toUtc(),
+       updatedAtUtc = updatedAtUtc.toUtc(),
+       claimedAtUtc = claimedAtUtc?.toUtc();
+
+  final String id;
+  final String groupId;
+  final String title;
+  final DateTime scheduledAtUtc;
+  final String timezoneName;
+  final DateTime createdAtUtc;
+  final DateTime updatedAtUtc;
+  final ScheduledPostStatus status;
+  final PublishedPostSnapshot snapshot;
+  final String? lastRunId;
+  final String? claimedBy;
+  final DateTime? claimedAtUtc;
+  final String? errorMessageSafe;
+
+  ScheduledPost copyWith({
+    String? title,
+    DateTime? scheduledAtUtc,
+    String? timezoneName,
+    DateTime? updatedAtUtc,
+    ScheduledPostStatus? status,
+    Object? lastRunId = _Field.omitted,
+    Object? claimedBy = _Field.omitted,
+    Object? claimedAtUtc = _Field.omitted,
+    Object? errorMessageSafe = _Field.omitted,
+  }) => ScheduledPost(
+    id: id,
+    groupId: groupId,
+    title: title ?? this.title,
+    scheduledAtUtc: scheduledAtUtc ?? this.scheduledAtUtc,
+    timezoneName: timezoneName ?? this.timezoneName,
+    createdAtUtc: createdAtUtc,
+    updatedAtUtc: updatedAtUtc ?? this.updatedAtUtc,
+    status: status ?? this.status,
+    snapshot: snapshot,
+    lastRunId: _replace(lastRunId, this.lastRunId),
+    claimedBy: _replace(claimedBy, this.claimedBy),
+    claimedAtUtc: _replace(claimedAtUtc, this.claimedAtUtc),
+    errorMessageSafe: _replace(errorMessageSafe, this.errorMessageSafe),
+  );
+
+  @override
+  List<Object?> get _fields => [
+    id,
+    groupId,
+    title,
+    scheduledAtUtc,
+    timezoneName,
+    createdAtUtc,
+    updatedAtUtc,
+    status,
+    snapshot,
+    lastRunId,
+    claimedBy,
+    claimedAtUtc,
+    errorMessageSafe,
   ];
 }
 
@@ -1072,6 +1163,7 @@ final class PublishTargetState extends _Value {
 final class PublishRun extends _Value {
   PublishRun({
     required this.id,
+    this.scheduleId,
     required this.groupId,
     this.groupTitle = '',
     this.photoCount = 0,
@@ -1085,6 +1177,7 @@ final class PublishRun extends _Value {
   }) : targets = Map.unmodifiable(targets);
 
   final String id;
+  final String? scheduleId;
   final String groupId;
   final String groupTitle;
   final int photoCount;
@@ -1116,6 +1209,7 @@ final class PublishRun extends _Value {
 
   PublishRun copyWith({
     String? id,
+    Object? scheduleId = _Field.omitted,
     String? groupId,
     String? groupTitle,
     int? photoCount,
@@ -1128,6 +1222,7 @@ final class PublishRun extends _Value {
     Object? completedAt = _Field.omitted,
   }) => PublishRun(
     id: id ?? this.id,
+    scheduleId: _replace(scheduleId, this.scheduleId),
     groupId: groupId ?? this.groupId,
     groupTitle: groupTitle ?? this.groupTitle,
     photoCount: photoCount ?? this.photoCount,
@@ -1143,6 +1238,7 @@ final class PublishRun extends _Value {
   @override
   List<Object?> get _fields => [
     id,
+    scheduleId,
     groupId,
     groupTitle,
     photoCount,

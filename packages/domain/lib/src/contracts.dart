@@ -433,6 +433,18 @@ abstract interface class WorkspaceRepository {
   Future<List<AccountPreset>> loadAccountPresets();
   Future<void> saveAccountPreset(AccountPreset preset);
   Future<void> deleteAccountPreset(String presetId);
+  Future<List<ScheduledPost>> loadScheduledPosts();
+  Future<void> saveScheduledPost(ScheduledPost post);
+
+  /// Only the caller that successfully claims a post may dispatch it.
+  Future<bool> claimScheduledPost(
+    String scheduleId, {
+    required String instanceId,
+    required DateTime claimedAtUtc,
+    bool allowMissed = false,
+  });
+  Future<void> deleteScheduledPost(String scheduleId);
+
   Future<List<PublishRun>> loadPublishHistory();
 
   /// Inserts the run, targets and optional snapshot atomically. IDs must be new.

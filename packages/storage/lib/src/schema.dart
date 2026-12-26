@@ -92,7 +92,6 @@ void _upgradeToV3(Database db) {
   addColumn('publish_runs', 'cover_art_asset_path');
   addColumn('publish_runs', 'palette_seed');
   addColumn('publish_runs', 'profile_id');
-  addColumn('publish_runs', 'schedule_id');
   addColumn('publish_targets', 'destination_id');
   addColumn('publish_targets', 'is_sandbox', 'INTEGER');
   addColumn(
@@ -104,7 +103,6 @@ void _upgradeToV3(Database db) {
   addColumn('publish_targets', 'account_id');
   addColumn('publish_targets', 'destination_label');
   addColumn('publish_targets', 'destination_address');
-  _ensureTargetAuthMode(db);
   addColumn('publish_targets', 'board_id');
   addColumn('publish_targets', 'standard_access', 'INTEGER');
   addColumn('published_media_hashes', 'account_id');
@@ -127,6 +125,24 @@ DROP TABLE cached_boards_v1;
     'SELECT run_id, group_title, palette_seed, captured_at, media_json, '
     'targets_json, created_at FROM publish_snapshots LIMIT 0',
   );
+}
+
+void _upgradeToV4(Database db) {
+  _ensureTargetAuthMode(db);
+  if (!_columnExists(db, 'publish_runs', 'schedule_id')) {
+    db.execute('ALTER TABLE publish_runs ADD COLUMN schedule_id TEXT');
+  }
+  db.execute('''
+CREATE TABLE IF NOT EXISTS scheduled_posts (
+  id TEXT PRIMARY KEY NOT NULL, group_id TEXT NOT NULL, title TEXT NOT NULL,
+  scheduled_at_utc TEXT NOT NULL, timezone_name TEXT NOT NULL, status TEXT NOT NULL,
+  snapshot_json TEXT NOT NULL, last_run_id TEXT, claimed_by TEXT,
+  claimed_at_utc TEXT, error_message_safe TEXT, created_at_utc TEXT NOT NULL,
+  updated_at_utc TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_scheduled_posts_status_time
+  ON scheduled_posts(status, scheduled_at_utc);
+  ''');
 }
 
 const _historySchema = '''

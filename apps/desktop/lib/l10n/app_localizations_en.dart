@@ -250,6 +250,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actionGeneratingAi => 'Generating…';
 
   @override
+  String actionRegeneratePlatform(String platform) {
+    return 'Regenerate $platform';
+  }
+
+  @override
+  String get actionRegenerateHashtags => 'Regenerate hashtags';
+
+  @override
+  String get actionDismiss => 'Dismiss';
+
+  @override
+  String aiProgressPreparing(int done, int total) {
+    return 'Preparing photos ($done / $total)…';
+  }
+
+  @override
+  String aiProgressGenerating(String model) {
+    return 'Generating via $model…';
+  }
+
+  @override
+  String aiProgressRegeneratingPlatform(String platform, String model) {
+    return 'Regenerating $platform via $model…';
+  }
+
+  @override
+  String aiProgressRegeneratingHashtags(String model) {
+    return 'Regenerating hashtags via $model…';
+  }
+
+  @override
   String get aiContextHintPlaceholder => 'Add context for AI';
 
   @override
@@ -818,6 +849,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noticeAiUpdated => 'AI captions & hashtags updated';
+
+  @override
+  String noticeAiPlatformUpdated(String platform) {
+    return 'Updated $platform draft with AI';
+  }
+
+  @override
+  String noticeAiHashtagsUpdated(String platform) {
+    return 'Updated $platform hashtags with AI';
+  }
+
+  @override
+  String get noticeAiCancelled => 'AI generation cancelled';
+
+  @override
+  String noticeAiFailed(String reason) {
+    return 'AI generation failed: $reason';
+  }
 
   @override
   String get noticeNoTargets => 'Select at least one platform';

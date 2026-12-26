@@ -976,6 +976,16 @@ class _PinterestProof extends StatelessWidget {
               color: scheme.onSurfaceVariant,
             ),
           ),
+          if (draft != null && draft.hashtags.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              draft.hashtags.join(' '),
+              style: textTheme.bodySmall?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           _ProofAuthorRow(
             name: l10n.previewAccountStudio,

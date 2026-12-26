@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:finepost_domain/finepost_domain.dart';
+import 'package:finepost_ai_client/finepost_ai_client.dart';
 
 typedef _Json = Map<String, dynamic>;
 
@@ -41,44 +41,19 @@ final class LiveServiceConnectionTester implements ServiceConnectionTester {
   Future<ConnectionCheckResult> testAi({
     required String baseUrl,
     String? apiKey,
-  }) => _check('AI', [apiKey ?? ''], () async {
-    final base = _baseUri(baseUrl);
-    if (base == null) {
-      throw const _Failure('Enter a valid HTTP or HTTPS base URL');
-    }
-
-    // Either API may be absent on an otherwise healthy server.
-    final names = <String>{};
-    Exception? firstFailure;
-    var connected = false;
-    for (final (uri, listKey, nameKey) in [
-      (_endpoint(base, ['models']), 'data', 'id'),
-      (base.resolve('/api/tags'), 'models', 'name'),
-    ]) {
-      try {
-        final response = await _request(uri, bearer: apiKey);
-        final entries = response[listKey];
-        if (entries is! List<dynamic>) throw const FormatException();
-        final models = [
-          for (final entry in entries)
-            if (entry is _Json)
-              if (entry[nameKey] case final String name
-                  when name.trim().isNotEmpty)
-                name.trim(),
-        ];
-        if (entries.isNotEmpty && models.isEmpty) throw const FormatException();
-        names.addAll(models);
-        connected = true;
-      } on Exception catch (error) {
-        firstFailure ??= error;
-      }
-    }
-    if (!connected) throw firstFailure!;
-    return _Details(
-      'Connected · ${names.length} models available',
-      models: names.toList()..sort(),
+  }) async {
+    final client = OpenAiCompatibleVlmClient(
+      baseUrl: baseUrl,
+      model: '',
+      apiKey: apiKey,
+      probeTimeout: timeout,
     );
-  });
+    try {
+      return await client.testConnection();
+    } finally {
+      client.dispose();
+    }
+  }
 
   @override
   Future<ConnectionCheckResult> testTelegram({
@@ -304,13 +279,8 @@ String _id(Object? value) =>
     value is int ? value.toString() : _requiredString(value);
 
 final class _Details {
-  const _Details(
-    this.message, {
-    this.models = const [],
-    this.metadata = const {},
-  });
+  const _Details(this.message, {this.metadata = const {}});
   final String message;
-  final List<String> models;
   final Map<String, String> metadata;
 }
 
@@ -335,7 +305,6 @@ Future<ConnectionCheckResult> _check(
       ok: true,
       messageSafe: safe(details.message),
       accessTier: accessTier,
-      discoveredModels: details.models.map(safe).toList(),
       metadata: details.metadata.map(
         (key, value) => MapEntry(key, safe(value)),
       ),

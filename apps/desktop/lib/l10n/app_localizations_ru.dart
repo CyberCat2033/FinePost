@@ -250,6 +250,37 @@ class AppLocalizationsRu extends AppLocalizations {
   String get actionGeneratingAi => 'Генерация…';
 
   @override
+  String actionRegeneratePlatform(String platform) {
+    return 'Перегенерировать $platform';
+  }
+
+  @override
+  String get actionRegenerateHashtags => 'Перегенерировать хештеги';
+
+  @override
+  String get actionDismiss => 'Скрыть';
+
+  @override
+  String aiProgressPreparing(int done, int total) {
+    return 'Подготовка фото ($done / $total)…';
+  }
+
+  @override
+  String aiProgressGenerating(String model) {
+    return 'Генерация через $model…';
+  }
+
+  @override
+  String aiProgressRegeneratingPlatform(String platform, String model) {
+    return 'Перегенерация $platform через $model…';
+  }
+
+  @override
+  String aiProgressRegeneratingHashtags(String model) {
+    return 'Перегенерация хештегов через $model…';
+  }
+
+  @override
   String get aiContextHintPlaceholder => 'Добавьте контекст для ИИ';
 
   @override
@@ -825,6 +856,24 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get noticeAiUpdated => 'Подписи и хештеги ИИ обновлены';
+
+  @override
+  String noticeAiPlatformUpdated(String platform) {
+    return 'Черновик $platform обновлён с ИИ';
+  }
+
+  @override
+  String noticeAiHashtagsUpdated(String platform) {
+    return 'Хештеги $platform обновлены с ИИ';
+  }
+
+  @override
+  String get noticeAiCancelled => 'Генерация ИИ отменена';
+
+  @override
+  String noticeAiFailed(String reason) {
+    return 'Ошибка генерации ИИ: $reason';
+  }
 
   @override
   String get noticeNoTargets => 'Выберите хотя бы одну площадку';

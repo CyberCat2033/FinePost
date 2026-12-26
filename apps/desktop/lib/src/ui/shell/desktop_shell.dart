@@ -173,6 +173,10 @@ class _DesktopShellState extends State<DesktopShell> {
         _shellFocusNode.requestFocus();
         return KeyEventResult.handled;
       }
+      if (widget.viewModel.aiLoading) {
+        widget.viewModel.cancelAiGeneration();
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
     }
 
@@ -446,7 +450,25 @@ class _DesktopShellState extends State<DesktopShell> {
                                     label: l10n.aiStatusPill(
                                       vm.settings.aiModel,
                                     ),
-                                    tone: FpStatusTone.ok,
+                                    tone: vm.aiLoading
+                                        ? FpStatusTone.ok
+                                        : (vm
+                                                      .connectionResult(
+                                                        ConnectionServiceKind
+                                                            .ai,
+                                                      )
+                                                      ?.ok ==
+                                                  false ||
+                                              vm.aiErrorMessage != null)
+                                        ? FpStatusTone.warning
+                                        : vm
+                                                  .connectionResult(
+                                                    ConnectionServiceKind.ai,
+                                                  )
+                                                  ?.ok ==
+                                              true
+                                        ? FpStatusTone.ok
+                                        : FpStatusTone.neutral,
                                   ),
                                 ),
                                 const SizedBox(width: 10),

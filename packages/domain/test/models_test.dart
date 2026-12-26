@@ -137,9 +137,81 @@ void main() {
       group: group.copyWith(includeExifInAi: true),
       images: [],
       exif: [exif],
+      target: VlmGenerationTarget.singlePlatform,
+      targetPlatform: PlatformKind.instagram,
+      totalMediaCount: 6,
     );
     expect(optedIn.exif, [exif]);
+    expect(optedIn.target, VlmGenerationTarget.singlePlatform);
+    expect(optedIn.targetPlatform, PlatformKind.instagram);
+    expect(optedIn.totalMediaCount, 6);
+    expect(
+      () => VlmGenerationRequest(
+        group: group,
+        images: [],
+        target: VlmGenerationTarget.singlePlatform,
+      ),
+      throwsA(isA<AssertionError>()),
+    );
+    expect(
+      () => VlmGenerationRequest(
+        group: group,
+        images: [],
+        target: VlmGenerationTarget.hashtagsOnly,
+        targetPlatform: PlatformKind.telegram,
+      ),
+      throwsA(isA<AssertionError>()),
+    );
+    const err = VlmException(VlmErrorCode.cancelled, 'Cancelled');
+    expect(err.isCancelled, isTrue);
   });
+
+  test(
+    'VlmFrameSelector puts cover first and samples evenly up to maxFrames',
+    () {
+      List<MediaItem> makeItems(int count) => [
+        for (var i = 0; i < count; i++)
+          MediaItem(id: 'm$i', sourcePath: '/p/$i.jpg', fileName: '$i.jpg'),
+      ];
+      final six = makeItems(6);
+      final coverMiddle = PostGroup(
+        id: 'g',
+        mediaIds: [for (final m in six) m.id],
+        coverMediaId: 'm2',
+      );
+      expect(VlmFrameSelector.select(coverMiddle, six).map((m) => m.id), [
+        'm2',
+        'm0',
+        'm3',
+        'm5',
+      ]);
+      final three = makeItems(3);
+      expect(
+        VlmFrameSelector.select(
+          PostGroup(id: 'g', mediaIds: ['m0', 'm1', 'm2'], coverMediaId: 'm1'),
+          three,
+        ).map((m) => m.id),
+        ['m1', 'm0', 'm2'],
+      );
+      expect(VlmFrameSelector.select(coverMiddle, const []), isEmpty);
+      expect(
+        VlmFrameSelector.select(
+          coverMiddle,
+          six,
+          maxFrames: 1,
+        ).map((m) => m.id),
+        ['m2'],
+      );
+      expect(
+        VlmFrameSelector.select(
+          coverMiddle,
+          six,
+          maxFrames: 2,
+        ).map((m) => m.id),
+        ['m2', 'm3'],
+      );
+    },
+  );
 
   test('cancellation is idempotent and observable by late listeners', () async {
     final token = CancelToken();

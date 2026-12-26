@@ -548,6 +548,48 @@ abstract class AppLocalizations {
   /// **'Generating…'**
   String get actionGeneratingAi;
 
+  /// No description provided for @actionRegeneratePlatform.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerate {platform}'**
+  String actionRegeneratePlatform(String platform);
+
+  /// No description provided for @actionRegenerateHashtags.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerate hashtags'**
+  String get actionRegenerateHashtags;
+
+  /// No description provided for @actionDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get actionDismiss;
+
+  /// No description provided for @aiProgressPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing photos ({done} / {total})…'**
+  String aiProgressPreparing(int done, int total);
+
+  /// No description provided for @aiProgressGenerating.
+  ///
+  /// In en, this message translates to:
+  /// **'Generating via {model}…'**
+  String aiProgressGenerating(String model);
+
+  /// No description provided for @aiProgressRegeneratingPlatform.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerating {platform} via {model}…'**
+  String aiProgressRegeneratingPlatform(String platform, String model);
+
+  /// No description provided for @aiProgressRegeneratingHashtags.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerating hashtags via {model}…'**
+  String aiProgressRegeneratingHashtags(String model);
+
   /// No description provided for @aiContextHintPlaceholder.
   ///
   /// In en, this message translates to:
@@ -1567,6 +1609,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AI captions & hashtags updated'**
   String get noticeAiUpdated;
+
+  /// No description provided for @noticeAiPlatformUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {platform} draft with AI'**
+  String noticeAiPlatformUpdated(String platform);
+
+  /// No description provided for @noticeAiHashtagsUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {platform} hashtags with AI'**
+  String noticeAiHashtagsUpdated(String platform);
+
+  /// No description provided for @noticeAiCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'AI generation cancelled'**
+  String get noticeAiCancelled;
+
+  /// No description provided for @noticeAiFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'AI generation failed: {reason}'**
+  String noticeAiFailed(String reason);
 
   /// No description provided for @noticeNoTargets.
   ///

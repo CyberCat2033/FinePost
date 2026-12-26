@@ -126,6 +126,54 @@
   "styleCustom": "Custom",
   "actionGenerateAi": "Generate with AI",
   "actionGeneratingAi": "Generating…",
+  "actionRegeneratePlatform": "Regenerate {platform}",
+  "@actionRegeneratePlatform": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "actionRegenerateHashtags": "Regenerate hashtags",
+  "actionDismiss": "Dismiss",
+  "aiProgressPreparing": "Preparing photos ({done} / {total})…",
+  "@aiProgressPreparing": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "aiProgressGenerating": "Generating via {model}…",
+  "@aiProgressGenerating": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "aiProgressRegeneratingPlatform": "Regenerating {platform} via {model}…",
+  "@aiProgressRegeneratingPlatform": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "aiProgressRegeneratingHashtags": "Regenerating hashtags via {model}…",
+  "@aiProgressRegeneratingHashtags": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
   "aiContextHintPlaceholder": "Add context for AI",
   "telegramCaptionLabel": "Telegram caption",
   "instagramCaptionLabel": "Instagram caption",
@@ -436,6 +484,31 @@
     }
   },
   "noticeAiUpdated": "AI captions & hashtags updated",
+  "noticeAiPlatformUpdated": "Updated {platform} draft with AI",
+  "@noticeAiPlatformUpdated": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeAiHashtagsUpdated": "Updated {platform} hashtags with AI",
+  "@noticeAiHashtagsUpdated": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeAiCancelled": "AI generation cancelled",
+  "noticeAiFailed": "AI generation failed: {reason}",
+  "@noticeAiFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "noticeNoTargets": "Select at least one platform",
   "noticeNoPending": "No pending destinations",
   "noticePublishPartial": "Partially published — click Retry Failed Only (no duplicates!)",

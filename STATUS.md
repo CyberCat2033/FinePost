@@ -4,6 +4,52 @@
 
 ---
 
+## Стадия 4 — Локальный ИИ-клиент (Ollama / OpenAI-compatible VLM) (`done`)
+
+**Дата**: 2026-12-26
+
+### Сделано
+- Расширен чистый Dart-слой `packages/domain` (`contracts.dart`):
+  - добавлены `VlmGenerationTarget` (`allPlatforms`, `singlePlatform`, `hashtagsOnly`), `VlmErrorCode`, безопасное исключение `VlmException`, поля `target`/`targetPlatform`/`totalMediaCount` в `VlmGenerationRequest`, опциональное поле `modelUsed` в `VlmGenerationResult` и детерминированный отборщик кадров `VlmFrameSelector.select` (обложка первой + равномерная выборка до 4 репрезентативных кадров из серии).
+- Реализован пакет `packages/ai_client` (`finepost_ai_client`, чистый Dart `dart:io` без сторонних HTTP-зависимостей):
+  - `SerialGenerationQueue` (`serial_queue.dart`): строгая очередь `concurrency = 1` с мгновенной отменой ожидающих задач и освобождением при `dispose()` без нарушения сериализации предшествующей задачи;
+  - `VlmPromptBuilder` (`prompt_builder.dart`): мультимодальные запросы `/v1/chat/completions` (`image_url` перед текстовыми инструкциями для устойчивости к усечению контекста в Ollama), строгая JSON-схема под каждую область генерации (`allPlatforms`, `singlePlatform`, `hashtagsOnly`, текстовый пост только для Telegram), поддержка пресетов стиля, подсказки контекста, локали, опционального EXIF без GPS и бюджетированного списка досок Pinterest (≤30 досок, обрезка длинных описаний);
+  - `VlmResponseParser` (`response_parser.dart`): линейный парсер без backtracking-регулярок, проверка `finish_reason == 'length'`, очистка рассуждений `<think>...</think>` и Gemma 4 `<|channel>thought...<channel|>` с отклонением незакрытых блоков, снятие code fences, строгая валидация типов полей, нормализация/дедупликация хештегов и валидация `suggested_board_id` строго по списку кэшированных досок;
+  - `OpenAiCompatibleVlmClient` (`openai_compatible_vlm_client.dart`): статическая и динамическая конфигурация (`VlmEndpointConfig`), обнаружение моделей (`/models`, `/v1/models`, `/api/tags`), каскад совместимости `response_format` (`json_schema` → `json_object` → без поля при HTTP 400/422), принудительное прямое соединение (`DIRECT`) для loopback-хостов (исключает утечку фото/ключей в `HTTP_PROXY`), запрет редиректов, лимит тела 4 МБ, немедленный обрыв сокета по `CancelToken` / `dispose()`, таймаут на чтение конфигурации и редактирование секретов через `SecretSanitizer`.
+- Интегрировано в `apps/desktop`:
+  - `LiveServiceConnectionTester.testAi` делегирован в `OpenAiCompatibleVlmClient.testConnection()` (устранено дублирование HTTP-пробы моделей);
+  - `FinePostApp` подключает `OpenAiCompatibleVlmClient.dynamic` с проверкой неизменности origin при чтении `ai.api_key` из `SecretVault`;
+  - `StudioViewModel` выполняет реальный VLM-пайплайн: отбор до 4 кадров, in-memory ресайз `≤768 px` через `MediaCoreClient.prepareVlmImage` (включая демо-ассеты `800×600` при доступном FFI), передачу только реальных кэшированных досок в реальном workspace, сохранение ручных правок при позднем ответе ИИ (сравнение со снапшотом старта и отбрасывание при изменении состава `mediaIds`), отмену активной генерации при смене URL/модели/ключа ИИ и точечные методы `regeneratePlatformDraft` / `regenerateHashtags` / `cancelAiGeneration`;
+  - в `PlatformLabView`, `PlatformPreviewStage` и `DesktopShell` добавлены: полоса прогресса подготовки фото/генерации (с указанием исходной группы при переключении, `semanticsLabel` и кнопкой `Cancel` + отмена по `Esc`), встроенный баннер безопасной ошибки ИИ с кнопкой `Dismiss`, кнопки точечной перегенерации площадки (`Regenerate Telegram/Instagram/Pinterest`) и хештегов (`Regenerate hashtags`), поле и превью хештегов Pinterest, честный статус AI-пилюли в шапке и +11 пар ключей EN/RU в `l10n`.
+- Проведено ревью всего диффа Стадии 4 через Codex (`gpt-6.3-astra`, `--effort high`), исправлены все 11 выявленных замечаний (прокси на loopback, гонка смены endpoint/ключа, защита ручных правок, теги рассуждений Gemma 4 и `finish_reason`, отмена/dispose при зависшем `configProvider`, строгая валидация полей, порядок изображений в промпте Ollama, линейный парсер, ресайз демо-PNG ≤768 px, прогресс с привязкой к группе и фильтрация демо-досок).
+
+### Проверено
+- `dart format --output=none --set-exit-if-changed apps packages` — 0 расхождений (77 файлов).
+- `flutter analyze --no-pub` по всему workspace — 0 замечаний.
+- `python3 tool/check_workspace.py` — 0 нарушений; `python3 -m unittest -v tool/test_check_workspace.py` — 11/11 passed.
+- Единый полный прогон всех Dart/Flutter тестов workspace (лог в scratch) + точечный перезапуск после фикса расширения демо-PNG — **179/179 passed**:
+  - `packages/domain`: 47/47 passed;
+  - `packages/design_system`: 9/9 passed;
+  - `packages/media_core`: 18/18 passed;
+  - `packages/storage`: 18/18 passed;
+  - `packages/ai_client`: 14/14 passed (мок-HTTP `/v1/chat/completions`, `/models`, `/v1/models`, `/api/tags`, мультимодальный порядок, каскад `json_schema` → `json_object` → plain, `<think>` и Gemma 4 `<|channel>thought`, `finish_reason: length`, отклонение битых типов, строгая очередь `concurrency = 1`, отмена ожидающих и активных запросов, отмена/dispose `configProvider`, редактирование секретов);
+  - `packages/platforms`: 1/1 passed;
+  - `apps/desktop`: 72/72 passed (66 прежних + 6 новых в `ai_generation_test.dart`: отбор 4 из 6 кадров `≤768 px`, сохранение в SQLite, точечная перегенерация площадки/хештегов, смена группы в полёте, защита ручных правок, отмена при смене endpoint, отсутствие демо-досок в реальном workspace, живой Rust FFI `prepareVlmImage` для реального фото и 800×600 демо-PNG с проверкой JPEG `≤768 px`, и widget-тесты прогресса/отмены/`Esc`/ошибки/Pinterest-хештегов включая RU 1.5x на `960×700`).
+- Сборка `flutter build linux --debug`, живой запуск на Linux/Hyprland (`libfinepost_media_core.so` и `libsqlite3.so` подтверждены в `/proc/<pid>/maps`) и визуальная проверка скриншота `stage4_live_window.png` (`940×1002`) — чистая вёрстка без переполнений.
+
+### Не проверено
+- Живой тест против реального запущенного локального сервера **Ollama** (`gemma4:e4b`/`e2b` или `qwen3-vl`) или **`llama-server`** — на текущем хосте `ollama` и `llama-server` не установлены; проверка выполнялась против локального mock HTTP-сервера с реальными JPEG-кадрами от Rust `media_core`.
+- Второй ПК (AMD Cezanne ноутбук) и сборки под Windows/macOS.
+
+### Риски
+- После установки реальной Ollama / `llama-server` стоит выполнить короткую живую проверку промпта на `gemma4:e4b` и `qwen3-vl:4b`, чтобы при необходимости подстроить `temperature` или формулировки пресетов под реальное качество подписей.
+- В `DesktopShell` глобальный хоткей `Tab` по утверждённой таблице из `DECISIONS.md` переключает канал предпросмотра (когда фокус вне поля ввода), что ограничивает прямой обход кнопок перегенерации вперёд по `Tab` (доступны через `Shift+Tab` от полей ввода и мышью); общий клавиатурный аудит и возможное уточнение раскладки запланированы на Стадию 6.
+
+### Следующий шаг
+- **Стадия 5**: реализовать `packages/platforms` (движок публикации поверх `PublishStateMachine`, `TelegramPublisher` с оригиналами в комментариях и контролем лимита 50 MB, `InstagramPublisher` + `CloudflareR2Staging` / `CloudflaredTunnelStaging`, `PinterestPublisher` с загрузкой досок в `cached_boards` и индикацией Trial/Standard) и подключить к `StudioViewModel` и живым карточкам предпросмотра.
+
+---
+
 ## Стадия 3 — Локальное хранилище SQLite, зашифрованный Vault и Settings (`done`)
 
 **Дата**: 2026-12-26

@@ -1,5 +1,5 @@
 name: finepost_ai_client
-description: OpenAI-compatible local VLM client for Ollama and llama-server (implemented in Stage 4).
+description: OpenAI-compatible local VLM client for Ollama and llama-server.
 version: 0.1.0
 publish_to: none
 resolution: workspace

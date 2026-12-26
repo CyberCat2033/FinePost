@@ -11,6 +11,8 @@ enum ConnectionServiceKind { ai, telegram, instagram, staging, pinterest }
 
 enum PreviewDeviceMode { phone, wide }
 
+enum AiGenerationStage { idle, preparingImages, generating }
+
 enum GroupStatusKind {
   ready,
   published,
@@ -31,6 +33,10 @@ enum StudioNoticeKind {
   createdTextPost,
   aiGenerating,
   aiUpdated,
+  aiPlatformUpdated,
+  aiHashtagsUpdated,
+  aiCancelled,
+  aiFailed,
   noTargets,
   noPending,
   publishPartial,
@@ -63,6 +69,7 @@ final class StudioNotice {
     this.arg1,
     this.arg2,
     this.stylePreset,
+    this.platform,
   });
 
   final int seq;
@@ -70,6 +77,7 @@ final class StudioNotice {
   final String? arg1;
   final String? arg2;
   final CaptionStylePreset? stylePreset;
+  final PlatformKind? platform;
 }
 
 @immutable
@@ -98,6 +106,8 @@ class StudioViewModel extends ChangeNotifier {
   StudioViewModel({
     AppSettings? initialSettings,
     MediaCoreClient? mediaCore,
+    VlmClient? vlmClient,
+    Future<List<int>?> Function(String assetPath)? demoAssetLoader,
     String? thumbnailCacheDir,
     List<PublishedHashRecord>? publishedHashes,
     WorkspaceRepository? repository,
@@ -107,6 +117,8 @@ class StudioViewModel extends ChangeNotifier {
     bool loadDemoData = true,
   }) : _settings = initialSettings ?? const AppSettings(),
        _mediaCore = mediaCore,
+       _vlmClient = vlmClient,
+       _demoAssetLoader = demoAssetLoader,
        _thumbnailCacheDir = thumbnailCacheDir,
        _repository = repository,
        _secretVault = secretVault,
@@ -169,11 +181,14 @@ class StudioViewModel extends ChangeNotifier {
   final _invalidatedTests = <ConnectionServiceKind>{};
   List<String> _discoveredAiModels = const [];
   List<PinterestBoard> _boards = defaultBoards;
+  bool _hasRealCachedBoards = false;
   bool _hydrated = false;
   Future<void>? _hydration;
   Future<void> _persistTail = Future<void>.value();
 
   final MediaCoreClient? _mediaCore;
+  final VlmClient? _vlmClient;
+  final Future<List<int>?> Function(String assetPath)? _demoAssetLoader;
   final String? _thumbnailCacheDir;
   final List<PublishedHashRecord> _publishedHashes;
 
@@ -183,7 +198,16 @@ class StudioViewModel extends ChangeNotifier {
   String _searchQuery = '';
   bool _showCropGrid = true;
   bool _simulateIgError = true;
-  bool _aiLoading = false;
+  AiGenerationStage _aiStage = AiGenerationStage.idle;
+  VlmGenerationTarget _aiActiveTarget = VlmGenerationTarget.allPlatforms;
+  PlatformKind? _aiActivePlatform;
+  String _aiActiveModel = '';
+  String _aiActiveGroupId = '';
+  String _aiActiveGroupTitle = '';
+  int _aiPrepDone = 0;
+  int _aiPrepTotal = 0;
+  String? _aiErrorMessage;
+  CancelToken? _aiCancelToken;
   bool _disposed = false;
   bool _isDemoDataOnly = false;
 
@@ -223,7 +247,17 @@ class StudioViewModel extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   bool get showCropGrid => _showCropGrid;
   bool get simulateIgError => _simulateIgError;
-  bool get aiLoading => _aiLoading;
+  bool get aiLoading => _aiStage != AiGenerationStage.idle;
+  AiGenerationStage get aiStage => _aiStage;
+  VlmGenerationTarget get aiActiveTarget => _aiActiveTarget;
+  PlatformKind? get aiActivePlatform => _aiActivePlatform;
+  String get aiActiveModel =>
+      _aiActiveModel.isNotEmpty ? _aiActiveModel : _settings.aiModel;
+  String get aiActiveGroupId => _aiActiveGroupId;
+  String get aiActiveGroupTitle => _aiActiveGroupTitle;
+  int get aiPrepDone => _aiPrepDone;
+  int get aiPrepTotal => _aiPrepTotal;
+  String? get aiErrorMessage => _aiErrorMessage;
   StudioNotice? get latestNotice => _latestNotice;
   bool get hasGroups => _groups.isNotEmpty;
   bool get hasMedia => _mediaOrder.isNotEmpty;
@@ -420,7 +454,10 @@ class StudioViewModel extends ChangeNotifier {
       ).wait;
       if (_disposed) return;
       _settings = settings;
-      if (boards.isNotEmpty) _boards = List.unmodifiable(boards);
+      if (boards.isNotEmpty) {
+        _boards = List.unmodifiable(boards);
+        _hasRealCachedBoards = true;
+      }
       _publishedHashes
         ..clear()
         ..addAll(hashes);
@@ -1675,12 +1712,242 @@ class StudioViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --- Demo Local AI Caption Generation ---
+  // --- Local AI Caption & Hashtag Generation ---
 
-  Future<void> generateAiCaptions({Duration? delay}) async {
-    if (_aiLoading) return;
+  void clearAiError() {
+    if (_aiErrorMessage == null) return;
+    _aiErrorMessage = null;
+    notifyListeners();
+  }
+
+  void cancelAiGeneration() {
+    _aiCancelToken?.cancel();
+  }
+
+  Future<void> generateAiCaptions({Duration? delay}) =>
+      _runAiGeneration(target: VlmGenerationTarget.allPlatforms, delay: delay);
+
+  Future<void> regeneratePlatformDraft(
+    PlatformKind platform, {
+    Duration? delay,
+  }) => _runAiGeneration(
+    target: VlmGenerationTarget.singlePlatform,
+    targetPlatform: platform,
+    delay: delay,
+  );
+
+  Future<void> regenerateHashtags(PlatformKind platform, {Duration? delay}) =>
+      _runAiGeneration(
+        target: VlmGenerationTarget.hashtagsOnly,
+        targetPlatform: platform,
+        delay: delay,
+      );
+
+  Future<void> _runAiGeneration({
+    required VlmGenerationTarget target,
+    PlatformKind? targetPlatform,
+    Duration? delay,
+  }) async {
+    if (aiLoading || _disposed || _groups.isEmpty) return;
     final targetGroup = activeGroup;
-    _aiLoading = true;
+    final hasMedia = targetGroup.mediaIds.isNotEmpty;
+
+    if (target == VlmGenerationTarget.singlePlatform) {
+      if (targetPlatform == null ||
+          !PlatformRules.isPlatformEligible(
+            targetPlatform,
+            hasMedia: hasMedia,
+          )) {
+        return;
+      }
+    } else if (target == VlmGenerationTarget.hashtagsOnly) {
+      if (!hasMedia || targetPlatform == PlatformKind.telegram) return;
+    }
+
+    final token = CancelToken();
+    _aiCancelToken = token;
+    _aiActiveTarget = target;
+    _aiActivePlatform = targetPlatform;
+    _aiActiveModel = _settings.aiModel;
+    _aiActiveGroupId = targetGroup.id;
+    _aiActiveGroupTitle = targetGroup.title;
+    _aiErrorMessage = null;
+    _aiPrepDone = 0;
+    _aiPrepTotal = 0;
+
+    final client = _vlmClient;
+    if (client == null) {
+      await _runDemoAiGeneration(
+        targetGroup: targetGroup,
+        target: target,
+        targetPlatform: targetPlatform,
+        token: token,
+        delay: delay,
+      );
+      return;
+    }
+
+    try {
+      final ordered = orderedPhotosOf(targetGroup);
+      final selectedFrames = VlmFrameSelector.select(targetGroup, ordered);
+      final preparedImages = <List<int>>[];
+
+      if (selectedFrames.isNotEmpty) {
+        _aiStage = AiGenerationStage.preparingImages;
+        _aiPrepDone = 0;
+        _aiPrepTotal = selectedFrames.length;
+        notifyListeners();
+
+        for (final frame in selectedFrames) {
+          if (token.isCancelled || _disposed) break;
+          final bytes = await _prepareVlmFrameBytes(frame);
+          if (token.isCancelled || _disposed) break;
+          preparedImages.add(bytes);
+          _aiPrepDone++;
+          notifyListeners();
+        }
+      }
+
+      if (_disposed) return;
+      if (token.isCancelled) {
+        _emitNotice(StudioNoticeKind.aiCancelled);
+        return;
+      }
+
+      _aiStage = AiGenerationStage.generating;
+      _emitNotice(
+        StudioNoticeKind.aiGenerating,
+        arg1: _aiActiveModel,
+        stylePreset: targetGroup.stylePreset,
+      );
+      notifyListeners();
+
+      final promptBoards = (_isDemoDataOnly || _hasRealCachedBoards)
+          ? _boards
+          : const <PinterestBoard>[];
+      final request = VlmGenerationRequest(
+        group: targetGroup,
+        images: preparedImages,
+        localeCode: _settings.localeCode,
+        exif: <ExifSummary>[for (final frame in selectedFrames) frame.exif],
+        boards: promptBoards,
+        target: target,
+        targetPlatform: targetPlatform,
+        totalMediaCount: ordered.length,
+      );
+      final result = await client.generateDrafts(request, token);
+      if (_disposed) return;
+      if (token.isCancelled) {
+        _emitNotice(StudioNoticeKind.aiCancelled);
+        return;
+      }
+
+      _applyGeneratedDrafts(
+        snapshot: targetGroup,
+        incomingDrafts: result.drafts,
+        target: target,
+        targetPlatform: targetPlatform,
+      );
+    } on VlmException catch (error) {
+      if (_disposed) return;
+      if (error.isCancelled || token.isCancelled) {
+        _emitNotice(StudioNoticeKind.aiCancelled);
+      } else {
+        _aiErrorMessage = error.messageSafe;
+        _emitNotice(StudioNoticeKind.aiFailed, arg1: error.messageSafe);
+      }
+    } catch (_) {
+      if (_disposed) return;
+      if (token.isCancelled) {
+        _emitNotice(StudioNoticeKind.aiCancelled);
+      } else {
+        const safeMessage = 'AI generation failed';
+        _aiErrorMessage = safeMessage;
+        _emitNotice(StudioNoticeKind.aiFailed, arg1: safeMessage);
+      }
+    } finally {
+      _aiStage = AiGenerationStage.idle;
+      _aiCancelToken = null;
+      _aiActiveModel = '';
+      _aiActiveGroupId = '';
+      _aiActiveGroupTitle = '';
+      _aiPrepDone = 0;
+      _aiPrepTotal = 0;
+      notifyListeners();
+    }
+  }
+
+  Future<List<int>> _prepareVlmFrameBytes(MediaItem frame) async {
+    final sourceExists = File(frame.sourcePath).existsSync();
+    final core = _mediaCore;
+    if (!sourceExists &&
+        frame.artAssetPath != null &&
+        _demoAssetLoader != null) {
+      try {
+        final assetBytes = await _demoAssetLoader(frame.artAssetPath!);
+        if (assetBytes != null && assetBytes.isNotEmpty) {
+          if (core != null && core.isNativeAvailable) {
+            final tempDir = await Directory.systemTemp.createTemp(
+              'finepost_demo_vlm_',
+            );
+            try {
+              final tempFile = File(
+                p.join(tempDir.path, p.basename(frame.artAssetPath!)),
+              );
+              await tempFile.writeAsBytes(assetBytes, flush: true);
+              final resized = await core.prepareVlmImage(
+                tempFile.path,
+                maxEdge: 768,
+                jpegQuality: 82,
+              );
+              if (resized.isNotEmpty) return resized;
+            } finally {
+              await tempDir.delete(recursive: true);
+            }
+          }
+          return assetBytes;
+        }
+      } catch (_) {
+        // Fall through to error handling below.
+      }
+    }
+    if (core == null || !core.isNativeAvailable) {
+      throw const VlmException(
+        VlmErrorCode.imagePrepFailed,
+        'Native media core is unavailable to prepare photos for AI',
+      );
+    }
+    try {
+      final bytes = await core.prepareVlmImage(
+        frame.sourcePath,
+        maxEdge: 768,
+        jpegQuality: 82,
+      );
+      if (bytes.isEmpty) {
+        throw VlmException(
+          VlmErrorCode.imagePrepFailed,
+          'Could not prepare "${frame.fileName}" for AI',
+        );
+      }
+      return bytes;
+    } on VlmException {
+      rethrow;
+    } catch (_) {
+      throw VlmException(
+        VlmErrorCode.imagePrepFailed,
+        'Could not prepare "${frame.fileName}" for AI',
+      );
+    }
+  }
+
+  Future<void> _runDemoAiGeneration({
+    required PostGroup targetGroup,
+    required VlmGenerationTarget target,
+    required PlatformKind? targetPlatform,
+    required CancelToken token,
+    required Duration? delay,
+  }) async {
+    _aiStage = AiGenerationStage.generating;
     _emitNotice(
       StudioNoticeKind.aiGenerating,
       arg1: _settings.aiModel,
@@ -1688,71 +1955,203 @@ class StudioViewModel extends ChangeNotifier {
     );
     notifyListeners();
 
-    final effectiveDelay = delay ?? defaultAiDelay;
-    if (effectiveDelay > Duration.zero) {
-      await Future<void>.delayed(effectiveDelay);
-    }
-    if (_disposed) return;
+    try {
+      final effectiveDelay = delay ?? defaultAiDelay;
+      if (effectiveDelay > Duration.zero) {
+        await Future.any<void>([
+          Future<void>.delayed(effectiveDelay),
+          token.onCancel,
+        ]);
+      }
+      if (_disposed) return;
+      if (token.isCancelled) {
+        _emitNotice(StudioNoticeKind.aiCancelled);
+        return;
+      }
 
-    final current = _groups.firstWhere(
-      (g) => g.id == targetGroup.id,
-      orElse: () => targetGroup,
-    );
-    final leadPhoto = coverPhotoOf(current);
-    final exifNote =
-        current.includeExifInAi && leadPhoto?.exif.cameraModel != null
-        ? ' (${leadPhoto!.exif.cameraModel})'
-        : '';
-    final cleanHint = current.contextHint.trim().replaceAll(RegExp(r'\.$'), '');
-    final hintPart = cleanHint.isNotEmpty ? ' — $cleanHint' : '';
-    final styleLabel = _presetEnglishName(current.stylePreset);
-    final origPart = current.tgAttachOriginals && current.mediaIds.isNotEmpty
-        ? ' Originals attached below in comments.'
-        : '';
-    final rawSeed = current.paletteSeed ?? 'studio';
-    final seedTag = rawSeed.startsWith('#') ? 'studio' : rawSeed;
+      final currentIdx = _groups.indexWhere((g) => g.id == targetGroup.id);
+      if (currentIdx == -1) return;
+      final current = _groups[currentIdx];
+      final leadPhoto = coverPhotoOf(current);
+      final exifNote =
+          current.includeExifInAi && leadPhoto?.exif.cameraModel != null
+          ? ' (${leadPhoto!.exif.cameraModel})'
+          : '';
+      final cleanHint = current.contextHint.trim().replaceAll(
+        RegExp(r'\.$'),
+        '',
+      );
+      final hintPart = cleanHint.isNotEmpty ? ' — $cleanHint' : '';
+      final styleLabel = _presetEnglishName(current.stylePreset);
+      final origPart = current.tgAttachOriginals && current.mediaIds.isNotEmpty
+          ? ' Originals attached below in comments.'
+          : '';
+      final rawSeed = current.paletteSeed ?? 'studio';
+      final seedTag = rawSeed.startsWith('#') ? 'studio' : rawSeed;
 
-    final tgDraft =
-        current.drafts[PlatformKind.telegram] ??
-        PlatformDraft(platform: PlatformKind.telegram, enabled: true);
-    final igDraft =
-        current.drafts[PlatformKind.instagram] ??
-        PlatformDraft(platform: PlatformKind.instagram);
-    final pinDraft =
-        current.drafts[PlatformKind.pinterest] ??
-        PlatformDraft(
-          platform: PlatformKind.pinterest,
-          boardId: boards.first.id,
-        );
+      final tgDraft =
+          current.drafts[PlatformKind.telegram] ??
+          PlatformDraft(platform: PlatformKind.telegram, enabled: true);
+      final igDraft =
+          current.drafts[PlatformKind.instagram] ??
+          PlatformDraft(platform: PlatformKind.instagram);
+      final pinDraft =
+          current.drafts[PlatformKind.pinterest] ??
+          PlatformDraft(
+            platform: PlatformKind.pinterest,
+            boardId: boards.first.id,
+          );
 
-    final updated = current.copyWith(
-      drafts: <PlatformKind, PlatformDraft>{
-        PlatformKind.telegram: tgDraft.copyWith(
+      final demoDrafts = <PlatformKind, PlatformDraft>{};
+      if (target == VlmGenerationTarget.allPlatforms ||
+          (target == VlmGenerationTarget.singlePlatform &&
+              targetPlatform == PlatformKind.telegram)) {
+        demoDrafts[PlatformKind.telegram] = tgDraft.copyWith(
           caption: '[$styleLabel] ${current.title}$hintPart.$exifNote$origPart',
-        ),
-        PlatformKind.instagram: igDraft.copyWith(
-          caption:
-              '${current.title}: quiet textures and natural color$hintPart. Swipe through the full set.',
-          hashtags: <String>[
-            '#finepost',
-            '#${seedTag}tones',
-            '#editorialphoto',
-            '#35mmframe',
-            '#colorgrade',
-          ],
-        ),
-        PlatformKind.pinterest: pinDraft.copyWith(
-          title: '${current.title} — Editorial Photo Series',
-          caption:
-              'Curated ${styleLabel.toLowerCase()} photography set: ${current.title.toLowerCase()}$hintPart.',
-        ),
-      },
-    );
+        );
+      }
+      if (current.mediaIds.isNotEmpty) {
+        if (target == VlmGenerationTarget.allPlatforms ||
+            (target == VlmGenerationTarget.singlePlatform &&
+                targetPlatform == PlatformKind.instagram) ||
+            (target == VlmGenerationTarget.hashtagsOnly &&
+                (targetPlatform == null ||
+                    targetPlatform == PlatformKind.instagram))) {
+          demoDrafts[PlatformKind.instagram] = igDraft.copyWith(
+            caption: target == VlmGenerationTarget.hashtagsOnly
+                ? igDraft.caption
+                : '${current.title}: quiet textures and natural color$hintPart. Swipe through the full set.',
+            hashtags: <String>[
+              '#finepost',
+              '#${seedTag}tones',
+              '#editorialphoto',
+              '#35mmframe',
+              '#colorgrade',
+            ],
+          );
+        }
+        if (target == VlmGenerationTarget.allPlatforms ||
+            (target == VlmGenerationTarget.singlePlatform &&
+                targetPlatform == PlatformKind.pinterest) ||
+            (target == VlmGenerationTarget.hashtagsOnly &&
+                (targetPlatform == null ||
+                    targetPlatform == PlatformKind.pinterest))) {
+          demoDrafts[PlatformKind.pinterest] = pinDraft.copyWith(
+            title: target == VlmGenerationTarget.hashtagsOnly
+                ? pinDraft.title
+                : '${current.title} — Editorial Photo Series',
+            caption: target == VlmGenerationTarget.hashtagsOnly
+                ? pinDraft.caption
+                : 'Curated ${styleLabel.toLowerCase()} photography set: ${current.title.toLowerCase()}$hintPart.',
+            hashtags: <String>[
+              '#${seedTag}aesthetic',
+              '#fineartphoto',
+              '#editorialset',
+            ],
+          );
+        }
+      }
 
-    _aiLoading = false;
-    _replaceGroup(updated);
-    _emitNotice(StudioNoticeKind.aiUpdated);
-    notifyListeners();
+      _applyGeneratedDrafts(
+        snapshot: targetGroup,
+        incomingDrafts: demoDrafts,
+        target: target,
+        targetPlatform: targetPlatform,
+      );
+    } finally {
+      _aiStage = AiGenerationStage.idle;
+      _aiCancelToken = null;
+      _aiActiveModel = '';
+      _aiActiveGroupId = '';
+      _aiActiveGroupTitle = '';
+      notifyListeners();
+    }
+  }
+
+  void _applyGeneratedDrafts({
+    required PostGroup snapshot,
+    required Map<PlatformKind, PlatformDraft> incomingDrafts,
+    required VlmGenerationTarget target,
+    required PlatformKind? targetPlatform,
+  }) {
+    final idx = _groups.indexWhere((g) => g.id == snapshot.id);
+    if (idx == -1) return;
+    final current = _groups[idx];
+    // Discard stale results if photos in this group changed while AI ran.
+    if (!listEquals(current.mediaIds, snapshot.mediaIds)) return;
+
+    final merged = <PlatformKind, PlatformDraft>{...current.drafts};
+    var changedAny = false;
+    for (final entry in incomingDrafts.entries) {
+      final platform = entry.key;
+      final incoming = entry.value;
+      final existing =
+          current.drafts[platform] ??
+          PlatformDraft(
+            platform: platform,
+            enabled: PlatformRules.isPlatformEligible(
+              platform,
+              hasMedia: current.mediaIds.isNotEmpty,
+            ),
+            boardId: platform == PlatformKind.pinterest
+                ? boards.first.id
+                : null,
+          );
+      final original =
+          snapshot.drafts[platform] ?? PlatformDraft(platform: platform);
+
+      // Preserve any field manually edited by the user while AI was running.
+      final nextCaption =
+          target != VlmGenerationTarget.hashtagsOnly &&
+              existing.caption == original.caption
+          ? incoming.caption
+          : existing.caption;
+      final nextTitle =
+          target != VlmGenerationTarget.hashtagsOnly &&
+              platform == PlatformKind.pinterest &&
+              existing.title == original.title
+          ? incoming.title
+          : existing.title;
+      final nextHashtags =
+          platform != PlatformKind.telegram &&
+              listEquals(existing.hashtags, original.hashtags)
+          ? incoming.hashtags
+          : existing.hashtags;
+      final nextBoardId =
+          target != VlmGenerationTarget.hashtagsOnly &&
+              platform == PlatformKind.pinterest &&
+              existing.boardId == original.boardId
+          ? (incoming.boardId ?? existing.boardId)
+          : existing.boardId;
+
+      final nextDraft = existing.copyWith(
+        caption: nextCaption,
+        title: nextTitle,
+        hashtags: nextHashtags,
+        boardId: nextBoardId,
+      );
+      if (nextDraft != existing) {
+        merged[platform] = nextDraft;
+        changedAny = true;
+      }
+    }
+
+    if (!changedAny) return;
+    _replaceGroup(current.copyWith(drafts: merged));
+    switch (target) {
+      case VlmGenerationTarget.allPlatforms:
+        _emitNotice(StudioNoticeKind.aiUpdated);
+      case VlmGenerationTarget.singlePlatform:
+        _emitNotice(
+          StudioNoticeKind.aiPlatformUpdated,
+          platform: targetPlatform,
+        );
+      case VlmGenerationTarget.hashtagsOnly:
+        _emitNotice(
+          StudioNoticeKind.aiHashtagsUpdated,
+          platform: targetPlatform ?? PlatformKind.instagram,
+        );
+    }
   }
 
   // --- Publishing with PublishStateMachine & Partial Retry ---
@@ -2012,7 +2411,11 @@ class StudioViewModel extends ChangeNotifier {
 
   void setAiModel(String model) {
     final id = model.trim();
-    if (id.isNotEmpty) _updateSettings(_settings.copyWith(aiModel: id));
+    if (id.isNotEmpty && id != _settings.aiModel) {
+      _aiCancelToken?.cancel();
+      _aiErrorMessage = null;
+      _updateSettings(_settings.copyWith(aiModel: id));
+    }
   }
 
   void setTelegramConfig({String? channelId, String? discussionGroupId}) =>
@@ -2064,7 +2467,11 @@ class StudioViewModel extends ChangeNotifier {
   void _invalidateConnection(ConnectionServiceKind service) {
     _connectionResults.remove(service);
     if (_testingServices.contains(service)) _invalidatedTests.add(service);
-    if (service == ConnectionServiceKind.ai) _discoveredAiModels = const [];
+    if (service == ConnectionServiceKind.ai) {
+      _aiCancelToken?.cancel();
+      _discoveredAiModels = const [];
+      _aiErrorMessage = null;
+    }
   }
 
   Future<bool> saveSecret(String key, String value) async {
@@ -2233,6 +2640,7 @@ class StudioViewModel extends ChangeNotifier {
     String? arg1,
     String? arg2,
     CaptionStylePreset? stylePreset,
+    PlatformKind? platform,
   }) {
     _latestNotice = StudioNotice(
       seq: ++_noticeSeq,
@@ -2240,6 +2648,7 @@ class StudioViewModel extends ChangeNotifier {
       arg1: arg1,
       arg2: arg2,
       stylePreset: stylePreset,
+      platform: platform,
     );
   }
 
@@ -2726,6 +3135,7 @@ class StudioViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _aiCancelToken?.cancel();
     _importCancelToken?.cancel();
     _siglipDownloadCancelToken?.cancel();
     super.dispose();

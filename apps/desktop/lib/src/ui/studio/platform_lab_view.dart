@@ -26,6 +26,7 @@ class _PlatformLabViewState extends State<PlatformLabView> {
   final TextEditingController _igTagsController = TextEditingController();
   final TextEditingController _pinTitleController = TextEditingController();
   final TextEditingController _pinDescController = TextEditingController();
+  final TextEditingController _pinTagsController = TextEditingController();
 
   @override
   void initState() {
@@ -41,6 +42,7 @@ class _PlatformLabViewState extends State<PlatformLabView> {
     _igTagsController.dispose();
     _pinTitleController.dispose();
     _pinDescController.dispose();
+    _pinTagsController.dispose();
     super.dispose();
   }
 
@@ -71,6 +73,14 @@ class _PlatformLabViewState extends State<PlatformLabView> {
     final pinDraft = group.drafts[PlatformKind.pinterest];
     _syncExact(_pinTitleController, pinDraft?.title ?? '');
     _syncExact(_pinDescController, pinDraft?.caption ?? '');
+
+    final desiredPinTags = pinDraft?.hashtags ?? const <String>[];
+    final currentPinTags = StudioViewModel.parseHashtags(
+      _pinTagsController.text,
+    );
+    if (!listEquals(currentPinTags, desiredPinTags)) {
+      _syncExact(_pinTagsController, desiredPinTags.join(' '));
+    }
   }
 
   @override
@@ -145,6 +155,7 @@ class _PlatformLabViewState extends State<PlatformLabView> {
                           igTagsController: _igTagsController,
                           pinTitleController: _pinTitleController,
                           pinDescController: _pinDescController,
+                          pinTagsController: _pinTagsController,
                         ),
                 ),
                 const VerticalDivider(width: 1, thickness: 1),
@@ -349,6 +360,7 @@ class _CenterEditorColumn extends StatelessWidget {
     required this.igTagsController,
     required this.pinTitleController,
     required this.pinDescController,
+    required this.pinTagsController,
   });
 
   final StudioViewModel viewModel;
@@ -359,6 +371,7 @@ class _CenterEditorColumn extends StatelessWidget {
   final TextEditingController igTagsController;
   final TextEditingController pinTitleController;
   final TextEditingController pinDescController;
+  final TextEditingController pinTagsController;
 
   @override
   Widget build(BuildContext context) {
@@ -1117,6 +1130,20 @@ class _CenterEditorColumn extends StatelessWidget {
                             hintText: l10n.aiContextHintPlaceholder,
                           ),
                         ),
+                        if (viewModel.aiLoading) ...<Widget>[
+                          const SizedBox(height: 10),
+                          _AiProgressStrip(
+                            viewModel: viewModel,
+                            displayedGroupId: group.id,
+                          ),
+                        ] else if (viewModel.aiErrorMessage !=
+                            null) ...<Widget>[
+                          const SizedBox(height: 10),
+                          _AiErrorStrip(
+                            message: viewModel.aiErrorMessage!,
+                            onDismiss: viewModel.clearAiError,
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -1150,7 +1177,54 @@ class _CenterEditorColumn extends StatelessWidget {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      TextButton.icon(
+                        key: const Key('btn_regen_platform'),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          minimumSize: const Size(0, 30),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        onPressed: viewModel.aiLoading
+                            ? null
+                            : () => unawaited(
+                                viewModel.regeneratePlatformDraft(channel),
+                              ),
+                        icon: const Icon(Icons.auto_awesome_outlined, size: 15),
+                        label: Text(
+                          l10n.actionRegeneratePlatform(
+                            platformLabel(l10n, channel),
+                          ),
+                        ),
+                      ),
+                      if (hasMedia &&
+                          (channel == PlatformKind.instagram ||
+                              channel == PlatformKind.pinterest))
+                        TextButton.icon(
+                          key: const Key('btn_regen_hashtags'),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            minimumSize: const Size(0, 30),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: viewModel.aiLoading
+                              ? null
+                              : () => unawaited(
+                                  viewModel.regenerateHashtags(channel),
+                                ),
+                          icon: const Icon(Icons.tag_rounded, size: 15),
+                          label: Text(l10n.actionRegenerateHashtags),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
                   if (channel == PlatformKind.telegram)
                     TextField(
                       key: const Key('input_telegram_caption'),
@@ -1244,6 +1318,21 @@ class _CenterEditorColumn extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 8),
+                        TextField(
+                          key: const Key('input_pin_hashtags'),
+                          controller: pinTagsController,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurface,
+                          ),
+                          onChanged: (value) => viewModel.updateDraftHashtags(
+                            PlatformKind.pinterest,
+                            value,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: l10n.hashtagsLabel,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
                         Semantics(
                           label: l10n.pinBoardSemantics,
                           child: InputDecorator(
@@ -1297,6 +1386,171 @@ class _CenterEditorColumn extends StatelessWidget {
           // Pinned bottom lab-send bar
           _PublishSendBar(viewModel: viewModel, group: group, status: status),
         ],
+      ),
+    );
+  }
+}
+
+class _AiProgressStrip extends StatelessWidget {
+  const _AiProgressStrip({
+    required this.viewModel,
+    required this.displayedGroupId,
+  });
+
+  final StudioViewModel viewModel;
+  final String displayedGroupId;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = context.colorScheme;
+    final textTheme = context.textTheme;
+    final model = viewModel.aiActiveModel;
+
+    final String baseLabel;
+    final double? value;
+    if (viewModel.aiStage == AiGenerationStage.preparingImages) {
+      baseLabel = l10n.aiProgressPreparing(
+        viewModel.aiPrepDone,
+        viewModel.aiPrepTotal,
+      );
+      value = viewModel.aiPrepTotal > 0
+          ? (viewModel.aiPrepDone / viewModel.aiPrepTotal).clamp(0.0, 1.0)
+          : null;
+    } else {
+      value = null;
+      baseLabel = switch (viewModel.aiActiveTarget) {
+        VlmGenerationTarget.allPlatforms => l10n.aiProgressGenerating(model),
+        VlmGenerationTarget.singlePlatform =>
+          l10n.aiProgressRegeneratingPlatform(
+            platformLabel(
+              l10n,
+              viewModel.aiActivePlatform ?? PlatformKind.telegram,
+            ),
+            model,
+          ),
+        VlmGenerationTarget.hashtagsOnly => l10n.aiProgressRegeneratingHashtags(
+          model,
+        ),
+      };
+    }
+
+    final otherGroupTitle =
+        viewModel.aiActiveGroupId.isNotEmpty &&
+            viewModel.aiActiveGroupId != displayedGroupId &&
+            viewModel.aiActiveGroupTitle.isNotEmpty
+        ? viewModel.aiActiveGroupTitle
+        : null;
+    final label = otherGroupTitle == null
+        ? baseLabel
+        : '$otherGroupTitle · $baseLabel';
+
+    return DecoratedBox(
+      key: const Key('ai_progress_banner'),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: AppRadii.smBorder,
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                TextButton(
+                  key: const Key('btn_cancel_ai'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, 28),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: viewModel.cancelAiGeneration,
+                  child: Text(l10n.actionCancel),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: AppRadii.pillBorder,
+              child: LinearProgressIndicator(
+                minHeight: 4,
+                value: value,
+                semanticsLabel: label,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AiErrorStrip extends StatelessWidget {
+  const _AiErrorStrip({required this.message, required this.onDismiss});
+
+  final String message;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = context.colorScheme;
+    final textTheme = context.textTheme;
+
+    return DecoratedBox(
+      key: const Key('ai_error_banner'),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: AppRadii.smBorder,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.error_outline_rounded,
+              size: 16,
+              color: scheme.onErrorContainer,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: textTheme.bodySmall?.copyWith(
+                  color: scheme.onErrorContainer,
+                ),
+              ),
+            ),
+            IconButton(
+              key: const Key('btn_dismiss_ai_error'),
+              tooltip: l10n.actionDismiss,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              onPressed: onDismiss,
+              icon: Icon(
+                Icons.close_rounded,
+                size: 16,
+                color: scheme.onErrorContainer,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

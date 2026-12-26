@@ -136,6 +136,71 @@ abstract interface class MediaStagingProvider {
   Future<void> dispose();
 }
 
+enum VlmGenerationTarget { allPlatforms, singlePlatform, hashtagsOnly }
+
+enum VlmErrorCode {
+  cancelled,
+  invalidConfig,
+  unreachable,
+  timeout,
+  unauthorized,
+  modelNotFound,
+  httpError,
+  invalidResponse,
+  emptyResponse,
+  imagePrepFailed,
+}
+
+final class VlmException implements Exception {
+  const VlmException(this.code, this.messageSafe, {this.statusCode});
+
+  final VlmErrorCode code;
+  final String messageSafe;
+  final int? statusCode;
+
+  bool get isCancelled => code == VlmErrorCode.cancelled;
+
+  @override
+  String toString() => 'VlmException(${code.name}: $messageSafe)';
+}
+
+abstract final class VlmFrameSelector {
+  static const int defaultMaxFrames = 4;
+
+  /// Picks up to [maxFrames] representative frames (cover first, then evenly
+  /// spaced across the remaining filmstrip order).
+  static List<MediaItem> select(
+    PostGroup group,
+    List<MediaItem> orderedPhotos, {
+    int maxFrames = defaultMaxFrames,
+  }) {
+    if (orderedPhotos.isEmpty || maxFrames <= 0) return const <MediaItem>[];
+    MediaItem? cover;
+    if (group.coverMediaId != null) {
+      for (final item in orderedPhotos) {
+        if (item.id == group.coverMediaId) {
+          cover = item;
+          break;
+        }
+      }
+    }
+    cover ??= orderedPhotos.first;
+    final rest = <MediaItem>[
+      for (final item in orderedPhotos)
+        if (item.id != cover.id) item,
+    ];
+    if (maxFrames == 1 || rest.isEmpty) return <MediaItem>[cover];
+    final need = maxFrames - 1;
+    if (rest.length <= need) return <MediaItem>[cover, ...rest];
+    if (need == 1) return <MediaItem>[cover, rest[rest.length ~/ 2]];
+    return <MediaItem>[
+      cover,
+      for (var i = 0; i < need; i++)
+        rest[(i * (rest.length - 1) / (need - 1)).round()],
+    ];
+  }
+}
+
 final class VlmGenerationRequest {
   VlmGenerationRequest({
     required this.group,
@@ -143,7 +208,19 @@ final class VlmGenerationRequest {
     this.localeCode = 'en',
     List<ExifSummary> exif = const [],
     List<PinterestBoard> boards = const [],
-  }) : images = List.unmodifiable(images.map(List<int>.unmodifiable)),
+    this.target = VlmGenerationTarget.allPlatforms,
+    this.targetPlatform,
+    this.totalMediaCount,
+  }) : assert(
+         target != VlmGenerationTarget.singlePlatform || targetPlatform != null,
+         'targetPlatform is required for singlePlatform generation',
+       ),
+       assert(
+         target != VlmGenerationTarget.hashtagsOnly ||
+             targetPlatform != PlatformKind.telegram,
+         'Telegram does not use a separate hashtags field',
+       ),
+       images = List.unmodifiable(images.map(List<int>.unmodifiable)),
        exif = group.includeExifInAi ? List.unmodifiable(exif) : const [],
        boards = List.unmodifiable(boards);
 
@@ -154,13 +231,19 @@ final class VlmGenerationRequest {
   final String localeCode;
   final List<ExifSummary> exif;
   final List<PinterestBoard> boards;
+  final VlmGenerationTarget target;
+  final PlatformKind? targetPlatform;
+  final int? totalMediaCount;
 }
 
 final class VlmGenerationResult {
-  VlmGenerationResult({required Map<PlatformKind, PlatformDraft> drafts})
-    : drafts = Map.unmodifiable(drafts);
+  VlmGenerationResult({
+    required Map<PlatformKind, PlatformDraft> drafts,
+    this.modelUsed,
+  }) : drafts = Map.unmodifiable(drafts);
 
   final Map<PlatformKind, PlatformDraft> drafts;
+  final String? modelUsed;
 }
 
 abstract interface class VlmClient {

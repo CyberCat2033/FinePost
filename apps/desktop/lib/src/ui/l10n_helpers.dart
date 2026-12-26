@@ -161,6 +161,14 @@ String formatNoticeMessage(AppLocalizations l10n, StudioNotice notice) {
       notice.arg1 ?? '',
     ),
     StudioNoticeKind.aiUpdated => l10n.noticeAiUpdated,
+    StudioNoticeKind.aiPlatformUpdated => l10n.noticeAiPlatformUpdated(
+      platformLabel(l10n, notice.platform ?? PlatformKind.telegram),
+    ),
+    StudioNoticeKind.aiHashtagsUpdated => l10n.noticeAiHashtagsUpdated(
+      platformLabel(l10n, notice.platform ?? PlatformKind.instagram),
+    ),
+    StudioNoticeKind.aiCancelled => l10n.noticeAiCancelled,
+    StudioNoticeKind.aiFailed => l10n.noticeAiFailed(notice.arg1 ?? ''),
     StudioNoticeKind.noTargets => l10n.noticeNoTargets,
     StudioNoticeKind.noPending => l10n.noticeNoPending,
     StudioNoticeKind.publishPartial => l10n.noticePublishPartial,

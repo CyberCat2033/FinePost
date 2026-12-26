@@ -1,11 +1,12 @@
 import 'dart:async';
 
+import 'package:finepost_ai_client/finepost_ai_client.dart';
 import 'package:finepost_design_system/finepost_design_system.dart';
-import 'package:finepost_domain/finepost_domain.dart';
 import 'package:finepost_media_core/finepost_media_core.dart';
 import 'package:finepost_storage/finepost_storage.dart'
     show CompositeSecretVault, SqliteWorkspaceRepository;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import 'services/service_connection_tester.dart';
@@ -36,6 +37,7 @@ class _FinePostAppState extends State<FinePostApp> {
   late bool _ownsViewModel;
   MediaCoreClient? _ownedMediaCore;
   WorkspaceRepository? _ownedRepository;
+  OpenAiCompatibleVlmClient? _ownedVlmClient;
 
   StudioViewModel _createOwnedViewModel() {
     final mediaCore = NativeMediaCoreClient.open();
@@ -45,11 +47,45 @@ class _FinePostAppState extends State<FinePostApp> {
     } catch (_) {
       _ownedRepository = null;
     }
-    final vm = StudioViewModel(
+    SecretVault? openedVault;
+    late final StudioViewModel vm;
+    final vlmClient = OpenAiCompatibleVlmClient.dynamic(
+      configProvider: () async {
+        final snappedBaseUrl = vm.settings.aiBaseUrl;
+        final snappedModel = vm.settings.aiModel;
+        String? apiKey;
+        try {
+          apiKey = await openedVault?.read(SecretKeys.aiApiKey);
+        } catch (_) {
+          apiKey = null;
+        }
+        // Abort if the user changed the AI endpoint while reading the vault so
+        // credentials cannot be sent to a different origin.
+        if (vm.settings.aiBaseUrl != snappedBaseUrl) {
+          throw const VlmException(
+            VlmErrorCode.cancelled,
+            'AI endpoint changed',
+          );
+        }
+        return VlmEndpointConfig(
+          baseUrl: snappedBaseUrl,
+          model: snappedModel,
+          apiKey: apiKey,
+        );
+      },
+    );
+    _ownedVlmClient = vlmClient;
+    vm = StudioViewModel(
       repository: _ownedRepository,
-      secretVaultFactory: () => CompositeSecretVault.open(),
+      secretVaultFactory: () async =>
+          openedVault ??= await CompositeSecretVault.open(),
       connectionTester: LiveServiceConnectionTester(),
       mediaCore: mediaCore,
+      vlmClient: vlmClient,
+      demoAssetLoader: (assetPath) async {
+        final data = await rootBundle.load(assetPath);
+        return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      },
       thumbnailCacheDir: defaultThumbnailCacheDir(),
     );
     unawaited(vm.hydrate());
@@ -67,6 +103,8 @@ class _FinePostAppState extends State<FinePostApp> {
         unawaited(vm.flushPersistence().whenComplete(repo.close));
       }
     }
+    _ownedVlmClient?.dispose();
+    _ownedVlmClient = null;
     _ownedMediaCore?.dispose();
     _ownedMediaCore = null;
   }

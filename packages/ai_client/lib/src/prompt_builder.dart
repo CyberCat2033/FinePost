@@ -1,0 +1,410 @@
+import 'dart:convert';
+
+import 'package:finepost_domain/finepost_domain.dart';
+
+enum ResponseFormatMode { jsonSchema, jsonObject, none }
+
+abstract final class VlmPromptBuilder {
+  static Map<String, Object?> buildRequestBody({
+    required String model,
+    required VlmGenerationRequest request,
+    required ResponseFormatMode responseFormatMode,
+    double temperature = 0.4,
+  }) {
+    final schema = buildJsonSchema(request);
+    final systemPrompt = _buildSystemPrompt(request, schema);
+    final userText = _buildUserPrompt(request);
+
+    final Object userContent;
+    if (request.images.isEmpty) {
+      userContent = userText;
+    } else {
+      // Place images before instructions so Ollama's multimodal message
+      // splitting keeps the task prompt most recent under context pressure.
+      userContent = <Map<String, Object?>>[
+        for (final bytes in request.images)
+          <String, Object?>{
+            'type': 'image_url',
+            'image_url': <String, Object?>{'url': _toDataUrl(bytes)},
+          },
+        <String, Object?>{'type': 'text', 'text': userText},
+      ];
+    }
+
+    final body = <String, Object?>{
+      'model': model,
+      'temperature': temperature,
+      'stream': false,
+      'messages': <Map<String, Object?>>[
+        <String, Object?>{'role': 'system', 'content': systemPrompt},
+        <String, Object?>{'role': 'user', 'content': userContent},
+      ],
+    };
+
+    switch (responseFormatMode) {
+      case ResponseFormatMode.jsonSchema:
+        body['response_format'] = <String, Object?>{
+          'type': 'json_schema',
+          'json_schema': <String, Object?>{
+            'name': 'finepost_drafts',
+            'strict': true,
+            'schema': schema,
+          },
+        };
+      case ResponseFormatMode.jsonObject:
+        body['response_format'] = <String, Object?>{'type': 'json_object'};
+      case ResponseFormatMode.none:
+        break;
+    }
+
+    return body;
+  }
+
+  static bool hasVisualTargets(VlmGenerationRequest request) =>
+      request.group.mediaIds.isNotEmpty || request.images.isNotEmpty;
+
+  static Map<String, Object?> buildJsonSchema(VlmGenerationRequest request) {
+    final properties = <String, Object?>{};
+    final required = <String>[];
+
+    void addString(String key, String description) {
+      properties[key] = <String, Object?>{
+        'type': 'string',
+        'description': description,
+      };
+      required.add(key);
+    }
+
+    void addStringList(String key, String description) {
+      properties[key] = <String, Object?>{
+        'type': 'array',
+        'items': const <String, Object?>{'type': 'string'},
+        'description': description,
+      };
+      required.add(key);
+    }
+
+    void addTelegram() {
+      addString(
+        'telegram_caption',
+        'Natural Telegram channel post caption without hashtag clutter.',
+      );
+    }
+
+    void addInstagram() {
+      addString(
+        'instagram_caption',
+        'Engaging Instagram caption matching the visual mood.',
+      );
+      addStringList(
+        'instagram_hashtags',
+        '5 to 12 concise, relevant Instagram hashtags starting with #.',
+      );
+    }
+
+    void addPinterest() {
+      addString(
+        'pinterest_title',
+        'Search-friendly Pinterest pin title (under 100 characters).',
+      );
+      addString(
+        'pinterest_description',
+        'Descriptive SEO-friendly Pinterest pin description.',
+      );
+      addStringList(
+        'pinterest_hashtags',
+        '3 to 8 concise, relevant Pinterest hashtags starting with #.',
+      );
+      properties['suggested_board_id'] = const <String, Object?>{
+        'type': <String>['string', 'null'],
+        'description':
+            'Exact board id from the provided Pinterest boards list, or null if none match.',
+      };
+      required.add('suggested_board_id');
+    }
+
+    switch (request.target) {
+      case VlmGenerationTarget.allPlatforms:
+        addTelegram();
+        if (hasVisualTargets(request)) {
+          addInstagram();
+          addPinterest();
+        }
+      case VlmGenerationTarget.singlePlatform:
+        switch (request.targetPlatform!) {
+          case PlatformKind.telegram:
+            addTelegram();
+          case PlatformKind.instagram:
+            addInstagram();
+          case PlatformKind.pinterest:
+            addPinterest();
+        }
+      case VlmGenerationTarget.hashtagsOnly:
+        if (request.targetPlatform == PlatformKind.instagram) {
+          addStringList(
+            'instagram_hashtags',
+            '5 to 12 concise, relevant Instagram hashtags starting with #.',
+          );
+        } else if (request.targetPlatform == PlatformKind.pinterest) {
+          addStringList(
+            'pinterest_hashtags',
+            '3 to 8 concise, relevant Pinterest hashtags starting with #.',
+          );
+        } else {
+          addStringList(
+            'instagram_hashtags',
+            '5 to 12 concise, relevant Instagram hashtags starting with #.',
+          );
+          addStringList(
+            'pinterest_hashtags',
+            '3 to 8 concise, relevant Pinterest hashtags starting with #.',
+          );
+        }
+    }
+
+    return <String, Object?>{
+      'type': 'object',
+      'additionalProperties': false,
+      'properties': properties,
+      'required': required,
+    };
+  }
+
+  static String _buildSystemPrompt(
+    VlmGenerationRequest request,
+    Map<String, Object?> schema,
+  ) {
+    final language = _languageInstruction(request.localeCode);
+    final keys = (schema['required'] as List<String>).join(', ');
+    return '''
+You are FinePost, a local editorial copywriter for photographers publishing to Telegram, Instagram, and Pinterest.
+Reply ONLY with a valid JSON object containing these exact keys: $keys.
+Do not wrap the JSON in markdown fences or add extra commentary.
+Language: $language.
+Rules:
+- Ground every detail in the provided photos and photographer context; never invent locations, people, or camera gear not provided.
+- Never mention GPS coordinates or private metadata.
+- Keep hashtags specific, lowercase or camelCase without spaces, each prefixed with #, and never repeat the same tag.
+- If suggested_board_id is requested, choose strictly one exact id from the provided Pinterest boards list, or null when no board fits.
+'''
+        .trim();
+  }
+
+  static String _buildUserPrompt(VlmGenerationRequest request) {
+    final group = request.group;
+    final buf = StringBuffer()
+      ..writeln('Task: ${_taskDescription(request)}')
+      ..writeln('Style preset: ${_styleInstruction(group.stylePreset)}');
+
+    final title = group.title.trim();
+    if (title.isNotEmpty) {
+      buf.writeln('Working title: $title');
+    }
+
+    final totalMedia = request.totalMediaCount ?? group.mediaIds.length;
+    if (totalMedia > 0) {
+      if (request.images.isNotEmpty && request.images.length < totalMedia) {
+        buf.writeln(
+          'Media: photo series of $totalMedia frames '
+          '(showing ${request.images.length} representative frames, cover first).',
+        );
+      } else if (request.images.length == 1) {
+        buf.writeln('Media: single photo.');
+      } else if (request.images.isNotEmpty) {
+        buf.writeln(
+          'Media: photo series of ${request.images.length} frames (cover first).',
+        );
+      } else {
+        buf.writeln('Media: $totalMedia photos (no image frames attached).');
+      }
+    } else {
+      buf.writeln('Media: text-only post (no photos).');
+    }
+
+    final hint = group.contextHint.trim();
+    if (hint.isNotEmpty) {
+      buf.writeln('Photographer context hint: $hint');
+    }
+
+    if (group.tgAttachOriginals && totalMedia > 0) {
+      final includesTelegram =
+          request.target == VlmGenerationTarget.allPlatforms ||
+          (request.target == VlmGenerationTarget.singlePlatform &&
+              request.targetPlatform == PlatformKind.telegram);
+      if (includesTelegram) {
+        buf.writeln(
+          'Telegram note: full-resolution originals will be attached in comments; '
+          'you may mention this briefly only if natural.',
+        );
+      }
+    }
+
+    if (request.exif.isNotEmpty) {
+      final formatted = _formatExifLines(request.exif);
+      if (formatted.isNotEmpty) {
+        buf.writeln('Optional camera EXIF (no GPS): $formatted');
+      }
+    }
+
+    if (request.target == VlmGenerationTarget.hashtagsOnly) {
+      _appendExistingDraftContext(buf, request);
+    }
+
+    final includesPinterest =
+        request.target == VlmGenerationTarget.allPlatforms &&
+            hasVisualTargets(request) ||
+        (request.target == VlmGenerationTarget.singlePlatform &&
+            request.targetPlatform == PlatformKind.pinterest);
+    if (includesPinterest && request.boards.isNotEmpty) {
+      const maxBoards = 30;
+      buf.writeln(
+        'Available Pinterest boards (pick suggested_board_id from id):',
+      );
+      for (final board in request.boards.take(maxBoards)) {
+        final name = _clipSingleLine(board.name, 60);
+        final desc = _clipSingleLine(board.description, 100);
+        buf.writeln(
+          desc.isEmpty
+              ? '- id: "${board.id}", name: "$name"'
+              : '- id: "${board.id}", name: "$name", description: "$desc"',
+        );
+      }
+    }
+
+    return buf.toString().trim();
+  }
+
+  static void _appendExistingDraftContext(
+    StringBuffer buf,
+    VlmGenerationRequest request,
+  ) {
+    final target = request.targetPlatform;
+    if (target == null || target == PlatformKind.instagram) {
+      final ig = request.group.drafts[PlatformKind.instagram];
+      if (ig != null && ig.caption.trim().isNotEmpty) {
+        buf.writeln('Existing Instagram caption: ${ig.caption.trim()}');
+      }
+    }
+    if (target == null || target == PlatformKind.pinterest) {
+      final pin = request.group.drafts[PlatformKind.pinterest];
+      if (pin != null) {
+        if (pin.title.trim().isNotEmpty) {
+          buf.writeln('Existing Pinterest title: ${pin.title.trim()}');
+        }
+        if (pin.caption.trim().isNotEmpty) {
+          buf.writeln('Existing Pinterest description: ${pin.caption.trim()}');
+        }
+      }
+    }
+  }
+
+  static String _taskDescription(
+    VlmGenerationRequest request,
+  ) => switch (request.target) {
+    VlmGenerationTarget.allPlatforms =>
+      hasVisualTargets(request)
+          ? 'Generate tailored drafts for Telegram, Instagram, and Pinterest.'
+          : 'Generate a Telegram caption for this text-only post.',
+    VlmGenerationTarget.singlePlatform => switch (request.targetPlatform!) {
+      PlatformKind.telegram => 'Regenerate ONLY the Telegram channel caption.',
+      PlatformKind.instagram =>
+        'Regenerate ONLY the Instagram caption and Instagram hashtags.',
+      PlatformKind.pinterest =>
+        'Regenerate ONLY the Pinterest title, SEO description, hashtags, and suggested board id.',
+    },
+    VlmGenerationTarget.hashtagsOnly => switch (request.targetPlatform) {
+      PlatformKind.instagram =>
+        'Regenerate ONLY fresh Instagram hashtags matching the visuals and caption.',
+      PlatformKind.pinterest =>
+        'Regenerate ONLY fresh Pinterest hashtags matching the visuals, title, and description.',
+      _ =>
+        'Regenerate ONLY fresh Instagram and Pinterest hashtags matching the visuals and captions.',
+    },
+  };
+
+  static String _styleInstruction(
+    CaptionStylePreset preset,
+  ) => switch (preset) {
+    CaptionStylePreset.editorial =>
+      'Editorial — refined magazine tone, observant and grounded, no hype or emoji clutter.',
+    CaptionStylePreset.minimal =>
+      'Minimal — crisp, sparse 1-2 short sentences with restrained punctuation.',
+    CaptionStylePreset.storytelling =>
+      'Storytelling — warm first-person mood, sensory details, natural narrative flow.',
+    CaptionStylePreset.photojournalism =>
+      'Photojournalism — factual, documentary, objective description of scene and light.',
+    CaptionStylePreset.custom =>
+      'Custom — follow the photographer context hint closely in a clean, natural voice.',
+  };
+
+  static String _languageInstruction(String localeCode) =>
+      switch (localeCode.toLowerCase().split(RegExp('[-_]')).first) {
+        'ru' => 'Russian (Русский)',
+        'en' || '' => 'English',
+        final other => 'Locale "$other"',
+      };
+
+  static String _formatExifLines(List<ExifSummary> items) {
+    final unique = <String>{};
+    for (final exif in items) {
+      final parts = <String>[];
+      final camera = exif.cameraModel?.trim();
+      if (camera != null && camera.isNotEmpty) parts.add(camera);
+      final lens = exif.lensModel?.trim();
+      if (lens != null && lens.isNotEmpty) parts.add(lens);
+      final focal = exif.focalLengthMm;
+      if (focal != null && focal > 0) {
+        parts.add(
+          focal == focal.roundToDouble()
+              ? '${focal.round()}mm'
+              : '${focal.toStringAsFixed(1)}mm',
+        );
+      }
+      final aperture = exif.aperture;
+      if (aperture != null && aperture > 0) {
+        parts.add(
+          aperture == aperture.roundToDouble()
+              ? 'f/${aperture.round()}'
+              : 'f/${aperture.toStringAsFixed(1)}',
+        );
+      }
+      final iso = exif.iso;
+      if (iso != null && iso > 0) parts.add('ISO $iso');
+      if (parts.isNotEmpty) unique.add(parts.join(' · '));
+    }
+    return unique.join('; ');
+  }
+
+  static String _clipSingleLine(String input, int maxChars) {
+    final compact = input.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (compact.length <= maxChars) return compact;
+    return '${compact.substring(0, maxChars - 1)}…';
+  }
+
+  static String _toDataUrl(List<int> bytes) {
+    final mime = _detectMime(bytes);
+    return 'data:$mime;base64,${base64Encode(bytes)}';
+  }
+
+  static String _detectMime(List<int> bytes) {
+    if (bytes.length >= 8 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return 'image/png';
+    }
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return 'image/webp';
+    }
+    return 'image/jpeg';
+  }
+}

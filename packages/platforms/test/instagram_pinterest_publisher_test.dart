@@ -234,7 +234,9 @@ void main() {
     );
   });
 
+  const unified = InstagramAuthMode.facebookBusinessSystemUser;
   InstagramPublisher instagram({
+    InstagramAuthMode mode = InstagramAuthMode.instagramLogin,
     String user = 'user',
     DateTime? expiry,
     InstagramTokenRefreshCallback? refreshed,
@@ -245,11 +247,16 @@ void main() {
     config: InstagramPublisherConfig(
       accessToken: access ?? _access,
       userId: user,
+      authMode: mode,
       tokenExpiresAt: expiry,
     ),
     apiBase: base.resolve('/graph'),
+    facebookApiBase: base.resolve('/v22.0'),
     refreshApiBase: base,
-    stagingProviderFactory: () => staging,
+    stagingProviderFactory: () {
+      events.add('staging factory');
+      return staging;
+    },
     mediaPreparer: preparer,
     pollInterval: poll,
     containerTimeout: timeout ?? const Duration(seconds: 3),
@@ -280,6 +287,257 @@ void main() {
   );
 
   group('Instagram', () {
+    test('both constructors reject untrusted Graph and refresh endpoints', () {
+      final config = InstagramPublisherConfig(accessToken: _access);
+      void reject({Uri? apiBase, Uri? facebookApiBase, Uri? refreshApiBase}) {
+        expect(
+          () => InstagramPublisher(
+            config: config,
+            stagingProviderFactory: () => staging,
+            apiBase: apiBase,
+            facebookApiBase: facebookApiBase,
+            refreshApiBase: refreshApiBase,
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => InstagramPublisher.dynamic(
+            configProvider: () => config,
+            stagingProviderFactory: () => staging,
+            apiBase: apiBase,
+            facebookApiBase: facebookApiBase,
+            refreshApiBase: refreshApiBase,
+          ),
+          throwsArgumentError,
+        );
+      }
+
+      List<Uri> untrusted(String host) => [
+        Uri.parse('https://example.invalid'),
+        Uri.parse('http://$host'),
+        Uri.parse('https://$host:8443'),
+        Uri.parse('https://user@$host'),
+      ];
+      for (final uri in untrusted('graph.instagram.com')) {
+        reject(apiBase: uri);
+        reject(refreshApiBase: uri);
+      }
+      for (final uri in untrusted('graph.facebook.com')) {
+        reject(facebookApiBase: uri);
+      }
+    });
+
+    test('connection probes require credentials and never refresh', () async {
+      final missing = await instagram(access: ' ').testConnection();
+      expect(missing.ok, isFalse);
+      expect(missing.messageSafe, 'Instagram · Enter an access token');
+      expect(missing.metadata, {'code': 'ig_token_required'});
+      reply({
+        'error': {'code': 190, 'message': _echo},
+      }, status: 401);
+      final result = await instagram().testConnection();
+      expect(result.ok, isFalse);
+      expect(
+        result.messageSafe,
+        'Instagram · Instagram access token expired or revoked',
+      );
+      expect(result.metadata, {'code': 'ig_token_revoked'});
+      expect(calls.single.route, 'GET /graph/me');
+    });
+
+    test(
+      'Unified Login checks the explicit account and rejects a mismatch',
+      () async {
+        final publisher = instagram(mode: unified, user: ' 42 ');
+        reply({'id': 42, 'username': 'name$_access'});
+        final result = await publisher.testConnection();
+        expect(result.ok, isTrue);
+        expect(result.messageSafe, '@name[REDACTED] connected (Unified Login)');
+        expect(result.metadata, {
+          'instagramUserId': '42',
+          'username': 'name[REDACTED]',
+          'authMode': 'facebookBusinessSystemUser',
+        });
+        expect(calls.single.uri.queryParameters, {'fields': 'id,username'});
+        calls.single.expectBearer(_access);
+
+        reply({'id': '43', 'username': _echo});
+        final mismatch = await publisher.testConnection();
+        expect(mismatch.ok, isFalse);
+        expect(
+          mismatch.messageSafe,
+          'Instagram · Instagram Account ID mismatch',
+        );
+        expect(mismatch.metadata, {'code': 'ig_account_mismatch'});
+
+        reply({'id': '43', 'username': _echo});
+        final publish = await publisher.publish(_job(), cancel);
+        expect(publish.errorCode, 'ig_account_mismatch');
+        expect(events, List.filled(3, 'GET /v22.0/42'));
+        expect(staging.paths, isEmpty);
+        expect(staging.disposals, 0);
+      },
+    );
+
+    test(
+      'Unified Login requires a valid ID before preparation or staging',
+      () async {
+        for (final user in [' ', '../bad', 'me', 'opaqueMarker123']) {
+          final publisher = instagram(mode: unified, user: user);
+          final probe = await publisher.testConnection();
+          expect(probe.ok, isFalse);
+          expect(probe.metadata, {'code': 'ig_account_id_required'});
+          expect(
+            probe.messageSafe,
+            'Instagram · Enter an Instagram Account ID for Unified Login',
+          );
+          final result = await publisher.publish(_job(), cancel);
+          expect(result.errorCode, 'ig_account_id_required');
+        }
+        expect(events, isEmpty);
+        expect(staging.disposals, 0);
+      },
+    );
+
+    test('Unified Login rejects explicit refresh locally', () async {
+      final config = InstagramPublisherConfig(
+        accessToken: _access,
+        authMode: unified,
+      );
+      await expectLater(
+        instagram(mode: unified).refreshAccessToken(config),
+        throwsA(
+          predicate<Object>(
+            (e) =>
+                e.toString() ==
+                'Instagram token refresh is not supported for Unified Login',
+          ),
+        ),
+      );
+      expect(calls, isEmpty);
+    });
+
+    const revoked = (
+      'ig_token_revoked',
+      'Instagram access token expired or revoked',
+    );
+    const inaccessible = (
+      'ig_account_not_accessible',
+      'Instagram Account ID not found or not assigned to this token',
+    );
+    const denied = (
+      'ig_permission_denied',
+      'Missing required Instagram permissions',
+    );
+    const limited = ('ig_rate_limited', 'Instagram rate limit reached');
+    for (final (status, code, subcode, (diagnostic, reason)) in [
+      (401, null, null, revoked),
+      (400, 190, null, revoked),
+      (400, '190', null, revoked),
+      (400, 100, 33, inaccessible),
+      (400, '100', '33', inaccessible),
+      (404, null, null, inaccessible),
+      (403, null, null, ('ig_http_403', 'HTTP 403 · Access denied')),
+      (400, 10, null, denied),
+      (400, '200', null, denied),
+      (400, 4, null, limited),
+      (400, 17, null, limited),
+      (400, 32, null, limited),
+      (429, null, null, limited),
+    ]) {
+      test(
+        'Unified Login stops before staging on HTTP $status / Graph ${jsonEncode(code)}',
+        () async {
+          final error = {
+            'error': {'code': code, 'error_subcode': subcode, 'message': _echo},
+          };
+          final publisher = instagram(mode: unified, user: '42');
+          reply(error, status: status);
+          final probe = await publisher.testConnection();
+          expect(probe.ok, isFalse);
+          expect(probe.messageSafe, 'Instagram · $reason');
+          expect(probe.metadata, {'code': diagnostic});
+
+          reply(error, status: status);
+          final result = await publisher.publish(_job(), cancel);
+          expect(result.errorCode, diagnostic);
+          _expectSafe(result.errorMessageSafe);
+          expect(events, ['GET /v22.0/42', 'GET /v22.0/42']);
+          expect(staging.paths, isEmpty);
+          expect(staging.disposals, 0);
+        },
+      );
+    }
+
+    for (final count in [1, 2]) {
+      test(
+        'Unified Login publishes $count photos despite stale expiry',
+        () async {
+          reply({'id': '42', 'username': 'name'});
+          if (count == 2) {
+            reply({'id': 'a'});
+            reply({'id': 'b'});
+            ready();
+            ready();
+          }
+          reply({'id': 'container'});
+          ready();
+          published();
+          final result = await instagram(
+            mode: unified,
+            user: '42',
+            expiry: _now.subtract(const Duration(days: 1)),
+          ).publish(_job(count: count), cancel);
+          expect(result.status, PublishTargetStatus.published);
+          expect(result.destinationId, '42');
+          expect(result.remoteUrl, 'https://www.instagram.com/p/post/');
+          expect(events.first, 'GET /v22.0/42');
+          expect(calls.first.uri.queryParameters, {'fields': 'id,username'});
+          expect(calls.map((r) => r.route), [
+            'GET /v22.0/42',
+            if (count == 2) ...[
+              'POST /v22.0/42/media',
+              'POST /v22.0/42/media',
+              'GET /v22.0/a',
+              'GET /v22.0/b',
+            ],
+            'POST /v22.0/42/media',
+            'GET /v22.0/container',
+            'POST /v22.0/42/media_publish',
+            'GET /v22.0/post',
+          ]);
+          if (count == 2) expect(calls[5].form['children'], 'a,b');
+          for (final call in calls) {
+            call.expectBearer(_access);
+          }
+          staging.expectClean(count);
+        },
+      );
+    }
+
+    for (final status in [401, 400]) {
+      test(
+        'Unified Login publish never refreshes on HTTP $status / revoked token',
+        () async {
+          reply({'id': '42', 'username': 'name'});
+          reply({
+            'error': {if (status == 400) 'code': 190, 'message': _echo},
+          }, status: status);
+          final result = await instagram(
+            mode: unified,
+            user: '42',
+          ).publish(_job(), cancel);
+          expect(result.errorCode, 'ig_token_revoked');
+          _expectSafe(result.errorMessageSafe);
+          expect(calls.map((r) => r.route), [
+            'GET /v22.0/42',
+            'POST /v22.0/42/media',
+          ]);
+          staging.expectClean(1);
+        },
+      );
+    }
+
     test('a confirmed ID cannot be published twice', () async {
       final job = _job();
       final retry = PublishJob(
@@ -349,6 +607,7 @@ void main() {
         ]);
         expect(events, [
           'prepare 1.jpg',
+          'staging factory',
           'stage1',
           'GET /graph/me',
           'POST /graph/42/media',
@@ -483,14 +742,17 @@ void main() {
       },
     );
 
-    for (final trigger in ['expiry', '401', '190']) {
+    for (final trigger in ['expiry', '401', 190, '190']) {
       test(
-        'refresh once on $trigger and use new token for all remaining calls',
+        'refresh once on ${jsonEncode(trigger)} and use new token for all remaining calls',
         () async {
           final proactive = trigger == 'expiry';
           if (!proactive) {
             reply({
-              'error': {'code': trigger == '190' ? 190 : 1, 'message': _echo},
+              'error': {
+                'code': trigger == '401' ? 1 : trigger,
+                'message': _echo,
+              },
             }, status: trigger == '401' ? 401 : 400);
           }
           reply({'access_token': _newAccess, 'expires_in': 5184000});
@@ -526,6 +788,30 @@ void main() {
           for (final request in calls.skip(index + 1)) {
             request.expectBearer(_newAccess);
           }
+          staging.expectClean(1);
+        },
+      );
+    }
+
+    for (final (code, subcode) in [(190, 33), ('190', '33')]) {
+      test(
+        'legacy retry reports inaccessible account on Graph 100 / ${jsonEncode(subcode)}',
+        () async {
+          reply({
+            'error': {'code': code},
+          }, status: 400);
+          reply({'access_token': _newAccess, 'expires_in': 5184000});
+          reply({
+            'error': {'code': 100, 'error_subcode': subcode},
+          }, status: 400);
+          final result = await instagram().publish(_job(), cancel);
+          expect(result.errorCode, 'ig_account_not_accessible');
+          expect(calls.map((r) => r.route), [
+            'POST /graph/user/media',
+            'GET /refresh_access_token',
+            'POST /graph/user/media',
+          ]);
+          calls.last.expectBearer(_newAccess);
           staging.expectClean(1);
         },
       );
@@ -578,6 +864,7 @@ void main() {
         reply({'id': '42', 'username': 'name$_access'});
         final result = await publisher.testConnection();
         expect(result.ok, isTrue);
+        expect(result.messageSafe, '@name[REDACTED] connected');
         expect(result.metadata, {
           'instagramUserId': '42',
           'username': 'name[REDACTED]',

@@ -525,6 +525,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Для статистики Instagram нужны дополнительные разрешения.';
 
   @override
+  String get historyIgTokenRevoked =>
+      'Доступ к Instagram отозван. Подключись заново с новым токеном.';
+
+  @override
+  String get historyIgInsightsUnavailable =>
+      'Статистика Instagram для этой публикации недоступна.';
+
+  @override
   String get historyIgPermissionDenied =>
       'Instagram отказал в доступе к статистике публикации.';
 
@@ -803,6 +811,37 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsIgSectionTitle => 'Instagram';
 
   @override
+  String get settingsIgAuthModeLabel => 'Режим API Instagram';
+
+  @override
+  String get settingsIgModeUnified => 'Unified Login (SUAT)';
+
+  @override
+  String get settingsIgModeLogin => 'Instagram Login';
+
+  @override
+  String get settingsIgUnifiedNote =>
+      'Facebook Login for Business работает через graph.facebook.com. Токен системного пользователя со сроком Never действует бессрочно, но его можно отозвать. Укажи ID аккаунта Instagram, так как /me возвращает системного пользователя. Достаточно прав instagram_basic, instagram_content_publish и instagram_manage_insights. Доступ к рекламе, личным сообщениям и комментариям не нужен.';
+
+  @override
+  String get settingsIgLoginNote =>
+      'Instagram Login работает через graph.instagram.com. FinePost проверяет профиль через /me и автоматически обновляет токен со сроком действия 60 дней.';
+
+  @override
+  String get settingsIgSystemUserTokenLabel => 'Токен системного пользователя';
+
+  @override
+  String get settingsIgAccountIdLabel => 'ID аккаунта Instagram';
+
+  @override
+  String get settingsIgAccountIdUnifiedHint =>
+      'Обязательное поле. Введи числовой ID профессионального аккаунта.';
+
+  @override
+  String get settingsIgUserIdLoginHint =>
+      'Проверь подключение, чтобы заполнить ID автоматически.';
+
+  @override
   String get settingsIgTokenLabel => 'Долгосрочный токен доступа';
 
   @override
@@ -813,6 +852,39 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settingsIgAppSecretLabel => 'Секрет приложения Instagram';
+
+  @override
+  String get igTokenRequired => 'Введи токен доступа Instagram.';
+
+  @override
+  String get igAccountIdRequired =>
+      'Введи числовой ID профессионального аккаунта Instagram.';
+
+  @override
+  String get igAccountMismatch =>
+      'ID аккаунта Instagram не совпадает с ID подключённого аккаунта.';
+
+  @override
+  String get igPermissionDenied =>
+      'Instagram отказал в доступе. Проверь разрешения токена.';
+
+  @override
+  String get igAccountNotAccessible =>
+      'Аккаунт Instagram недоступен. Проверь ID и убедись, что аккаунт назначен системному пользователю.';
+
+  @override
+  String get igRateLimited =>
+      'Достигнут лимит запросов Instagram. Попробуй позже.';
+
+  @override
+  String igConnected(String username) {
+    return 'Аккаунт @$username подключён';
+  }
+
+  @override
+  String igConnectedUnified(String username) {
+    return 'Аккаунт @$username подключён через Unified Login';
+  }
 
   @override
   String get settingsPinSectionTitle => 'Pinterest';

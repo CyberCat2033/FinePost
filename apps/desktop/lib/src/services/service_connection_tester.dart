@@ -14,6 +14,7 @@ final class LiveServiceConnectionTester implements ServiceConnectionTester {
     this.timeout = const Duration(seconds: 8),
     Uri? telegramApiBase,
     Uri? instagramApiBase,
+    Uri? facebookApiBase,
     Uri? pinterestApiBase,
     Uri? pinterestSandboxApiBase,
     this.r2EndpointBuilder,
@@ -22,6 +23,8 @@ final class LiveServiceConnectionTester implements ServiceConnectionTester {
            telegramApiBase ?? Uri.parse('https://api.telegram.org'),
        instagramApiBase =
            instagramApiBase ?? Uri.parse('https://graph.instagram.com/v22.0'),
+       facebookApiBase =
+           facebookApiBase ?? Uri.parse('https://graph.facebook.com/v22.0'),
        pinterestApiBase =
            pinterestApiBase ?? Uri.parse('https://api.pinterest.com/v5'),
        pinterestSandboxApiBase =
@@ -32,6 +35,7 @@ final class LiveServiceConnectionTester implements ServiceConnectionTester {
   final Duration timeout;
   final Uri telegramApiBase;
   final Uri instagramApiBase;
+  final Uri facebookApiBase;
   final Uri pinterestApiBase;
   final Uri pinterestSandboxApiBase;
   final Uri Function(String accountId, String bucketName)? r2EndpointBuilder;
@@ -95,20 +99,21 @@ final class LiveServiceConnectionTester implements ServiceConnectionTester {
   Future<ConnectionCheckResult> testInstagram({
     required String accessToken,
     String userId = '',
-  }) => _check('Instagram', [accessToken], () async {
-    if (accessToken.trim().isEmpty) {
-      throw const _Failure('Enter an access token');
-    }
-    final account = await _request(
-      _endpoint(instagramApiBase, ['me'], {'fields': 'id,username'}),
-      bearer: accessToken,
-    );
-    final username = _requiredString(account['username']);
-    return _Details(
-      '@$username connected',
-      metadata: {'instagramUserId': _id(account['id']), 'username': username},
-    );
-  });
+    InstagramAuthMode authMode = InstagramAuthMode.instagramLogin,
+  }) => InstagramPublisher(
+    config: InstagramPublisherConfig(
+      accessToken: accessToken,
+      userId: userId,
+      authMode: authMode,
+    ),
+    stagingProviderFactory: _unusedStaging,
+    apiBase: instagramApiBase,
+    facebookApiBase: facebookApiBase,
+    requestTimeout: timeout,
+  ).testConnection();
+
+  static MediaStagingProvider _unusedStaging() =>
+      throw UnsupportedError('Staging unused during connection check');
 
   @override
   Future<ConnectionCheckResult> testPinterest({

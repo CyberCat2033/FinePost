@@ -31,6 +31,8 @@ PlatformMetricsSnapshot analyticsFailure(
   String code,
 ) {
   final (availability, safeCode) = switch (code) {
+    'ig_token_revoked' ||
+    'ig_permission_denied' => (MetricAvailability.permissionDenied, code),
     'ig_http_401' || 'ig_http_403' => (
       MetricAvailability.permissionDenied,
       'ig_permission_denied',

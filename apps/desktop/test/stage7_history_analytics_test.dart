@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:finepost_design_system/finepost_design_system.dart';
+import 'package:finepost_desktop/l10n/app_localizations.dart';
 import 'package:finepost_desktop/src/app.dart';
 import 'package:finepost_desktop/src/state/history_controller.dart';
 import 'package:finepost_desktop/src/state/studio_view_model.dart';
@@ -42,6 +43,15 @@ final archive = PublishRun(
   },
 );
 
+class _ConnectedInstagram extends Fake implements ServiceConnectionTester {
+  @override
+  Future<ConnectionCheckResult> testInstagram({
+    required String accessToken,
+    String userId = '',
+    InstagramAuthMode authMode = InstagramAuthMode.instagramLogin,
+  }) async => ConnectionCheckResult(ok: true, messageSafe: 'Connected');
+}
+
 class _Analytics implements PlatformAnalyticsProvider {
   _Analytics(this.kind);
   @override
@@ -50,6 +60,7 @@ class _Analytics implements PlatformAnalyticsProvider {
   CancelToken? token;
   Completer<void>? hold;
   bool fail = false;
+  String? errorCode;
   @override
   Future<PlatformMetricsSnapshot> fetchMetrics(
     AnalyticsFetchRequest request,
@@ -69,6 +80,7 @@ class _Analytics implements PlatformAnalyticsProvider {
         ig => MetricAvailability.permissionDenied,
         pin => MetricAvailability.sandbox,
       },
+      errorCode: errorCode,
       subscribers: kind == tg ? 873 : null,
       likes: kind == ig ? 41 + requests.length : null,
       views: kind == pin ? 800 : null,
@@ -101,6 +113,7 @@ class _Publisher extends Fake implements PlatformPublisher {
   @override
   final PlatformKind kind;
   final jobs = <PublishJob>[];
+  String? errorCode;
   final started = Completer<void>();
   Completer<void>? hold;
   CancelToken? token;
@@ -114,6 +127,13 @@ class _Publisher extends Fake implements PlatformPublisher {
     jobs.add(job);
     if (!started.isCompleted) started.complete();
     await hold?.future;
+    if (errorCode != null) {
+      return PlatformPublishResult(
+        platform: kind,
+        status: PublishTargetStatus.failed,
+        errorCode: errorCode,
+      );
+    }
     if (kind == pin) {
       return PlatformPublishResult(
         platform: pin,
@@ -488,6 +508,79 @@ void main() {
       );
     },
   );
+
+  test(
+    'Refresh stats reports revocation only for the current Instagram credentials',
+    () async {
+      const service = ConnectionServiceKind.instagram;
+      final provider = _Analytics(ig)..errorCode = 'ig_token_revoked';
+      final vm = StudioViewModel(
+        connectionTester: _ConnectedInstagram(),
+        analyticsProviders: {ig: provider},
+      );
+      addTearDown(vm.dispose);
+      final history = vm.historyController..upsertRun(archive);
+      await vm.testInstagramConnection();
+      expect(vm.connectionResult(service)?.ok, isTrue);
+      await history.refreshStats(archive.id);
+      expect(vm.connectionResult(service)?.ok, isFalse);
+      expect(
+        vm.connectionResult(service)?.metadata['code'],
+        'ig_token_revoked',
+      );
+
+      provider.hold = Completer<void>();
+      final running = history.refreshStats(archive.id);
+      await Future<void>.delayed(Duration.zero);
+      expect(provider.requests, hasLength(2));
+      vm.setInstagramConfig(userId: '789');
+      await vm.testInstagramConnection();
+      provider.hold!.complete();
+      await running;
+      expect(vm.connectionResult(service)?.ok, isTrue);
+    },
+  );
+
+  for (final changeAccount in [false, true]) {
+    test(
+      'Publish revocation respects Instagram generation (changed: $changeAccount)',
+      () async {
+        const service = ConnectionServiceKind.instagram;
+        final repo = SqliteWorkspaceRepository.inMemory();
+        addTearDown(repo.close);
+        final publisher = _Publisher(ig)
+          ..errorCode = 'ig_token_revoked'
+          ..hold = Completer<void>();
+        final vm = StudioViewModel(
+          repository: repo,
+          publishEngine: PublishEngine(publishers: {ig: publisher}),
+          connectionTester: _ConnectedInstagram(),
+        );
+        addTearDown(vm.dispose);
+        await vm.testInstagramConnection();
+        expect(vm.connectionResult(service)?.ok, isTrue);
+        final publishing = vm.publishActiveGroup();
+        await publisher.started.future;
+        if (changeAccount) {
+          vm.setInstagramConfig(userId: '789');
+          await vm.testInstagramConnection();
+        }
+        publisher.hold!.complete();
+        await publishing;
+        await vm.flushPersistence();
+        expect(vm.connectionResult(service)?.ok, changeAccount);
+        final state = vm.publishRunFor(vm.activeGroup.id)!.targets[ig];
+        expect(state?.errorCode, 'ig_token_revoked');
+        for (final language in ['en', 'ru']) {
+          final l = lookupAppLocalizations(Locale(language));
+          expect(
+            deliveryDetailText(l, vm, vm.activeGroup, ig, state),
+            l.historyIgTokenRevoked,
+          );
+        }
+      },
+    );
+  }
 
   test(
     'Cancel a single in-flight fetch and sanitize provider failures',
@@ -941,6 +1034,42 @@ void main() {
             .$2,
         isNull,
       );
+    },
+  );
+
+  test(
+    'Instagram diagnostics survive History filtering and localize in EN/RU',
+    () async {
+      final repo = SqliteWorkspaceRepository.inMemory();
+      addTearDown(repo.close);
+      await repo.createPublishRun(archive);
+      await repo.saveMetricSnapshots(archive.id, [
+        PlatformMetricsSnapshot(
+          platform: ig,
+          availability: MetricAvailability.failed,
+          capturedAt: stamp,
+          errorCode: 'ig_token_revoked',
+          noteSafe: 'ig_insights_unavailable',
+        ),
+      ]);
+      final history = HistoryController(repository: repo);
+      addTearDown(history.dispose);
+      await history.hydrate();
+      final metric = history.latestMetricsByRun[archive.id]!.single;
+      expect(metric.errorCode, 'ig_token_revoked');
+      expect(metric.noteSafe, 'ig_insights_unavailable');
+      for (final language in ['en', 'ru']) {
+        final l = lookupAppLocalizations(Locale(language));
+        final revoked = historyAnalyticsMessage(l, metric.errorCode!);
+        final unavailable = historyAnalyticsMessage(l, metric.noteSafe!);
+        expect(revoked, l.historyIgTokenRevoked);
+        expect(unavailable, l.historyIgInsightsUnavailable);
+        expect(revoked, contains(language == 'en' ? 'revoked' : 'отозван'));
+        expect(
+          unavailable,
+          contains(language == 'en' ? 'unavailable' : 'недоступна'),
+        );
+      }
     },
   );
 

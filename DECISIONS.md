@@ -6,6 +6,29 @@
 
 ## Зафиксированные решения
 
+### 2026-12-26 — Решения по авторизации, Instagram Unified Login, Подстадии 7.2 и Стадии 8
+- **Утверждённый макет Подстадий 7.2a / 7.2: Вариант B («Account Cards + Slide-Over Drawer + Agenda Timeline»)**:
+  - Выбран **Вариант B** из [`design/stage72-profiles-schedule-options.html`](design/stage72-profiles-schedule-options.html): в едином стиле с Вариантом B из 7.1 — карточки профилей с явным режимом (Instagram Unified Login SUAT vs Instagram Login 60d), статусом и правами + Slide-Over Drawer настройки/Reconnect Guard/`Advanced`; в расписании — мини-календарь, приоритетный баннер `Missed` (`Publish now` / `Reschedule` / `Cancel`) и лента с замороженными чипами профилей; в Studio — компактный выбор целевого профиля на площадку с изолированным кэшем досок Pinterest.
+- **Подстадия 7.2a — Отдельный фикс Instagram Unified Login / Facebook Login for Business (SUAT)** (до основной части 7.2, для немедленной проверки живого токена приложения FinePost):
+  - Поддерживаются оба режима **явно** (без определения типа токена по префиксу): прежний `instagramLogin` (`graph.instagram.com`, дефолт для существующих установок) и новый `facebookBusinessSystemUser` / Unified Login (`graph.facebook.com`, System-User Access Token).
+  - Для `facebookBusinessSystemUser`: `/me` не используется как профиль Instagram; минимальный путь для личного использования — явный `IG Account ID` + проверка `GET /{ig-user-id}?fields=id,username` (с перспективой discovery через `/me/assigned_instagram_accounts` / Page-связку); `tokenExpiresAt` остаётся `null` (без синтетического `+55 дней`); авто-refresh через `/refresh_access_token?grant_type=ig_refresh_token` полностью отключён; отзыв токена (`401`/Graph `190`) честно переводит подключение в статус переподключения.
+  - Минимальные права без рекламы, сообщений и комментариев: `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` (с graceful degradation по Insights и разделением ошибок прав/метрик/отзыва).
+- **Расширенный объём Подстадии 7.2 — Мультиаккаунты (профили) и отложенный постинг**:
+  - У каждого подключения стабильный локальный `profileId` (128-bit hex, не изменяемый `@username`), провайдер (`PlatformKind`), проверенный `externalAccountId` (включая `id` из Pinterest `GET /v5/user_account`), `authMode` (`manual` / будущий `oauth`), `instagramAuthMode`, `grantedScopes` (nullable), `capabilities`, nullable `tokenExpiresAt`, `ConnectionStatus` (`connected`/`needsReconnect`/`revoked`/`disconnected`) и `credentialGeneration`.
+  - Ограничение кардинальности в 7.2: много сохранённых профилей на площадку, по **1 выбранному профилю на площадку** в конкретном посте/прогоне (сохраняя `Map<PlatformKind, ...>`).
+  - Изоляция секретов в `SecretVault`: `v3.<provider>.<profileId>.<field>` (совместимо с macOS Keychain `^[a-zA-Z0-9._-]+$`, Linux `secret-tool`, Windows `CredWriteW` с проверкой лимита 2 560 байт / 1 280 UTF-16). Ни один токен не попадает в SQLite, историю, снапшоты, метрики, ошибки или логи.
+  - Единый путь получения учётных данных по `profileId` для ручного ввода и будущего OAuth (без дублирования паблишеров/провайдеров аналитики); ручной ввод и собственные ключи (`Advanced`) сохраняются.
+  - Заморозка `profileId`, `destinationId` и тарифа в целях расписания (`scheduled_posts` / `schedule_targets`) и истории (`publish_targets` / `publish_snapshots`): смена активного профиля в UI не меняет адресат очереди, аналитики или ретрая; отзыв/отключение останавливает только затронутую цель и не дублирует успешные; `Reconnect` проверяет совпадение `externalAccountId` и запрещает молча подменять аккаунт.
+  - Изоляция кэшей и состояния: `cached_boards` с `PK(platform, profile_id, is_sandbox, board_id)`, `published_media_hashes` с `profile_id`, refresh-координаторы по `(profileId, generation, env)` с независимой отменой ожидающих, состояние `getUpdates` в `TelegramPublisher` по verified `botId`, атомарная ротация пары токенов Pinterest.
+  - Безопасная повторяемая миграция глобальных ключей в исходный профиль: старые ключи не удаляются до read-back верификации и коммита в SQLite; legacy-записи `publish_targets.profile_id IS NULL` остаются читаемыми, но заблокированы для автоматического ретрая с произвольного аккаунта.
+- **Будущая отдельная Стадия 8 — Публичный OAuth и Hosted Staging**:
+  - Обычный пользователь подключает Instagram / Pinterest через системный браузер без регистрации собственного приложения разработчика, App Secret и личного R2-бакета; работа с локальными фото, VLM и черновиками остаётся 100% доступной офлайн без аккаунта FinePost.
+  - Архитектурный контракт: серверный OAuth-брокер (App Secret только на сервере, точные HTTPS redirect URI, `state`, PKCE S256 где поддерживается, атомарная одноразовая сессия с коротким TTL и привязкой к desktop-экземпляру, 0% опроса в простое). Конкретный хостинг (**Cloudflare Workers + Durable Objects** или **собственный HTTPS-сервер**) выбирается перед стартом Стадии 8.
+  - Для **Meta Unified Login SUAT**: серверное шифрованное хранение SUAT + узкий API FinePost с короткоживущими device-токенами (до формальной проверки актуальных Meta Platform Terms выдача SUAT на desktop заблокирована).
+  - Для **Pinterest**: серверный обмен/refresh с `client_secret` и ротацией Continuous Refresh Token + прямая публикация с Desktop.
+  - Отдельный **Hosted R2 Staging** (`StagingProviderKind.hostedR2` за `MediaStagingProvider`): короткоживущие presigned single-object URL, карантинная проверка размера/MIME/checksum, удаление в `finally` + 24h lifecycle, локальная чистка EXIF/GPS до загрузки; фото не идут через OAuth-обработчик.
+  - **Telegram**: личный бот остаётся по умолчанию; общий бот не включается в базовый объём Стадии 8.
+
 ### 2026-12-26 — Решения Стадии 7 (Пост-MVP: подстадии 7.1–7.4, History & Analytics)
 - **Разбивка и порядок подстадий**: Стадия 7 выполняется в 4 последовательные подстадии с интерактивным HTML-макетом перед новыми экранами и отдельным локальным коммитом после каждой:
   1. **7.1 — История постов и статистика** (просмотр опубликованных постов со снапшотами + статистика по TG/IG/Pinterest).
@@ -86,4 +109,7 @@
 
 ## Ожидает подтверждения владельца
 
-Открытых вопросов по MVP нет.
+- **Перед стартом Стадии 8 (Публичный OAuth)**:
+  - выбор хостинга серверного OAuth-брокера: **Cloudflare Workers + Durable Objects** vs **собственный HTTPS-сервер**;
+  - формальная сверка актуального текста Meta Platform Terms по хранению токенов, прохождение Meta App Review / Business Verification (Advanced Access) и Pinterest Standard Access (видеодемо);
+  - согласование политики конфиденциальности и обновления пользовательских `README.md` / `README.en.md` под опциональные облачные сервисы.

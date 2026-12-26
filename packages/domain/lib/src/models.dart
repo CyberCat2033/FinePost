@@ -18,6 +18,8 @@ enum AppBrightnessPreference { dark, light, system }
 
 enum StagingProviderKind { cloudflareR2, cloudflaredTunnel }
 
+enum InstagramAuthMode { instagramLogin, facebookBusinessSystemUser }
+
 // Omitted nullable fields keep their value. An explicit null clears them.
 enum _Field { omitted }
 
@@ -378,6 +380,7 @@ final class AppSettings extends _Value {
     this.telegramDiscussionGroupId = '',
     this.instagramUserId = '',
     this.instagramAppId = '',
+    this.instagramAuthMode = InstagramAuthMode.instagramLogin,
     this.r2AccountId = '',
     this.r2BucketName = '',
     this.r2PublicBaseUrl = '',
@@ -403,6 +406,7 @@ final class AppSettings extends _Value {
   final String telegramDiscussionGroupId;
   final String instagramUserId;
   final String instagramAppId;
+  final InstagramAuthMode instagramAuthMode;
   final String r2AccountId;
   final String r2BucketName;
   final String r2PublicBaseUrl;
@@ -428,6 +432,7 @@ final class AppSettings extends _Value {
     String? telegramDiscussionGroupId,
     String? instagramUserId,
     String? instagramAppId,
+    InstagramAuthMode? instagramAuthMode,
     String? r2AccountId,
     String? r2BucketName,
     String? r2PublicBaseUrl,
@@ -456,6 +461,7 @@ final class AppSettings extends _Value {
         telegramDiscussionGroupId ?? this.telegramDiscussionGroupId,
     instagramUserId: instagramUserId ?? this.instagramUserId,
     instagramAppId: instagramAppId ?? this.instagramAppId,
+    instagramAuthMode: instagramAuthMode ?? this.instagramAuthMode,
     r2AccountId: r2AccountId ?? this.r2AccountId,
     r2BucketName: r2BucketName ?? this.r2BucketName,
     r2PublicBaseUrl: r2PublicBaseUrl ?? this.r2PublicBaseUrl,
@@ -486,6 +492,7 @@ final class AppSettings extends _Value {
     telegramDiscussionGroupId,
     instagramUserId,
     instagramAppId,
+    instagramAuthMode,
     r2AccountId,
     r2BucketName,
     r2PublicBaseUrl,

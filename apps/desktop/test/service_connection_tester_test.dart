@@ -12,10 +12,14 @@ const _bot = '42:mock-bot';
 const _keyId = 'mock-id';
 const _secret = 'mock-secret';
 
-void _expectSafeFailure(ConnectionCheckResult result, List<String> secrets) {
+void _expectSafeFailure(
+  ConnectionCheckResult result,
+  List<String> secrets, {
+  String? code,
+}) {
   expect(result.ok, isFalse);
   expect(result.messageSafe, isNotEmpty);
-  expect(result.metadata, isEmpty);
+  expect(result.metadata, code == null ? isEmpty : {'code': code});
   for (final secret in secrets) {
     expect(result.messageSafe, isNot(contains(secret)));
     expect(result.messageSafe, isNot(contains(Uri.encodeComponent(secret))));
@@ -140,7 +144,11 @@ void main() {
         ]);
       }
       expect((await tester.testTelegram(botToken: ' ')).ok, isFalse);
-      expect((await tester.testInstagram(accessToken: '')).ok, isFalse);
+      _expectSafeFailure(
+        await tester.testInstagram(accessToken: ''),
+        [],
+        code: 'ig_token_required',
+      );
       expect(requests, isEmpty);
     });
 
@@ -271,13 +279,138 @@ void main() {
               '/redirect?access_token=${Uri.encodeComponent(_token)}',
             )
             ..write(_token);
-          _expectSafeFailure(await tester.testInstagram(accessToken: _token), [
-            _token,
-          ]);
+          _expectSafeFailure(
+            await tester.testInstagram(accessToken: _token),
+            [_token],
+            code: 'ig_http_$status',
+          );
         }
         expect(requests, hasLength(2));
       },
     );
+
+    group('Instagram Unified Login', () {
+      const accountPath = '/v22.0/1234';
+      Future<ConnectionCheckResult> check({String userId = '1234'}) =>
+          tester.testInstagram(
+            accessToken: _token,
+            userId: userId,
+            authMode: InstagramAuthMode.facebookBusinessSystemUser,
+          );
+
+      setUp(() {
+        tester = LiveServiceConnectionTester(
+          instagramApiBase: base.resolve('/legacy/v22.0'),
+          facebookApiBase: base.resolve('/v22.0'),
+        );
+      });
+
+      test('checks the explicit account with header-only auth', () async {
+        respond = (r) => r.response.write('{"id":"1234","username":"photo"}');
+        final result = await check();
+        final request = requests.single;
+        expect(request.method, 'GET');
+        expect(request.uri.path, accountPath);
+        expect(request.uri.queryParameters, {'fields': 'id,username'});
+        expect(request.headers.value('authorization'), 'Bearer $_token');
+        expect(result.ok, isTrue);
+        expect(result.metadata, {
+          'instagramUserId': '1234',
+          'username': 'photo',
+          'authMode': 'facebookBusinessSystemUser',
+        });
+      });
+
+      test(
+        'rejects missing IDs before sending and rejects mismatches',
+        () async {
+          for (final id in ['', '  ', 'me']) {
+            _expectSafeFailure(await check(userId: id), [
+              _token,
+            ], code: 'ig_account_id_required');
+          }
+          expect(requests, isEmpty);
+          respond = (r) => r.response.write('{"id":"5678","username":"photo"}');
+          _expectSafeFailure(await check(), [
+            _token,
+          ], code: 'ig_account_mismatch');
+          expect(requests.single.uri.path, accountPath);
+        },
+      );
+
+      test(
+        'maps string Graph error codes and subcodes to safe diagnostics',
+        () async {
+          for (final (error, code) in [
+            ({'code': '190'}, 'ig_token_revoked'),
+            (
+              {'code': '100', 'error_subcode': '33'},
+              'ig_account_not_accessible',
+            ),
+            ({'code': '10'}, 'ig_permission_denied'),
+            ({'code': '4'}, 'ig_rate_limited'),
+          ]) {
+            respond = (r) => r.response
+              ..statusCode = 400
+              ..write(
+                jsonEncode({
+                  'error': {...error, 'message': _token},
+                }),
+              );
+            _expectSafeFailure(await check(), [_token], code: code);
+          }
+        },
+      );
+
+      test('redacts echoed credentials in success metadata', () async {
+        respond = (r) => r.response.write('{"id":"1234","username":"$_token"}');
+        final result = await check();
+        expect(result.ok, isTrue);
+        for (final value in [result.messageSafe, ...result.metadata.values]) {
+          expect(value, isNot(contains(_token)));
+        }
+      });
+
+      for (final status in [401, 400, 302]) {
+        test(
+          'HTTP $status cannot leak credentials, redirect or refresh',
+          () async {
+            respond = (r) => r.response
+              ..statusCode = status
+              ..headers.set(
+                'location',
+                '/redirect?access_token=${Uri.encodeComponent(_token)}',
+              )
+              ..write(
+                jsonEncode({
+                  'error': {
+                    'code': status == 400 ? 190 : 10,
+                    'message': _token,
+                  },
+                }),
+              );
+            // Block any second client, including one for the live refresh endpoint.
+            final client = HttpClient();
+            addTearDown(() => client.close(force: true));
+            var clients = 0;
+            final result = await HttpOverrides.runZoned(
+              () => check(),
+              createHttpClient: (_) {
+                if (++clients > 1) throw StateError('Unexpected HTTP retry');
+                return client;
+              },
+            );
+            _expectSafeFailure(
+              result,
+              [_token],
+              code: status == 302 ? 'ig_permission_denied' : 'ig_token_revoked',
+            );
+            expect(clients, 1);
+            expect(requests.single.uri.path, accountPath);
+          },
+        );
+      }
+    });
 
     test('Pinterest verifies the account on the selected tier', () async {
       respond = (request) {
@@ -438,9 +571,11 @@ void main() {
         instagramApiBase: base,
         timeout: const Duration(milliseconds: 100),
       );
-      final result = await tester.testInstagram(accessToken: _token);
-      _expectSafeFailure(result, [_token]);
-      expect(result.messageSafe, contains('timed out'));
+      final result = await tester
+          .testInstagram(accessToken: _token)
+          .timeout(const Duration(seconds: 2));
+      expect(requests.single.uri.path, '/me');
+      _expectSafeFailure(result, [_token], code: 'timeout');
     });
   });
 

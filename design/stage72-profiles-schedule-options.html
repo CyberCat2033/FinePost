@@ -1,0 +1,2295 @@
+<!DOCTYPE html>
+<html lang="ru" data-brightness="dark" data-canvas="neutral" data-seed="autumn" data-motion="on">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FinePost — Профили площадок, IG Unified Login и Отложенный постинг · 7.2a / 7.2</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --font-sans: 'Inter', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+    --ease-m3: cubic-bezier(0.2, 0, 0, 1);
+    --ease-emp: cubic-bezier(0.3, 0, 0, 1);
+    --t-fast: 160ms;
+    --t-med: 260ms;
+    --r-xs: 8px;
+    --r-sm: 12px;
+    --r-md: 16px;
+    --r-lg: 20px;
+    --r-xl: 26px;
+    --r-pill: 999px;
+
+    /* Neutral Canvas · Dark */
+    --bg: #101012;
+    --surface: #141416;
+    --surface-1: #1a1a1d;
+    --surface-2: #202024;
+    --surface-3: #28282d;
+    --surface-high: #323238;
+    --on-surface: #ececef;
+    --on-surface-var: #a2a2ab;
+    --outline: #6a6a76;
+    --outline-var: #2c2c34;
+
+    --primary: #8ab4f8;
+    --on-primary: #0b254a;
+    --primary-cont: #1d3557;
+    --on-primary-cont: #d3e3fd;
+    --secondary-cont: #282c34;
+    --on-secondary-cont: #d8dee9;
+
+    --ok: #81c995;
+    --ok-cont: rgba(129, 201, 149, 0.16);
+    --warn: #fdd663;
+    --warn-cont: rgba(253, 214, 99, 0.15);
+    --err: #f28b82;
+    --err-cont: rgba(242, 139, 130, 0.16);
+
+    --tg: #58b9ff;
+    --ig: #f58ec7;
+    --pin: #ff7b82;
+
+    --shadow-1: 0 2px 10px rgba(0, 0, 0, 0.28);
+    --shadow-2: 0 14px 36px rgba(0, 0, 0, 0.46);
+    --focus-ring: 0 0 0 2px var(--primary);
+  }
+
+  [data-motion="off"] {
+    --t-fast: 0ms;
+    --t-med: 0ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root { --t-fast: 0ms; --t-med: 0ms; }
+  }
+
+  /* Light + Neutral */
+  [data-brightness="light"][data-canvas="neutral"] {
+    --bg: #ebebf0;
+    --surface: #f7f7f9;
+    --surface-1: #ffffff;
+    --surface-2: #f0f0f3;
+    --surface-3: #e6e6eb;
+    --surface-high: #dcdce2;
+    --on-surface: #18181b;
+    --on-surface-var: #494954;
+    --outline: #767684;
+    --outline-var: #dfdfe6;
+
+    --primary: #1a5fc4;
+    --on-primary: #ffffff;
+    --primary-cont: #d6e4ff;
+    --on-primary-cont: #0b2c63;
+    --secondary-cont: #e4e6ed;
+    --on-secondary-cont: #262933;
+
+    --ok: #146c36;
+    --ok-cont: rgba(20, 108, 54, 0.12);
+    --warn: #7d4e00;
+    --warn-cont: rgba(186, 120, 0, 0.14);
+    --err: #b3261e;
+    --err-cont: rgba(179, 38, 30, 0.12);
+
+    --tg: #0c6aa8;
+    --ig: #a8226b;
+    --pin: #b71c28;
+
+    --shadow-1: 0 2px 8px rgba(15, 20, 30, 0.08);
+    --shadow-2: 0 14px 34px rgba(15, 20, 30, 0.16);
+  }
+
+  /* Dynamic Material You — Autumn */
+  [data-brightness="dark"][data-canvas="dynamic"][data-seed="autumn"] {
+    --bg: #14100d; --surface: #191410; --surface-1: #211a15; --surface-2: #2a211b;
+    --surface-3: #342921; --surface-high: #3f3228; --on-surface: #f3e8df;
+    --on-surface-var: #c4b0a2; --outline: #7a6251; --outline-var: #382c24;
+    --primary: #ffb77c; --on-primary: #4b2700; --primary-cont: #693b0f; --on-primary-cont: #ffdcc2;
+    --secondary-cont: #412f23; --on-secondary-cont: #f5dcc8;
+  }
+  [data-brightness="light"][data-canvas="dynamic"][data-seed="autumn"] {
+    --bg: #f3eae2; --surface: #fff8f3; --surface-1: #ffffff; --surface-2: #f7ece3;
+    --surface-3: #efe0d4; --surface-high: #e6d4c5; --on-surface: #231912;
+    --on-surface-var: #5d4a3d; --outline: #998272; --outline-var: #e6d7cb;
+    --primary: #8c4d10; --on-primary: #ffffff; --primary-cont: #ffdcc2; --on-primary-cont: #301500;
+    --secondary-cont: #f3dfcf; --on-secondary-cont: #38261a;
+    --ok: #146c36; --ok-cont: rgba(20,108,54,.12); --warn: #7d4e00; --warn-cont: rgba(186,120,0,.14);
+    --err: #b3261e; --err-cont: rgba(179,38,30,.12);
+    --tg: #0c6aa8; --ig: #a8226b; --pin: #b71c28;
+  }
+
+  /* Dynamic Material You — Neon */
+  [data-brightness="dark"][data-canvas="dynamic"][data-seed="neon"] {
+    --bg: #0f1018; --surface: #131420; --surface-1: #1a1c2b; --surface-2: #212437;
+    --surface-3: #2a2d45; --surface-high: #343854; --on-surface: #e8e9f8;
+    --on-surface-var: #a9acc9; --outline: #646990; --outline-var: #2e314a;
+    --primary: #7cd8ff; --on-primary: #003549; --primary-cont: #0d4d68; --on-primary-cont: #c7ecff;
+    --secondary-cont: #302a4b; --on-secondary-cont: #e2dbff;
+  }
+  [data-brightness="light"][data-canvas="dynamic"][data-seed="neon"] {
+    --bg: #e7ecf7; --surface: #f6f8ff; --surface-1: #ffffff; --surface-2: #eaeff9;
+    --surface-3: #dfe6f4; --surface-high: #d3dcef; --on-surface: #151828;
+    --on-surface-var: #474d68; --outline: #7c84a3; --outline-var: #d8dff0;
+    --primary: #006488; --on-primary: #ffffff; --primary-cont: #c7ecff; --on-primary-cont: #001e2b;
+    --secondary-cont: #e2dbff; --on-secondary-cont: #241b47;
+    --ok: #146c36; --ok-cont: rgba(20,108,54,.12); --warn: #7d4e00; --warn-cont: rgba(186,120,0,.14);
+    --err: #b3261e; --err-cont: rgba(179,38,30,.12);
+    --tg: #0c6aa8; --ig: #a8226b; --pin: #b71c28;
+  }
+
+  /* Dynamic Material You — Alpine */
+  [data-brightness="dark"][data-canvas="dynamic"][data-seed="alpine"] {
+    --bg: #0e1312; --surface: #121918; --surface-1: #18211f; --surface-2: #1f2a28;
+    --surface-3: #273532; --surface-high: #31413d; --on-surface: #e4eeeb;
+    --on-surface-var: #a3b6b1; --outline: #5d756f; --outline-var: #2a3834;
+    --primary: #84d6be; --on-primary: #00382c; --primary-cont: #0e5141; --on-primary-cont: #b7f3e0;
+    --secondary-cont: #243934; --on-secondary-cont: #d4eae3;
+  }
+  [data-brightness="light"][data-canvas="dynamic"][data-seed="alpine"] {
+    --bg: #e5eeeb; --surface: #f4fbf8; --surface-1: #ffffff; --surface-2: #e9f3ef;
+    --surface-3: #ddebe6; --surface-high: #d0e2dc; --on-surface: #121f1c;
+    --on-surface-var: #415751; --outline: #708a83; --outline-var: #d0e0da;
+    --primary: #0d6b56; --on-primary: #ffffff; --primary-cont: #b7f3e0; --on-primary-cont: #002119;
+    --secondary-cont: #d4eae3; --on-secondary-cont: #14332c;
+    --ok: #146c36; --ok-cont: rgba(20,108,54,.12); --warn: #7d4e00; --warn-cont: rgba(186,120,0,.14);
+    --err: #b3261e; --err-cont: rgba(179,38,30,.12);
+    --tg: #0c6aa8; --ig: #a8226b; --pin: #b71c28;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--on-surface);
+    min-height: 100vh;
+    line-height: 1.45;
+    transition: background var(--t-med) var(--ease-m3), color var(--t-med) var(--ease-m3);
+  }
+
+  button, input, select {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    border: none;
+    background: transparent;
+  }
+
+  button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  /* ===== Top Russian Review Bar (Mockup Selector) ===== */
+  .review-bar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--surface);
+    border-bottom: 1px solid var(--outline-var);
+    padding: 12px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: var(--shadow-1);
+  }
+
+  .review-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .review-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .review-brand h1 {
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  .review-brand .sub {
+    font-size: 12px;
+    color: var(--on-surface-var);
+  }
+
+  .variant-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .v-tab {
+    padding: 7px 13px;
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    font-size: 12.5px;
+    font-weight: 550;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    overflow: hidden;
+    transition: background var(--t-fast) var(--ease-m3), border-color var(--t-fast) var(--ease-m3), color var(--t-fast) var(--ease-m3);
+  }
+
+  .v-tab:hover { background: var(--surface-3); }
+
+  .v-tab.active {
+    background: var(--primary-cont);
+    border-color: var(--primary);
+    color: var(--on-primary-cont);
+  }
+
+  .rec-tag {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: var(--r-pill);
+    background: var(--primary);
+    color: var(--on-primary);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .theme-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ctrl-pill {
+    padding: 5px 10px;
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    font-size: 12px;
+    color: var(--on-surface-var);
+    transition: background var(--t-fast) var(--ease-m3), color var(--t-fast) var(--ease-m3);
+  }
+
+  .ctrl-pill:hover { background: var(--surface-3); color: var(--on-surface); }
+  .ctrl-pill.on { background: var(--secondary-cont); color: var(--on-secondary-cont); border-color: var(--outline); }
+
+  .ru-note {
+    background: var(--surface-1);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-sm);
+    padding: 9px 13px;
+    font-size: 12.5px;
+    color: var(--on-surface-var);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .ru-note strong { color: var(--on-surface); }
+
+  .sim-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .sim-btn {
+    padding: 5px 10px;
+    border-radius: var(--r-xs);
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    font-size: 11.5px;
+    font-weight: 550;
+    color: var(--on-surface);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background var(--t-fast) var(--ease-m3), border-color var(--t-fast) var(--ease-m3);
+  }
+
+  .sim-btn:hover { background: var(--surface-3); border-color: var(--outline); }
+  .sim-btn.warn { border-color: var(--warn); color: var(--warn); background: var(--warn-cont); }
+  .sim-btn.err { border-color: var(--err); color: var(--err); background: var(--err-cont); }
+  .sim-btn.ok { border-color: var(--ok); color: var(--ok); background: var(--ok-cont); }
+
+  /* ===== Desktop App Frame ===== */
+  .stage-wrap {
+    max-width: 1460px;
+    margin: 18px auto 36px;
+    padding: 0 20px;
+  }
+
+  .app-window {
+    background: var(--surface);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-2);
+    display: flex;
+    flex-direction: column;
+    min-height: 760px;
+    position: relative;
+  }
+
+  .app-topbar {
+    height: 54px;
+    background: var(--surface-1);
+    border-bottom: 1px solid var(--outline-var);
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .app-title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .app-name {
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  .context-switcher {
+    display: inline-flex;
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-pill);
+    padding: 3px;
+    gap: 2px;
+  }
+
+  .ctx-btn {
+    padding: 5px 12px;
+    border-radius: var(--r-pill);
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--on-surface-var);
+    transition: background var(--t-fast) var(--ease-m3), color var(--t-fast) var(--ease-m3);
+  }
+
+  .ctx-btn:hover { color: var(--on-surface); }
+  .ctx-btn.active { background: var(--primary-cont); color: var(--on-primary-cont); }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .status-pill {
+    font-size: 11.5px;
+    font-weight: 550;
+    padding: 4px 10px;
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    color: var(--on-surface-var);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.err { background: var(--err); }
+  .dot.muted { background: var(--outline); }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--on-surface-var);
+    transition: background var(--t-fast) var(--ease-m3), color var(--t-fast) var(--ease-m3);
+  }
+  .icon-btn:hover { background: var(--surface-3); color: var(--on-surface); }
+
+  /* Body with NavigationRail + Workspace */
+  .app-body {
+    display: flex;
+    flex: 1;
+    min-height: 706px;
+    position: relative;
+  }
+
+  .nav-rail {
+    width: 78px;
+    background: var(--surface-1);
+    border-right: 1px solid var(--outline-var);
+    padding: 14px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .rail-item {
+    width: 62px;
+    padding: 8px 4px;
+    border-radius: var(--r-md);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 550;
+    color: var(--on-surface-var);
+    position: relative;
+    overflow: hidden;
+    transition: background var(--t-fast) var(--ease-m3), color var(--t-fast) var(--ease-m3);
+  }
+
+  .rail-item:hover { background: var(--surface-2); color: var(--on-surface); }
+  .rail-item.active { background: var(--primary-cont); color: var(--on-primary-cont); }
+
+  .rail-badge {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: var(--r-pill);
+    font-size: 10px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    background: var(--warn);
+    color: #1c1300;
+  }
+
+  .workspace {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    position: relative;
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  .workspace-main {
+    flex: 1;
+    min-width: 0;
+    padding: 20px 22px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* ===== Shared M3 Components ===== */
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .section-head h2 {
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+  }
+
+  .section-head p {
+    font-size: 12.5px;
+    color: var(--on-surface-var);
+    margin-top: 2px;
+  }
+
+  .btn {
+    padding: 8px 14px;
+    border-radius: var(--r-pill);
+    font-size: 12.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+    transition: background var(--t-fast) var(--ease-m3), border-color var(--t-fast) var(--ease-m3), transform var(--t-fast) var(--ease-m3);
+  }
+
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--primary); color: var(--on-primary); }
+  .btn-primary:hover { filter: brightness(1.06); }
+  .btn-tonal { background: var(--primary-cont); color: var(--on-primary-cont); }
+  .btn-tonal:hover { filter: brightness(1.08); }
+  .btn-outlined { background: transparent; border: 1px solid var(--outline); color: var(--on-surface); }
+  .btn-outlined:hover { background: var(--surface-2); }
+  .btn-danger { background: var(--err-cont); border: 1px solid var(--err); color: var(--err); }
+  .btn-danger:hover { filter: brightness(1.08); }
+  .btn-sm { padding: 5px 10px; font-size: 11.5px; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: var(--r-pill);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge.ok { background: var(--ok-cont); color: var(--ok); }
+  .badge.warn { background: var(--warn-cont); color: var(--warn); }
+  .badge.err { background: var(--err-cont); color: var(--err); }
+  .badge.neutral { background: var(--surface-3); color: var(--on-surface-var); }
+  .badge.primary { background: var(--primary-cont); color: var(--on-primary-cont); }
+
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-md);
+    overflow: hidden;
+    transition: border-color var(--t-fast) var(--ease-m3), background var(--t-fast) var(--ease-m3), box-shadow var(--t-fast) var(--ease-m3);
+  }
+
+  .card.selectable { cursor: pointer; }
+  .card.selectable:hover { border-color: var(--outline); background: var(--surface-2); }
+  .card.selected { border-color: var(--primary); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--primary); }
+
+  .platform-dot {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 750;
+    flex-shrink: 0;
+  }
+  .p-tg { background: rgba(88, 185, 255, 0.16); color: var(--tg); }
+  .p-ig { background: rgba(245, 142, 199, 0.16); color: var(--ig); }
+  .p-pin { background: rgba(255, 123, 130, 0.16); color: var(--pin); }
+
+  .mono { font-family: var(--font-mono); font-size: 11.5px; }
+  .muted { color: var(--on-surface-var); }
+
+  /* ===== Profiles Layouts ===== */
+  .platform-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .group-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 650;
+  }
+
+  .profile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 12px;
+  }
+
+  .profile-card-inner {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .profile-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .profile-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--outline-var);
+  }
+
+  /* Variant A Tabs */
+  .classic-tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--outline-var);
+    padding-bottom: 8px;
+  }
+
+  .classic-tab {
+    padding: 7px 14px;
+    border-radius: var(--r-sm);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--on-surface-var);
+  }
+  .classic-tab.active { background: var(--primary-cont); color: var(--on-primary-cont); }
+
+  /* Variant C Split Table */
+  .compact-split {
+    display: grid;
+    grid-template-columns: 230px 1fr 310px;
+    gap: 14px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .compact-col {
+    background: var(--surface-1);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-md);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+  }
+
+  .table-row {
+    padding: 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--outline-var);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    cursor: pointer;
+    transition: background var(--t-fast) var(--ease-m3), border-color var(--t-fast) var(--ease-m3);
+  }
+  .table-row:hover { background: var(--surface-2); }
+  .table-row.selected { border-color: var(--primary); background: var(--surface-2); }
+
+  /* ===== Slide-Over Drawer (Variant B signature from 7.1) ===== */
+  .drawer {
+    width: 410px;
+    max-width: 100%;
+    background: var(--surface-1);
+    border-left: 1px solid var(--outline-var);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    animation: slideIn var(--t-med) var(--ease-emp);
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(22px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .drawer-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--outline-var);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .drawer-body {
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .field label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--on-surface-var);
+  }
+
+  .input-box {
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-xs);
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--on-surface);
+    width: 100%;
+  }
+
+  .seg-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .seg-opt {
+    padding: 9px 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--outline-var);
+    background: var(--surface-2);
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transition: border-color var(--t-fast) var(--ease-m3), background var(--t-fast) var(--ease-m3);
+  }
+  .seg-opt:hover { border-color: var(--outline); }
+  .seg-opt.active {
+    border-color: var(--primary);
+    background: var(--primary-cont);
+    color: var(--on-primary-cont);
+  }
+  .seg-opt .t { font-size: 12px; font-weight: 650; }
+  .seg-opt .d { font-size: 11px; opacity: 0.85; }
+
+  .callout {
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--outline-var);
+    background: var(--surface-2);
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .callout.warn { border-color: var(--warn); background: var(--warn-cont); }
+  .callout.err { border-color: var(--err); background: var(--err-cont); }
+  .callout.ok { border-color: var(--ok); background: var(--ok-cont); }
+
+  .accordion {
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-sm);
+    overflow: hidden;
+  }
+
+  .accordion summary {
+    padding: 9px 12px;
+    background: var(--surface-2);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .accordion-body {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--surface);
+  }
+
+  /* ===== Schedule Layouts ===== */
+  .missed-banner {
+    background: var(--warn-cont);
+    border: 1px solid var(--warn);
+    border-radius: var(--r-md);
+    padding: 12px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .schedule-grid-b {
+    display: grid;
+    grid-template-columns: 248px 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+
+  .mini-cal {
+    background: var(--surface-1);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-md);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .cal-days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+    text-align: center;
+    font-size: 11px;
+  }
+
+  .cal-cell {
+    height: 28px;
+    border-radius: 7px;
+    display: grid;
+    place-items: center;
+    position: relative;
+    color: var(--on-surface-var);
+  }
+
+  .cal-cell.has-post { color: var(--on-surface); font-weight: 650; background: var(--surface-2); }
+  .cal-cell.today { border: 1px solid var(--primary); color: var(--primary); }
+  .cal-cell.missed::after, .cal-cell.has-post::after {
+    content: '';
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    position: absolute;
+    bottom: 3px;
+  }
+  .cal-cell.has-post::after { background: var(--primary); }
+  .cal-cell.missed::after { background: var(--warn); }
+
+  .month-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 8px;
+  }
+
+  .month-day {
+    min-height: 92px;
+    background: var(--surface-1);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-sm);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    cursor: pointer;
+  }
+  .month-day.selected { border-color: var(--primary); background: var(--surface-2); }
+
+  .agenda-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .sched-card {
+    padding: 13px 14px;
+    display: grid;
+    grid-template-columns: 62px 1fr auto;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .thumb-art {
+    width: 62px;
+    height: 62px;
+    border-radius: var(--r-sm);
+    overflow: hidden;
+    flex-shrink: 0;
+    border: 1px solid var(--outline-var);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.9);
+  }
+
+  .target-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: var(--r-xs);
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    font-size: 11px;
+    font-weight: 550;
+  }
+  .target-chip.revoked { border-color: var(--err); background: var(--err-cont); color: var(--err); }
+  .target-chip.ok { border-color: rgba(129,201,149,.35); }
+
+  /* ===== Studio Context (Variant F integration) ===== */
+  .studio-grid {
+    display: grid;
+    grid-template-columns: 96px minmax(360px, 1fr) 360px;
+    gap: 14px;
+    flex: 1;
+  }
+
+  .strip-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .strip-card {
+    padding: 6px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--outline-var);
+    background: var(--surface-1);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    cursor: pointer;
+  }
+  .strip-card.active { border-color: var(--primary); background: var(--surface-2); }
+
+  .studio-editor {
+    background: var(--surface-1);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-md);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .studio-preview {
+    background: var(--surface-2);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-md);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .phone-frame {
+    width: 284px;
+    background: var(--surface-1);
+    border: 1px solid var(--outline-var);
+    border-radius: 22px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: var(--shadow-1);
+  }
+
+  /* ===== Shortcuts Overlay (?) ===== */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.56);
+    display: none;
+    place-items: center;
+    z-index: 80;
+    padding: 20px;
+  }
+  .modal-backdrop.open { display: grid; }
+
+  .modal-card {
+    width: 480px;
+    max-width: 100%;
+    background: var(--surface-1);
+    border: 1px solid var(--outline-var);
+    border-radius: var(--r-lg);
+    padding: 18px;
+    box-shadow: var(--shadow-2);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .kbd-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--outline-var);
+    font-size: 12.5px;
+  }
+
+  kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--surface-3);
+    border: 1px solid var(--outline-var);
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 90;
+    background: var(--surface-3);
+    border: 1px solid var(--outline);
+    color: var(--on-surface);
+    padding: 10px 14px;
+    border-radius: var(--r-sm);
+    font-size: 12.5px;
+    box-shadow: var(--shadow-2);
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: opacity var(--t-fast) var(--ease-m3), transform var(--t-fast) var(--ease-m3);
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  @media (max-width: 1100px) {
+    .drawer { width: 340px; }
+    .compact-split { grid-template-columns: 1fr; }
+    .schedule-grid-b { grid-template-columns: 1fr; }
+    .studio-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="review-bar">
+  <div class="review-top">
+    <div class="review-brand">
+      <svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="2" y="2" width="60" height="60" rx="16" fill="#18181f" stroke="#4c4c5c" stroke-width="2"/>
+        <circle cx="32" cy="32" r="19" fill="none" stroke="#8a8aa0" stroke-width="3.5"/>
+        <circle cx="32" cy="32" r="13" fill="url(#ag)"/>
+        <circle cx="26" cy="26" r="4" fill="#fff4d4" opacity="0.85"/>
+        <defs>
+          <linearGradient id="ag" x1="16" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#ffb77c"/>
+            <stop offset="0.55" stop-color="#e06a5f"/>
+            <stop offset="1" stop-color="#43386b"/>
+          </linearGradient>
+        </defs>
+      </svg>
+      <div>
+        <h1>FinePost · Макет 7.2a + 7.2 — Профили, IG Unified Login (SUAT) и Отложенный постинг</h1>
+        <div class="sub">Пояснения сверху на русском; интерфейс макета на английском · Сравни варианты A / B / C и симуляции</div>
+      </div>
+    </div>
+
+    <div class="variant-tabs" role="tablist" aria-label="Варианты макета">
+      <button class="v-tab" data-variant="A" role="tab">1 · Вариант A — Tabs + Month Grid</button>
+      <button class="v-tab active" data-variant="B" role="tab">2 · Вариант B — Cards + Slide-Over + Agenda <span class="rec-tag">Рекомендуемый</span></button>
+      <button class="v-tab" data-variant="C" role="tab">3 · Вариант C — Compact 3-Pane Split</button>
+    </div>
+
+    <div class="theme-controls">
+      <button class="ctrl-pill on" id="btn-neutral">Neutral Canvas</button>
+      <button class="ctrl-pill" id="btn-dynamic">Dynamic M3</button>
+      <button class="ctrl-pill" id="btn-seed" title="Переключить палитру Dynamic Material You">Seed: Autumn</button>
+      <button class="ctrl-pill" id="btn-bright">Dark / Light</button>
+      <button class="ctrl-pill" id="btn-motion">Motion: On</button>
+    </div>
+  </div>
+
+  <div class="ru-note">
+    <div id="ru-variant-desc"></div>
+    <div class="sim-bar">
+      <span class="muted" style="font-size:11.5px">Симуляции:</span>
+      <button class="sim-btn" id="sim-switch-ig">Switch active IG: @studio_main → @street_alt</button>
+      <button class="sim-btn err" id="sim-revoke-ig">Revoke IG SUAT token</button>
+      <button class="sim-btn ok" id="sim-reconnect-ok">Reconnect (same ID)</button>
+      <button class="sim-btn warn" id="sim-reconnect-bad">Reconnect (wrong ID)</button>
+    </div>
+  </div>
+</header>
+
+<main class="stage-wrap">
+  <section class="app-window" aria-label="FinePost Desktop Mockup">
+    <div class="app-topbar">
+      <div class="app-title-group">
+        <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="2" y="2" width="60" height="60" rx="16" fill="#18181f" stroke="#4c4c5c" stroke-width="2"/>
+          <circle cx="32" cy="32" r="19" fill="none" stroke="#8a8aa0" stroke-width="3.5"/>
+          <circle cx="32" cy="32" r="13" fill="#ffb77c"/>
+        </svg>
+        <span class="app-name">FinePost</span>
+        <div class="context-switcher" role="tablist" aria-label="Screen context">
+          <button class="ctx-btn active" data-ctx="settings">Settings · Profiles &amp; IG Unified</button>
+          <button class="ctx-btn" data-ctx="schedule">Schedule · Queue &amp; Missed</button>
+          <button class="ctx-btn" data-ctx="studio">Studio · Target Profiles</button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span class="status-pill" id="active-ig-pill"><span class="dot ok"></span>Default IG: @studio_main</span>
+        <span class="status-pill" id="timer-pill"><span class="dot ok"></span>Next timer: 2h 14m · 0% idle CPU</span>
+        <button class="icon-btn" id="btn-help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+      </div>
+    </div>
+
+    <div class="app-body">
+      <nav class="nav-rail" aria-label="Primary navigation">
+        <button class="rail-item" data-ctx="studio">
+          <span>&#9638;</span><span>Studio</span>
+        </button>
+        <button class="rail-item" data-ctx="schedule">
+          <span class="rail-badge" id="missed-count">1</span>
+          <span>&#128197;</span><span>Schedule</span>
+        </button>
+        <button class="rail-item" data-ctx="history" id="rail-history">
+          <span>&#9716;</span><span>History</span>
+        </button>
+        <button class="rail-item active" data-ctx="settings">
+          <span>&#9881;</span><span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="workspace" id="workspace"></div>
+    </div>
+  </section>
+</main>
+
+<div class="modal-backdrop" id="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h3 id="help-title" style="font-size:15px">Keyboard Shortcuts</h3>
+      <button class="icon-btn" id="btn-close-help" aria-label="Close">×</button>
+    </div>
+    <div>
+      <div class="kbd-row"><span>Switch mockup variant (A / B / C)</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span></div>
+      <div class="kbd-row"><span>Switch screen (Settings / Schedule / Studio)</span><span><kbd>s</kbd> <kbd>q</kbd> <kbd>w</kbd></span></div>
+      <div class="kbd-row"><span>Move selection cursor up / down</span><span><kbd>j</kbd> / <kbd>k</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd></span></div>
+      <div class="kbd-row"><span>Toggle Inspector / Profile Drawer</span><span><kbd>Enter</kbd> / <kbd>Esc</kbd></span></div>
+      <div class="kbd-row"><span>Toggle IG token revocation simulation</span><span><kbd>r</kbd></span></div>
+      <div class="kbd-row"><span>Open / close shortcuts help</span><span><kbd>?</kbd> / <kbd>Esc</kbd></span></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const seeds = ['autumn', 'neon', 'alpine'];
+  const state = {
+    variant: 'B',
+    ctx: 'settings',
+    classicPlatformTab: 'instagram',
+    selectedProfileId: 'prof_ig_main',
+    drawerOpen: true,
+    selectedScheduleId: 'sched_missed_1',
+    selectedMonthDay: 27,
+    activeDefaultProfiles: {
+      telegram: 'prof_tg_diary',
+      instagram: 'prof_ig_main',
+      pinterest: 'prof_pin_edit',
+    },
+    reconnectAlert: null,
+    seedIdx: 0,
+    profiles: [
+      {
+        id: 'prof_ig_main',
+        provider: 'instagram',
+        displayName: 'Studio Main',
+        handle: '@studio_main',
+        externalAccountId: '178414009911',
+        authMode: 'manual',
+        igAuthMode: 'facebookBusinessSystemUser',
+        status: 'connected',
+        expiresText: 'No expiry (revocable)',
+        scopes: ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights'],
+        capabilities: ['Publish', 'Insights'],
+        vaultPrefix: 'v3.instagram.prof_ig_main.*',
+      },
+      {
+        id: 'prof_ig_street',
+        provider: 'instagram',
+        displayName: 'Street Alt',
+        handle: '@street_alt',
+        externalAccountId: '178414005544',
+        authMode: 'manual',
+        igAuthMode: 'instagramLogin',
+        status: 'connected',
+        expiresText: 'Refreshes in 41d (60d window)',
+        scopes: ['instagram_business_basic', 'instagram_business_content_publish'],
+        capabilities: ['Publish'],
+        vaultPrefix: 'v3.instagram.prof_ig_street.*',
+      },
+      {
+        id: 'prof_pin_edit',
+        provider: 'pinterest',
+        displayName: 'Editorial Boards',
+        handle: '@finepost_editorial',
+        externalAccountId: '2783136121146311751',
+        authMode: 'manual',
+        tier: 'Standard',
+        status: 'connected',
+        expiresText: 'Continuous refresh (54d left)',
+        scopes: ['user_accounts:read', 'boards:read', 'pins:read', 'pins:write'],
+        capabilities: ['Publish', 'Boards', 'Analytics'],
+        boards: ['Golden Hour Portraits', 'Analog Street 35mm', 'Nordic Minimal'],
+        vaultPrefix: 'v3.pinterest.prof_pin_edit.*',
+      },
+      {
+        id: 'prof_pin_sandbox',
+        provider: 'pinterest',
+        displayName: 'Sandbox Testing',
+        handle: '@finepost_lab',
+        externalAccountId: '2783136129998887771',
+        authMode: 'manual',
+        tier: 'Trial / Sandbox',
+        status: 'connected',
+        expiresText: 'Continuous refresh (29d left)',
+        scopes: ['user_accounts:read', 'boards:read', 'pins:write'],
+        capabilities: ['Sandbox Pins', 'Boards'],
+        boards: ['Test Pin Sandbox', 'Crop QA'],
+        vaultPrefix: 'v3.pinterest.prof_pin_sandbox.*',
+      },
+      {
+        id: 'prof_tg_diary',
+        provider: 'telegram',
+        displayName: 'Photo Diary',
+        handle: '@photo_diary_ch',
+        externalAccountId: 'bot:71294410 · ch:-100192837465',
+        authMode: 'manual',
+        status: 'connected',
+        expiresText: 'Personal bot token',
+        scopes: ['post_messages', 'linked_discussion'],
+        capabilities: ['Publish', 'Originals ≤50MB', 'Public Views'],
+        vaultPrefix: 'v3.telegram.prof_tg_diary.*',
+      },
+      {
+        id: 'prof_tg_clients',
+        provider: 'telegram',
+        displayName: 'Private Archive',
+        handle: 'Private (-10088123)',
+        externalAccountId: 'bot:88412009 · ch:-100881230011',
+        authMode: 'manual',
+        status: 'connected',
+        expiresText: 'Separate personal bot',
+        scopes: ['post_messages'],
+        capabilities: ['Publish', 'Subscribers'],
+        vaultPrefix: 'v3.telegram.prof_tg_clients.*',
+      },
+    ],
+    schedules: [
+      {
+        id: 'sched_missed_1',
+        title: 'Kyoto Rain Reflections (4 frames)',
+        dueLabel: 'Today · 18:30 (app was closed)',
+        day: 26,
+        status: 'missed',
+        gradient: 'linear-gradient(135deg,#253659,#6a4c93)',
+        targets: [
+          { provider: 'telegram', profileId: 'prof_tg_diary', handle: '@photo_diary_ch', detail: 'Originals in comments', state: 'missed' },
+          { provider: 'instagram', profileId: 'prof_ig_main', handle: '@studio_main', detail: '4:5 · Unified SUAT', state: 'missed' },
+          { provider: 'pinterest', profileId: 'prof_pin_edit', handle: '@finepost_editorial', detail: 'Board: Analog Street 35mm', state: 'missed' },
+        ],
+      },
+      {
+        id: 'sched_next_2',
+        title: 'Alpine Ridge Morning Mist (6 frames)',
+        dueLabel: 'Today · 23:30 (in 2h 14m)',
+        day: 26,
+        status: 'scheduled',
+        gradient: 'linear-gradient(135deg,#1d4e4a,#84d6be)',
+        targets: [
+          { provider: 'instagram', profileId: 'prof_ig_main', handle: '@studio_main', detail: 'Fit Blur · Unified SUAT', state: 'scheduled' },
+          { provider: 'pinterest', profileId: 'prof_pin_edit', handle: '@finepost_editorial', detail: 'Board: Nordic Minimal', state: 'scheduled' },
+        ],
+      },
+      {
+        id: 'sched_later_3',
+        title: 'Night Subway Neon Study (3 frames)',
+        dueLabel: 'Tomorrow · 11:00',
+        day: 27,
+        status: 'scheduled',
+        gradient: 'linear-gradient(135deg,#1b1f3b,#e06a5f)',
+        targets: [
+          { provider: 'telegram', profileId: 'prof_tg_clients', handle: 'Private (-10088123)', detail: 'Photo album', state: 'scheduled' },
+          { provider: 'instagram', profileId: 'prof_ig_street', handle: '@street_alt', detail: '1:1 · IG Login 60d', state: 'scheduled' },
+          { provider: 'pinterest', profileId: 'prof_pin_sandbox', handle: '@finepost_lab', detail: 'Sandbox · Crop QA', state: 'scheduled' },
+        ],
+      },
+    ],
+  };
+
+  const variantDescriptions = {
+    A: '<strong>Вариант A (Tabs + Month Grid)</strong>: классические вкладки площадок в Settings и полная сетка месяца в Schedule. Плюс — привычно; минус — при нескольких профилях больше скролла, а в сетке месяца сложнее сразу увидеть замороженные профили и баннер Missed.',
+    B: '<strong>Вариант B (Cards + Slide-Over Drawer + Agenda Timeline — Рекомендуемый)</strong>: единый язык с утверждённым Вариантом B из 7.1. Карточки профилей сразу показывают режим (Unified SUAT vs Legacy), статус и права, а Slide-Over Drawer даёт чистую настройку, Reconnect Guard и Advanced без скролла. В Schedule — мини-календарь, приоритетный блок Missed и лента с замороженными чипами профилей.',
+    C: '<strong>Вариант C (Compact 3-Pane Split)</strong>: плотный трёхколоночный интерфейс для 10+ аккаунтов. Плюс — всё на одном экране без дровера; минус — тесноват на окнах 900–1280 px и при масштабе шрифта 2.0×.',
+  };
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const profileById = (id) => state.profiles.find((p) => p.id === id);
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  function providerTag(p) {
+    return p === 'telegram' ? ['TG', 'p-tg', 'Telegram']
+      : p === 'instagram' ? ['IG', 'p-ig', 'Instagram']
+      : ['PIN', 'p-pin', 'Pinterest'];
+  }
+
+  function statusBadge(status) {
+    if (status === 'connected') return '<span class="badge ok"><span class="dot ok"></span>Connected</span>';
+    if (status === 'revoked') return '<span class="badge err"><span class="dot err"></span>Revoked · Reconnect</span>';
+    if (status === 'disconnected') return '<span class="badge neutral"><span class="dot muted"></span>Disconnected</span>';
+    return '<span class="badge warn"><span class="dot warn"></span>Needs Reconnect</span>';
+  }
+
+  function syncTopStatus() {
+    const defIg = profileById(state.activeDefaultProfiles.instagram);
+    const pill = $('#active-ig-pill');
+    const dotClass = defIg.status === 'connected' ? 'ok' : 'err';
+    pill.innerHTML = `<span class="dot ${dotClass}"></span>Default IG: ${defIg.handle}`;
+    const missed = state.schedules.filter((s) => s.status === 'missed').length;
+    const badge = $('#missed-count');
+    badge.textContent = String(missed);
+    badge.style.display = missed > 0 ? 'grid' : 'none';
+    $('#ru-variant-desc').innerHTML = variantDescriptions[state.variant];
+  }
+
+  function renderProfileDrawer(p) {
+    if (!p) return '';
+    const [abbr, cls, label] = providerTag(p.provider);
+    const isDefault = state.activeDefaultProfiles[p.provider] === p.id;
+    const isIg = p.provider === 'instagram';
+    const isUnified = p.igAuthMode === 'facebookBusinessSystemUser';
+
+    let reconnectBanner = '';
+    if (state.reconnectAlert && state.reconnectAlert.profileId === p.id) {
+      reconnectBanner = `<div class="callout ${state.reconnectAlert.kind}">
+        <strong>${state.reconnectAlert.title}</strong>
+        <span>${state.reconnectAlert.text}</span>
+      </div>`;
+    }
+
+    const revokedCallout = p.status === 'revoked' ? `
+      <div class="callout err">
+        <strong>Access revoked (Graph 190 / HTTP 401)</strong>
+        <span>Only targets bound to <strong>${p.handle}</strong> are paused. Telegram &amp; Pinterest remain scheduled; published posts will not duplicate.</span>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <button class="btn btn-primary btn-sm" data-action="reconnect-same" data-id="${p.id}">Reconnect ${p.handle}</button>
+          <button class="btn btn-outlined btn-sm" data-action="disconnect" data-id="${p.id}">Disconnect</button>
+        </div>
+      </div>` : '';
+
+    const igModeSection = isIg ? `
+      <div class="field">
+        <label>Instagram API Mode (explicit — never inferred from token prefix)</label>
+        <div class="seg-row">
+          <button class="seg-opt ${isUnified ? 'active' : ''}" data-action="set-ig-mode" data-id="${p.id}" data-mode="facebookBusinessSystemUser">
+            <span class="t">Unified Login (SUAT)</span>
+            <span class="d">graph.facebook.com · Never expiry</span>
+          </button>
+          <button class="seg-opt ${!isUnified ? 'active' : ''}" data-action="set-ig-mode" data-id="${p.id}" data-mode="instagramLogin">
+            <span class="t">Instagram Login</span>
+            <span class="d">graph.instagram.com · 60d refresh</span>
+          </button>
+        </div>
+      </div>
+      <div class="callout ${isUnified ? '' : 'ok'}">
+        <strong>${isUnified ? 'Meta Facebook Login for Business · System User Token' : 'Legacy Instagram Login (preserved compatibility)'}</strong>
+        <span class="muted">${isUnified
+          ? 'Uses graph.facebook.com. /me returns System User, so IG Account ID is verified via GET /{ig-user-id}. Auto-refresh & synthetic 55d expiry are disabled; token can still be revoked in Meta Business Settings. Minimal scopes: instagram_basic, instagram_content_publish, instagram_manage_insights (no ads, DM or comments).'
+          : 'Uses graph.instagram.com/v22.0 with /me and automatic 60-day ig_refresh_token rotation.'}</span>
+      </div>
+      <div class="field">
+        <label>Instagram Professional Account ID (immutable identity)</label>
+        <input class="input-box mono" value="${p.externalAccountId}" readonly />
+      </div>
+      <div class="field">
+        <label>${isUnified ? 'System-User Access Token (SecretVault)' : 'Long-Lived Access Token (SecretVault)'}</label>
+        <input class="input-box mono" type="password" value="••••••••••••••••••••••••" readonly />
+      </div>
+    ` : p.provider === 'pinterest' ? `
+      <div class="field">
+        <label>Verified Pinterest Account ID (GET /v5/user_account · id)</label>
+        <input class="input-box mono" value="${p.externalAccountId}" readonly />
+      </div>
+      <div class="callout">
+        <strong>Access Tier: ${p.tier}</strong>
+        <span class="muted">${p.tier === 'Standard'
+          ? 'Public pins & analytics via api.pinterest.com/v5. Board cache isolated to (profileId, Standard).'
+          : 'Sandbox pins only via api-sandbox.pinterest.com/v5. Isolated from Standard board cache & duplicate index.'}</span>
+      </div>
+      <div class="field">
+        <label>Cached Boards (${p.boards.length} isolated to this profile)</label>
+        <div style="display:flex;flex-wrap:wrap;gap:5px">
+          ${p.boards.map((b) => `<span class="badge neutral">${b}</span>`).join('')}
+        </div>
+      </div>
+    ` : `
+      <div class="callout">
+        <strong>Personal Bot (default — zero server relay)</strong>
+        <span class="muted">getUpdates offset &amp; automatic-forward cache are isolated per verified bot ID. Originals ≤50 MB upload directly from this device.</span>
+      </div>
+      <div class="field">
+        <label>Verified Bot &amp; Channel Binding</label>
+        <input class="input-box mono" value="${p.externalAccountId}" readonly />
+      </div>
+    `;
+
+    const publicOAuthPreview = p.provider !== 'telegram' ? `
+      <div class="callout">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <strong>One-Click Browser Sign-In</strong>
+          <span class="badge primary">Stage 8 · Planned</span>
+        </div>
+        <span class="muted">Public users will click "Connect ${label}" to authorize in the system browser without registering a developer app, App Secret, or personal R2 bucket. Local drafts remain 100% offline.</span>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <button class="btn btn-tonal btn-sm" disabled style="opacity:0.65;cursor:not-allowed">Connect ${label} in Browser (Stage 8)</button>
+        </div>
+      </div>` : '';
+
+    return `
+      <aside class="drawer" aria-label="Profile inspector">
+        <div class="drawer-head">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span class="platform-dot ${cls}">${abbr}</span>
+            <div style="min-width:0">
+              <div style="font-weight:650;font-size:14px">${p.displayName}</div>
+              <div class="mono muted">${p.handle} · ${p.id}</div>
+            </div>
+          </div>
+          ${state.variant === 'B' ? `<button class="icon-btn" data-action="close-drawer" aria-label="Close drawer">×</button>` : ''}
+        </div>
+        <div class="drawer-body">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+            ${statusBadge(p.status)}
+            ${isDefault ? '<span class="badge primary">Default for new drafts</span>' : `<button class="btn btn-outlined btn-sm" data-action="set-default" data-id="${p.id}">Set as Default</button>`}
+            <span class="badge neutral">${p.expiresText}</span>
+          </div>
+
+          ${revokedCallout}
+          ${reconnectBanner}
+          ${igModeSection}
+
+          <div class="field">
+            <label>Known Scopes &amp; Allowed Actions</label>
+            <div style="display:flex;flex-wrap:wrap;gap:5px">
+              ${p.capabilities.map((c) => `<span class="badge ok">${c}</span>`).join('')}
+              ${p.scopes.map((s) => `<span class="badge neutral mono">${s}</span>`).join('')}
+            </div>
+          </div>
+
+          ${publicOAuthPreview}
+
+          <details class="accordion">
+            <summary>Advanced · Own Developer Keys &amp; Vault Scope <span>▾</span></summary>
+            <div class="accordion-body">
+              <div class="field">
+                <label>Scoped SecretVault Namespace (OS Keyring / AES-256-GCM)</label>
+                <input class="input-box mono" value="${p.vaultPrefix}" readonly />
+              </div>
+              <span class="muted" style="font-size:11.5px">Tokens are never stored in SQLite, snapshots, metrics, or logs. Client-side App Secret is only used in Advanced manual refresh (Pinterest) and never bundled into FinePost binaries.</span>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <button class="btn btn-outlined btn-sm" data-action="test-conn" data-id="${p.id}">Test Connection</button>
+                <button class="btn btn-outlined btn-sm" data-action="reconnect-same" data-id="${p.id}">Reconnect</button>
+                <button class="btn btn-danger btn-sm" data-action="disconnect" data-id="${p.id}">Disconnect</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </aside>
+    `;
+  }
+
+  function renderProfileCard(p) {
+    const [abbr, cls] = providerTag(p.provider);
+    const selected = state.selectedProfileId === p.id;
+    const isDefault = state.activeDefaultProfiles[p.provider] === p.id;
+    const modeChip = p.provider === 'instagram'
+      ? (p.igAuthMode === 'facebookBusinessSystemUser'
+          ? '<span class="badge primary">Unified · SUAT</span>'
+          : '<span class="badge neutral">IG Login · 60d</span>')
+      : p.provider === 'pinterest'
+      ? `<span class="badge ${p.tier === 'Standard' ? 'primary' : 'warn'}">${p.tier}</span>`
+      : '<span class="badge neutral">Personal Bot</span>';
+
+    return `
+      <article class="card selectable ${selected ? 'selected' : ''}" data-action="select-profile" data-id="${p.id}" tabindex="0">
+        <div class="profile-card-inner">
+          <div class="profile-row">
+            <div style="display:flex;gap:10px;align-items:center;min-width:0">
+              <span class="platform-dot ${cls}">${abbr}</span>
+              <div style="min-width:0">
+                <div style="font-weight:650;font-size:13.5px">${p.displayName} ${isDefault ? '<span class="badge primary" style="margin-left:4px">Default</span>' : ''}</div>
+                <div class="muted" style="font-size:12px">${p.handle}</div>
+              </div>
+            </div>
+            ${statusBadge(p.status)}
+          </div>
+          <div class="profile-meta">
+            ${modeChip}
+            ${p.capabilities.map((c) => `<span class="badge neutral">${c}</span>`).join('')}
+          </div>
+          <div class="mono muted" style="font-size:11px">ID: ${p.externalAccountId} · ${p.expiresText}</div>
+          <div class="profile-actions">
+            ${!isDefault ? `<button class="btn btn-outlined btn-sm" data-action="set-default" data-id="${p.id}">Set Default</button>` : ''}
+            <button class="btn btn-outlined btn-sm" data-action="test-conn" data-id="${p.id}">Test</button>
+            <button class="btn btn-outlined btn-sm" data-action="reconnect-same" data-id="${p.id}">Reconnect</button>
+            <button class="btn btn-danger btn-sm" data-action="disconnect" data-id="${p.id}">Disconnect</button>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderSettingsView() {
+    const selected = profileById(state.selectedProfileId) || state.profiles[0];
+
+    if (state.variant === 'A') {
+      const tab = state.classicPlatformTab;
+      const list = state.profiles.filter((p) => p.provider === tab);
+      const tabSelected = list.find((p) => p.id === state.selectedProfileId) || list[0];
+      return `
+        <div class="workspace-main">
+          <div class="section-head">
+            <div>
+              <h2>Connected Accounts &amp; Platform Settings</h2>
+              <p>Classic per-platform tabs · Isolated SecretVault keys &amp; explicit Instagram Unified Login mode</p>
+            </div>
+            <button class="btn btn-primary" data-action="add-profile">+ Add Profile</button>
+          </div>
+          <div class="classic-tabs">
+            ${['instagram', 'pinterest', 'telegram'].map((p) => `
+              <button class="classic-tab ${tab === p ? 'active' : ''}" data-action="classic-tab" data-tab="${p}">
+                ${p === 'instagram' ? 'Instagram (2)' : p === 'pinterest' ? 'Pinterest (2)' : 'Telegram (2)'}
+              </button>`).join('')}
+          </div>
+          <div class="profile-grid">
+            ${list.map(renderProfileCard).join('')}
+          </div>
+          <div class="card" style="padding:16px">
+            <h3 style="font-size:14px;margin-bottom:10px">Inline Configuration · ${tabSelected.displayName} (${tabSelected.handle})</h3>
+            <p class="muted" style="font-size:12px;margin-bottom:10px">In Variant A, editing happens inline below the cards (more vertical scroll when managing multiple profiles + staging + AI).</p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">
+              <div class="field"><label>External Account ID</label><input class="input-box mono" value="${tabSelected.externalAccountId}" readonly></div>
+              <div class="field"><label>Vault Namespace</label><input class="input-box mono" value="${tabSelected.vaultPrefix}" readonly></div>
+              <div class="field"><label>Auth Mode</label><input class="input-box" value="${tabSelected.igAuthMode || tabSelected.tier || 'Personal Bot'}" readonly></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (state.variant === 'C') {
+      return `
+        <div class="workspace-main">
+          <div class="section-head">
+            <div>
+              <h2>Accounts &amp; Credentials</h2>
+              <p>Compact 3-pane split for high profile counts</p>
+            </div>
+            <button class="btn btn-primary btn-sm" data-action="add-profile">+ Add Profile</button>
+          </div>
+          <div class="compact-split">
+            <div class="compact-col">
+              <div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase">Providers</div>
+              ${['instagram', 'pinterest', 'telegram'].map((prov) => {
+                const cnt = state.profiles.filter((x) => x.provider === prov).length;
+                const [, cls, label] = providerTag(prov);
+                return `<div class="table-row" data-action="classic-tab" data-tab="${prov}">
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span style="font-weight:600;font-size:12.5px">${label}</span>
+                    <span class="badge neutral">${cnt}</span>
+                  </div>
+                  <span class="muted" style="font-size:11px">Default: ${profileById(state.activeDefaultProfiles[prov]).handle}</span>
+                </div>`;
+              }).join('')}
+            </div>
+            <div class="compact-col">
+              <div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase">All Profiles (6)</div>
+              ${state.profiles.map((p) => `
+                <div class="table-row ${p.id === selected.id ? 'selected' : ''}" data-action="select-profile" data-id="${p.id}" tabindex="0">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                    <strong style="font-size:12.5px">${p.displayName} · <span class="muted">${p.handle}</span></strong>
+                    ${statusBadge(p.status)}
+                  </div>
+                  <div class="mono muted" style="font-size:11px">${p.externalAccountId} · ${p.expiresText}</div>
+                </div>`).join('')}
+            </div>
+            <div class="compact-col" style="padding:0;overflow:hidden">
+              ${renderProfileDrawer(selected).replace('class="drawer"', 'style="width:100%;border-left:none;height:100%;display:flex;flex-direction:column"')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Variant B (Recommended)
+    const groups = [
+      ['instagram', 'Instagram · Unified Login (SUAT) & Legacy Login'],
+      ['pinterest', 'Pinterest · API v5 (Isolated Boards & Tier)'],
+      ['telegram', 'Telegram · Personal Bots (Isolated getUpdates)'],
+    ];
+    return `
+      <div class="workspace-main">
+        <div class="section-head">
+          <div>
+            <h2>Connected Profiles</h2>
+            <p>Each profile owns an immutable local ID, isolated SecretVault keys, and verified account identity. Local editing works offline without any account.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-outlined" data-action="migrate-check">Vault Migration: v3 Verified</button>
+            <button class="btn btn-primary" data-action="add-profile">+ Add Profile</button>
+          </div>
+        </div>
+
+        ${groups.map(([prov, heading]) => {
+          const [abbr, cls] = providerTag(prov);
+          const items = state.profiles.filter((p) => p.provider === prov);
+          return `
+            <section class="platform-group">
+              <div class="group-header">
+                <div class="group-title">
+                  <span class="platform-dot ${cls}">${abbr}</span>
+                  <span>${heading}</span>
+                  <span class="badge neutral">${items.length} profiles</span>
+                </div>
+              </div>
+              <div class="profile-grid">
+                ${items.map(renderProfileCard).join('')}
+              </div>
+            </section>
+          `;
+        }).join('')}
+      </div>
+      ${state.drawerOpen ? renderProfileDrawer(selected) : ''}
+    `;
+  }
+
+  function renderScheduleTargetChip(t) {
+    const prof = profileById(t.profileId);
+    const revoked = prof && prof.status === 'revoked';
+    const [abbr] = providerTag(t.provider);
+    return `
+      <span class="target-chip ${revoked ? 'revoked' : 'ok'}" title="Bound to immutable profileId ${t.profileId}">
+        <span>&#128274;</span>
+        <strong>${abbr}:</strong>
+        <span>${t.handle}</span>
+        ${revoked ? '<strong>· Revoked</strong>' : `<span class="muted">· ${t.detail}</span>`}
+      </span>
+    `;
+  }
+
+  function renderScheduleDrawer(sched) {
+    if (!sched) return '';
+    const hasRevoked = sched.targets.some((t) => profileById(t.profileId)?.status === 'revoked');
+    return `
+      <aside class="drawer" aria-label="Scheduled post inspector">
+        <div class="drawer-head">
+          <div>
+            <div style="font-weight:650;font-size:14px">${sched.title}</div>
+            <div class="muted" style="font-size:12px">${sched.dueLabel}</div>
+          </div>
+          <button class="icon-btn" data-action="close-drawer" aria-label="Close drawer">×</button>
+        </div>
+        <div class="drawer-body">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${sched.status === 'missed'
+              ? '<span class="badge warn"><span class="dot warn"></span>Missed while app was closed</span>'
+              : '<span class="badge primary"><span class="dot ok"></span>Scheduled · Single Timer</span>'}
+            <span class="badge neutral">Immutable Snapshot Locked</span>
+          </div>
+
+          ${hasRevoked ? `
+            <div class="callout err">
+              <strong>1 target blocked: Instagram access revoked</strong>
+              <span>When dispatched, Telegram and Pinterest proceed normally; only the revoked Instagram target pauses with Needs Reconnect. Partial retry never duplicates published platforms.</span>
+            </div>` : ''}
+
+          <div class="callout">
+            <strong>Profile Binding Frozen at Schedule Time</strong>
+            <span class="muted">Switching the default profile in Studio (currently <strong>${profileById(state.activeDefaultProfiles.instagram).handle}</strong>) does not alter this scheduled post's recipients.</span>
+          </div>
+
+          <div class="field">
+            <label>Frozen Targets (schedule_targets)</label>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              ${sched.targets.map((t) => {
+                const prof = profileById(t.profileId);
+                const rev = prof?.status === 'revoked';
+                return `<div class="card" style="padding:10px;border-color:${rev ? 'var(--err)' : 'var(--outline-var)'}">
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <strong style="font-size:12.5px">${t.provider.toUpperCase()} · ${t.handle}</strong>
+                    ${rev ? '<span class="badge err">Needs Reconnect</span>' : '<span class="badge ok">Ready</span>'}
+                  </div>
+                  <div class="mono muted" style="font-size:11px;margin-top:3px">profileId: ${t.profileId} · ${t.detail}</div>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px;border-top:1px solid var(--outline-var)">
+            ${sched.status === 'missed'
+              ? `<button class="btn btn-primary" data-action="sched-publish" data-id="${sched.id}">Publish Now</button>`
+              : `<button class="btn btn-tonal" data-action="sched-publish" data-id="${sched.id}">Run Early</button>`}
+            <button class="btn btn-outlined" data-action="sched-reschedule" data-id="${sched.id}">Reschedule (+2h)</button>
+            <button class="btn btn-danger" data-action="sched-cancel" data-id="${sched.id}">Cancel</button>
+          </div>
+        </div>
+      </aside>
+    `;
+  }
+
+  function renderScheduleView() {
+    const selected = state.schedules.find((s) => s.id === state.selectedScheduleId) || state.schedules[0];
+    const missed = state.schedules.filter((s) => s.status === 'missed');
+
+    const missedBanner = missed.length ? `
+      <div class="missed-banner">
+        <div>
+          <strong style="font-size:13px">${missed.length} scheduled post missed while FinePost was closed</strong>
+          <div class="muted" style="font-size:12px">FinePost never auto-fires overdue posts without confirmation. Review each item: Publish now, Reschedule, or Cancel.</div>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-primary btn-sm" data-action="sched-publish" data-id="${missed[0].id}">Publish Now</button>
+          <button class="btn btn-outlined btn-sm" data-action="sched-reschedule" data-id="${missed[0].id}">Reschedule</button>
+          <button class="btn btn-danger btn-sm" data-action="sched-cancel" data-id="${missed[0].id}">Cancel</button>
+        </div>
+      </div>` : '';
+
+    const schedCard = (s) => `
+      <article class="card selectable ${selected && selected.id === s.id ? 'selected' : ''}" data-action="select-sched" data-id="${s.id}" tabindex="0">
+        <div class="sched-card">
+          <div class="thumb-art" style="background:${s.gradient}">IMG</div>
+          <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong style="font-size:13.5px">${s.title}</strong>
+              ${s.status === 'missed'
+                ? '<span class="badge warn">Missed</span>'
+                : '<span class="badge primary">Scheduled</span>'}
+            </div>
+            <div class="muted" style="font-size:12px">${s.dueLabel}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px">
+              ${s.targets.map(renderScheduleTargetChip).join('')}
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;align-items:flex-end">
+            ${s.status === 'missed'
+              ? `<button class="btn btn-primary btn-sm" data-action="sched-publish" data-id="${s.id}">Publish Now</button>`
+              : `<button class="btn btn-outlined btn-sm" data-action="sched-reschedule" data-id="${s.id}">Reschedule</button>`}
+            <button class="btn btn-outlined btn-sm" data-action="sched-cancel" data-id="${s.id}">Cancel</button>
+          </div>
+        </div>
+      </article>
+    `;
+
+    if (state.variant === 'A') {
+      const days = Array.from({ length: 14 }, (_, i) => 22 + i);
+      return `
+        <div class="workspace-main">
+          <div class="section-head">
+            <div>
+              <h2>Schedule · Month Grid (Variant A)</h2>
+              <p>Single in-app timer until nearest due post · 0% idle CPU · No background polling</p>
+            </div>
+            <button class="btn btn-primary">+ Schedule Group</button>
+          </div>
+          ${missedBanner}
+          <div class="month-grid">
+            ${days.map((d) => {
+              const items = state.schedules.filter((s) => s.day === d);
+              return `<div class="month-day ${state.selectedMonthDay === d ? 'selected' : ''}" data-action="select-day" data-day="${d}">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:650">
+                  <span>Dec ${d}</span>
+                  ${items.length ? `<span class="badge primary">${items.length}</span>` : ''}
+                </div>
+                ${items.map((s) => `<div class="badge ${s.status === 'missed' ? 'warn' : 'neutral'}" style="overflow:hidden;text-overflow:ellipsis;max-width:100%">${s.title.slice(0, 18)}…</div>`).join('')}
+              </div>`;
+            }).join('')}
+          </div>
+          <div class="agenda-list">${state.schedules.map(schedCard).join('')}</div>
+        </div>
+      `;
+    }
+
+    if (state.variant === 'C') {
+      return `
+        <div class="workspace-main">
+          <div class="section-head">
+            <div>
+              <h2>Schedule Queue (Variant C · Compact Split)</h2>
+              <p>One timer to next due post · Frozen profile bindings</p>
+            </div>
+          </div>
+          ${missedBanner}
+          <div class="compact-split">
+            <div class="compact-col">
+              <div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase">Queue Filters</div>
+              <div class="table-row selected"><strong>All Queued (${state.schedules.length})</strong><span class="muted" style="font-size:11px">Next in 2h 14m</span></div>
+              <div class="table-row"><strong>Missed (${missed.length})</strong><span class="muted" style="font-size:11px">Requires action</span></div>
+              <div class="table-row"><strong>Blocked by Auth</strong><span class="muted" style="font-size:11px">Revoked targets only</span></div>
+            </div>
+            <div class="compact-col">
+              <div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase">Upcoming &amp; Missed</div>
+              ${state.schedules.map((s) => `
+                <div class="table-row ${selected && selected.id === s.id ? 'selected' : ''}" data-action="select-sched" data-id="${s.id}" tabindex="0">
+                  <div style="display:flex;justify-content:space-between"><strong>${s.title}</strong><span class="badge ${s.status === 'missed' ? 'warn' : 'primary'}">${s.status}</span></div>
+                  <div class="muted" style="font-size:11px">${s.dueLabel}</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:4px">${s.targets.map(renderScheduleTargetChip).join('')}</div>
+                </div>`).join('')}
+            </div>
+            <div class="compact-col" style="padding:0;overflow:hidden">
+              ${selected ? renderScheduleDrawer(selected).replace('class="drawer"', 'style="width:100%;border-left:none;height:100%;display:flex;flex-direction:column"') : '<div style="padding:14px" class="muted">No scheduled items</div>'}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Variant B (Recommended)
+    const calCells = Array.from({ length: 28 }, (_, i) => i + 1);
+    return `
+      <div class="workspace-main">
+        <div class="section-head">
+          <div>
+            <h2>Schedule Queue</h2>
+            <p>Single timer armed for the nearest post (0% idle CPU) · Targets stay bound to their original profile even when you switch accounts</p>
+          </div>
+          <button class="btn btn-primary">+ Schedule Active Group</button>
+        </div>
+        ${missedBanner}
+        <div class="schedule-grid-b">
+          <div class="mini-cal">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong style="font-size:13px">December 2026</strong>
+              <span class="badge neutral">UTC+3</span>
+            </div>
+            <div class="cal-days">
+              ${['M','T','W','T','F','S','S'].map((d) => `<span class="muted" style="font-weight:650">${d}</span>`).join('')}
+              ${calCells.map((d) => {
+                const isToday = d === 26;
+                const hasMissed = d === 26 && missed.length > 0;
+                const hasPost = d === 26 || d === 27;
+                return `<span class="cal-cell ${isToday ? 'today' : ''} ${hasPost ? 'has-post' : ''} ${hasMissed ? 'missed' : ''}">${d}</span>`;
+              }).join('')}
+            </div>
+            <div class="callout" style="margin-top:4px">
+              <strong style="font-size:11.5px">Power &amp; Offline Guarantee</strong>
+              <span class="muted" style="font-size:11px">No background daemon or polling. One Dart timer sleeps until 23:30. Closed-window posts appear as Missed.</span>
+            </div>
+          </div>
+          <div class="agenda-list">
+            ${state.schedules.length ? state.schedules.map(schedCard).join('') : '<div class="card" style="padding:24px;text-align:center" class="muted">Queue is empty.</div>'}
+          </div>
+        </div>
+      </div>
+      ${state.drawerOpen && selected ? renderScheduleDrawer(selected) : ''}
+    `;
+  }
+
+  function renderStudioView() {
+    const defIg = profileById(state.activeDefaultProfiles.instagram);
+    const defPin = profileById(state.activeDefaultProfiles.pinterest);
+    const defTg = profileById(state.activeDefaultProfiles.telegram);
+    const igProfiles = state.profiles.filter((p) => p.provider === 'instagram');
+    const pinProfiles = state.profiles.filter((p) => p.provider === 'pinterest');
+    const tgProfiles = state.profiles.filter((p) => p.provider === 'telegram');
+
+    return `
+      <div class="workspace-main">
+        <div class="section-head">
+          <div>
+            <h2>Studio · Platform Lab (Variant F) + Per-Post Profile Picker</h2>
+            <p>Each platform draft selects one target profile. Changing Pinterest profile immediately switches to that profile's isolated board cache.</p>
+          </div>
+          <span class="badge primary">1 profile per platform per post</span>
+        </div>
+
+        <div class="studio-grid">
+          <div class="strip-col">
+            <div class="strip-card active">
+              <div class="thumb-art" style="width:100%;height:58px;background:linear-gradient(135deg,#8c4d10,#ffb77c)">4</div>
+              <span style="font-size:11px;font-weight:650">Golden Hour</span>
+            </div>
+            <div class="strip-card">
+              <div class="thumb-art" style="width:100%;height:58px;background:linear-gradient(135deg,#1d4e4a,#84d6be)">6</div>
+              <span style="font-size:11px">Alpine Mist</span>
+            </div>
+            <div class="strip-card">
+              <div class="thumb-art" style="width:100%;height:58px;background:linear-gradient(135deg,#1b1f3b,#7cd8ff)">3</div>
+              <span style="font-size:11px">Neon Study</span>
+            </div>
+          </div>
+
+          <div class="studio-editor">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong style="font-size:14px">Golden Hour Portraits · Target Profiles</strong>
+              <span class="badge ok">EXIF GPS Stripped</span>
+            </div>
+
+            <div class="field">
+              <label>Telegram Target Profile</label>
+              <select class="input-box" data-action="pick-default" data-prov="telegram">
+                ${tgProfiles.map((p) => `<option value="${p.id}" ${p.id === defTg.id ? 'selected' : ''}>${p.displayName} (${p.handle})</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="field">
+              <label>Instagram Target Profile ${defIg.status === 'revoked' ? '— Revoked!' : ''}</label>
+              <select class="input-box" data-action="pick-default" data-prov="instagram" style="border-color:${defIg.status === 'revoked' ? 'var(--err)' : 'var(--outline-var)'}">
+                ${igProfiles.map((p) => `<option value="${p.id}" ${p.id === defIg.id ? 'selected' : ''}>${p.displayName} (${p.handle} · ${p.igAuthMode === 'facebookBusinessSystemUser' ? 'Unified SUAT' : 'IG Login 60d'})</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="field">
+              <label>Pinterest Target Profile &amp; Isolated Board Cache</label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <select class="input-box" data-action="pick-default" data-prov="pinterest">
+                  ${pinProfiles.map((p) => `<option value="${p.id}" ${p.id === defPin.id ? 'selected' : ''}>${p.displayName} (${p.tier})</option>`).join('')}
+                </select>
+                <select class="input-box">
+                  ${defPin.boards.map((b) => `<option>${b}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div class="callout">
+              <strong>Schedule or Publish Now</strong>
+              <span class="muted">Clicking "Schedule…" freezes these exact profileIds into <code>schedule_targets</code>. Later profile switches won't affect queued posts.</span>
+            </div>
+
+            <div style="display:flex;gap:8px;margin-top:auto;padding-top:10px;border-top:1px solid var(--outline-var)">
+              <button class="btn btn-primary" data-action="toast-demo" data-msg="Publish uses frozen target profileIds (no cross-account leakage)">Publish Now</button>
+              <button class="btn btn-tonal" data-action="goto-schedule">Schedule…</button>
+            </div>
+          </div>
+
+          <div class="studio-preview">
+            <div class="phone-frame">
+              <div style="display:flex;align-items:center;justify-content:space-between">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span class="platform-dot p-ig">IG</span>
+                  <div>
+                    <div style="font-size:12px;font-weight:650">${defIg.handle}</div>
+                    <div class="muted" style="font-size:10.5px">${defIg.igAuthMode === 'facebookBusinessSystemUser' ? 'Unified Login · SUAT' : 'Instagram Login · 60d'}</div>
+                  </div>
+                </div>
+                ${statusBadge(defIg.status)}
+              </div>
+              <div style="height:200px;border-radius:12px;background:linear-gradient(135deg,#8c4d10,#ffb77c);display:grid;place-items:center;color:#fff;font-weight:650;font-size:13px">4:5 Live Crop Preview</div>
+              <div style="font-size:12px"><strong>${defIg.handle}</strong> Warm light cutting across the stone arcade before dusk. <span class="muted">#goldenhour #streetphotography</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function render() {
+    syncTopStatus();
+    $$('.v-tab').forEach((b) => b.classList.toggle('active', b.dataset.variant === state.variant));
+    $$('.ctx-btn').forEach((b) => b.classList.toggle('active', b.dataset.ctx === state.ctx));
+    $$('.rail-item').forEach((b) => b.classList.toggle('active', b.dataset.ctx === state.ctx));
+
+    const ws = $('#workspace');
+    if (state.ctx === 'settings') ws.innerHTML = renderSettingsView();
+    else if (state.ctx === 'schedule') ws.innerHTML = renderScheduleView();
+    else ws.innerHTML = renderStudioView();
+  }
+
+  // Event delegation
+  document.addEventListener('click', (e) => {
+    const vTab = e.target.closest('.v-tab');
+    if (vTab) { state.variant = vTab.dataset.variant; state.drawerOpen = true; render(); return; }
+
+    const ctxBtn = e.target.closest('[data-ctx]');
+    if (ctxBtn) {
+      if (ctxBtn.dataset.ctx === 'history') {
+        showToast('History (Stage 7.1 Variant B) is already implemented — targets keep immutable profileId');
+        return;
+      }
+      state.ctx = ctxBtn.dataset.ctx;
+      state.drawerOpen = true;
+      render();
+      return;
+    }
+
+    const act = e.target.closest('[data-action]');
+    if (!act) return;
+    const action = act.dataset.action;
+    const id = act.dataset.id;
+
+    if (action === 'select-profile') {
+      state.selectedProfileId = id;
+      state.drawerOpen = true;
+      render();
+    } else if (action === 'close-drawer') {
+      state.drawerOpen = false;
+      render();
+    } else if (action === 'classic-tab') {
+      state.classicPlatformTab = act.dataset.tab;
+      const first = state.profiles.find((p) => p.provider === state.classicPlatformTab);
+      if (first) state.selectedProfileId = first.id;
+      render();
+    } else if (action === 'set-ig-mode') {
+      const p = profileById(id);
+      if (p) {
+        p.igAuthMode = act.dataset.mode;
+        p.expiresText = p.igAuthMode === 'facebookBusinessSystemUser'
+          ? 'No expiry (revocable)'
+          : 'Refreshes in 55d (60d window)';
+        p.scopes = p.igAuthMode === 'facebookBusinessSystemUser'
+          ? ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights']
+          : ['instagram_business_basic', 'instagram_business_content_publish', 'instagram_business_manage_insights'];
+        showToast(`Instagram mode set explicitly to ${p.igAuthMode}`);
+        render();
+      }
+    } else if (action === 'set-default') {
+      e.stopPropagation();
+      const p = profileById(id);
+      if (p) {
+        state.activeDefaultProfiles[p.provider] = p.id;
+        showToast(`Default ${p.provider} switched to ${p.handle} — scheduled posts keep their frozen profiles`);
+        render();
+      }
+    } else if (action === 'test-conn') {
+      e.stopPropagation();
+      const p = profileById(id);
+      showToast(p.status === 'revoked'
+        ? `${p.handle}: HTTP 401 / Graph 190 — Token revoked, reconnect required`
+        : `${p.handle}: Verified externalAccountId ${p.externalAccountId}`);
+    } else if (action === 'reconnect-same') {
+      e.stopPropagation();
+      const p = profileById(id);
+      p.status = 'connected';
+      state.reconnectAlert = {
+        profileId: p.id,
+        kind: 'ok',
+        title: 'Reconnect verified — externalAccountId matched',
+        text: `Confirmed ${p.externalAccountId} (${p.handle}). Credentials rotated cleanly without altering history.`,
+      };
+      showToast(`Reconnected ${p.handle} (ID matched)`);
+      render();
+    } else if (action === 'disconnect') {
+      e.stopPropagation();
+      const p = profileById(id);
+      p.status = 'disconnected';
+      state.reconnectAlert = {
+        profileId: p.id,
+        kind: 'warn',
+        title: 'Profile disconnected',
+        text: `Scoped Vault keys (${p.vaultPrefix}) removed. History remains readable; queued targets for ${p.handle} paused.`,
+      };
+      showToast(`Disconnected ${p.handle} — other profiles unaffected`);
+      render();
+    } else if (action === 'add-profile') {
+      showToast('Add Profile opens clean drawer for Manual / Unified SUAT (and Stage 8 Browser OAuth later)');
+    } else if (action === 'migrate-check') {
+      showToast('Legacy keys copied to v3.<provider>.<profileId>.*, read-back verified; legacy null-profile runs blocked from auto-retry');
+    } else if (action === 'select-sched') {
+      state.selectedScheduleId = id;
+      state.drawerOpen = true;
+      render();
+    } else if (action === 'select-day') {
+      state.selectedMonthDay = Number(act.dataset.day);
+      render();
+    } else if (action === 'sched-publish') {
+      e.stopPropagation();
+      const idx = state.schedules.findIndex((s) => s.id === id);
+      if (idx >= 0) {
+        const item = state.schedules[idx];
+        const revoked = item.targets.some((t) => profileById(t.profileId)?.status === 'revoked');
+        state.schedules.splice(idx, 1);
+        showToast(revoked
+          ? 'Dispatched non-revoked targets; paused revoked IG target without duplicating successful ones'
+          : `Dispatched "${item.title}" using its frozen profileIds`);
+        render();
+      }
+    } else if (action === 'sched-reschedule') {
+      e.stopPropagation();
+      const item = state.schedules.find((s) => s.id === id);
+      if (item) {
+        item.status = 'scheduled';
+        item.dueLabel = 'Tomorrow · 09:00 (rescheduled)';
+        item.day = 27;
+        showToast(`Rescheduled "${item.title}" — timer re-armed`);
+        render();
+      }
+    } else if (action === 'sched-cancel') {
+      e.stopPropagation();
+      const idx = state.schedules.findIndex((s) => s.id === id);
+      if (idx >= 0) {
+        const [removed] = state.schedules.splice(idx, 1);
+        showToast(`Cancelled "${removed.title}"`);
+        render();
+      }
+    } else if (action === 'goto-schedule') {
+      state.ctx = 'schedule';
+      state.drawerOpen = true;
+      render();
+    } else if (action === 'toast-demo') {
+      showToast(act.dataset.msg);
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest('[data-action="pick-default"]');
+    if (sel) {
+      state.activeDefaultProfiles[sel.dataset.prov] = sel.value;
+      const p = profileById(sel.value);
+      showToast(`Draft target switched to ${p.displayName} (${p.handle})`);
+      render();
+    }
+  });
+
+  // Theme & simulation buttons
+  const root = document.documentElement;
+  $('#btn-neutral').onclick = () => {
+    root.dataset.canvas = 'neutral';
+    $('#btn-neutral').classList.add('on');
+    $('#btn-dynamic').classList.remove('on');
+  };
+  $('#btn-dynamic').onclick = () => {
+    root.dataset.canvas = 'dynamic';
+    $('#btn-dynamic').classList.add('on');
+    $('#btn-neutral').classList.remove('on');
+  };
+  $('#btn-seed').onclick = () => {
+    state.seedIdx = (state.seedIdx + 1) % seeds.length;
+    root.dataset.seed = seeds[state.seedIdx];
+    root.dataset.canvas = 'dynamic';
+    $('#btn-dynamic').classList.add('on');
+    $('#btn-neutral').classList.remove('on');
+    $('#btn-seed').textContent = `Seed: ${seeds[state.seedIdx][0].toUpperCase()}${seeds[state.seedIdx].slice(1)}`;
+  };
+  $('#btn-bright').onclick = () => {
+    root.dataset.brightness = root.dataset.brightness === 'dark' ? 'light' : 'dark';
+  };
+  $('#btn-motion').onclick = () => {
+    const off = root.dataset.motion === 'on';
+    root.dataset.motion = off ? 'off' : 'on';
+    $('#btn-motion').textContent = off ? 'Motion: Off' : 'Motion: On';
+    $('#btn-motion').classList.toggle('on', off);
+  };
+
+  $('#sim-switch-ig').onclick = () => {
+    const cur = state.activeDefaultProfiles.instagram;
+    const next = cur === 'prof_ig_main' ? 'prof_ig_street' : 'prof_ig_main';
+    state.activeDefaultProfiles.instagram = next;
+    const p = profileById(next);
+    showToast(`Active default IG → ${p.handle}. Scheduled posts still stay locked to @studio_main!`);
+    render();
+  };
+
+  $('#sim-revoke-ig').onclick = () => {
+    const p = profileById('prof_ig_main');
+    p.status = p.status === 'revoked' ? 'connected' : 'revoked';
+    state.selectedProfileId = 'prof_ig_main';
+    state.drawerOpen = true;
+    showToast(p.status === 'revoked'
+      ? 'Simulated IG SUAT revocation (Graph 190): only @studio_main targets paused!'
+      : 'Restored @studio_main connection');
+    render();
+  };
+
+  $('#sim-reconnect-ok').onclick = () => {
+    const p = profileById('prof_ig_main');
+    p.status = 'connected';
+    state.ctx = 'settings';
+    state.selectedProfileId = 'prof_ig_main';
+    state.drawerOpen = true;
+    state.reconnectAlert = {
+      profileId: 'prof_ig_main',
+      kind: 'ok',
+      title: 'Reconnect verified (externalAccountId 178414009911 matched)',
+      text: 'Token updated in v3.instagram.prof_ig_main.* with zero history changes.',
+    };
+    render();
+  };
+
+  $('#sim-reconnect-bad').onclick = () => {
+    state.ctx = 'settings';
+    state.selectedProfileId = 'prof_ig_main';
+    state.drawerOpen = true;
+    state.reconnectAlert = {
+      profileId: 'prof_ig_main',
+      kind: 'err',
+      title: 'Reconnect blocked — Account Mismatch!',
+      text: 'Expected IG Account ID 178414009911 (@studio_main), received 178414007777 (@other_account). Previous profile & credentials preserved — add as a separate profile instead.',
+    };
+    showToast('Blocked silent account swap on Reconnect');
+    render();
+  };
+
+  // Help modal
+  const helpModal = $('#help-modal');
+  const toggleHelp = (open) => helpModal.classList.toggle('open', open);
+  $('#btn-help').onclick = () => toggleHelp(true);
+  $('#btn-close-help').onclick = () => toggleHelp(false);
+  helpModal.onclick = (e) => { if (e.target === helpModal) toggleHelp(false); };
+
+  // Keyboard navigation
+  document.addEventListener('keydown', (e) => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    if (e.key === '?') { e.preventDefault(); toggleHelp(!helpModal.classList.contains('open')); return; }
+    if (e.key === 'Escape') {
+      if (helpModal.classList.contains('open')) { toggleHelp(false); return; }
+      if (state.drawerOpen) { state.drawerOpen = false; render(); return; }
+    }
+    if (helpModal.classList.contains('open')) return;
+    if (e.key === '1') { state.variant = 'A'; render(); }
+    else if (e.key === '2') { state.variant = 'B'; state.drawerOpen = true; render(); }
+    else if (e.key === '3') { state.variant = 'C'; render(); }
+    else if (e.key === 's') { state.ctx = 'settings'; state.drawerOpen = true; render(); }
+    else if (e.key === 'q') { state.ctx = 'schedule'; state.drawerOpen = true; render(); }
+    else if (e.key === 'w') { state.ctx = 'studio'; render(); }
+    else if (e.key === 'r') { $('#sim-revoke-ig').click(); }
+    else if (e.key === 'j' || e.key === 'ArrowDown' || e.key === 'k' || e.key === 'ArrowUp') {
+      const delta = (e.key === 'j' || e.key === 'ArrowDown') ? 1 : -1;
+      if (state.ctx === 'settings') {
+        const i = state.profiles.findIndex((p) => p.id === state.selectedProfileId);
+        const next = state.profiles[Math.max(0, Math.min(state.profiles.length - 1, i + delta))];
+        if (next) { state.selectedProfileId = next.id; render(); }
+      } else if (state.ctx === 'schedule' && state.schedules.length) {
+        const i = state.schedules.findIndex((s) => s.id === state.selectedScheduleId);
+        const next = state.schedules[Math.max(0, Math.min(state.schedules.length - 1, i + delta))];
+        if (next) { state.selectedScheduleId = next.id; render(); }
+      }
+    } else if (e.key === 'Enter') {
+      state.drawerOpen = true;
+      render();
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

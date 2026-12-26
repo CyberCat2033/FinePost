@@ -4,6 +4,55 @@
 
 ---
 
+## Подстадия 7.2a — Совместимость Instagram Unified Login / Facebook Login for Business (SUAT, dual-mode) (`done`)
+
+**Дата**: 2026-12-26
+
+### Сделано
+- Проведён полный аудит авторизации, мультиаккаунтов и будущего публичного OAuth (3 параллельных read-only аудита `gpt-6.3-astra --effort high` + проверка актуальной документации Meta и Pinterest); зафиксированы решения по 7.2a, 7.2 и Стадии 8 в [`DECISIONS.md`](DECISIONS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) и [`PLAN.md`](PLAN.md).
+- Создан интерактивный HTML-макет [`design/stage72-profiles-schedule-options.html`](design/stage72-profiles-schedule-options.html) (Варианты A/B/C, Neutral/Dynamic, Dark/Light, симуляции смены профиля, отзыва SUAT и Reconnect Guard) — утверждён **Вариант B («Account Cards + Slide-Over Drawer + Agenda Timeline»)**.
+- **`packages/domain` и `packages/storage`**:
+  - добавлены `InstagramAuthMode { instagramLogin, facebookBusinessSystemUser }`, поле `AppSettings.instagramAuthMode` (дефолт `instagramLogin` для обратной совместимости), отдельный ключ Vault `SecretKeys.instagramSystemUserAccessToken` + `SecretKeys.instagramTokenFor(mode)` (нулевое переиспользование токенов между режимами), и параметр `authMode` в `ServiceConnectionTester.testInstagram`;
+  - добавлен allowlist-roundtrip `instagramAuthMode` и строгая цифровая валидация (`^\d+$`) непустого `instagramUserId` в режиме `facebookBusinessSystemUser` (защита от сохранения случайно вставленного токена в plaintext SQLite без определения типа токена по префиксу).
+- **`packages/platforms`**:
+  - `InstagramPublisher` и `InstagramAnalyticsProvider` поддерживают явный dual-mode роутинг (`https://graph.instagram.com/v22.0` vs `https://graph.facebook.com/v22.0`) с валидацией доверенного origin (loopback разрешён только для тестов);
+  - для `facebookBusinessSystemUser` (Unified Login SUAT): полностью отключены проактивный и реактивный `ig_refresh_token` (0 вызовов `/refresh_access_token`), `/me` не используется как профиль Instagram, проверка `GET /{ig-user-id}?fields=id,username` со сверкой совпадения `id` выполняется и в `testConnection()`, и в `publish()` **до** подготовки медиа и загрузки в стейджинг (R2/`cloudflared`);
+  - нормализованы числовые и строковые Graph-коды (`code`/`error_subcode`, включая `"190"` и `"33"`), добавлена безопасная классификация (`ig_token_revoked`, `ig_permission_denied`, `ig_account_not_accessible`, `ig_rate_limited`, `ig_insights_unavailable`) без утечки сырых сообщений Meta; отзыв токена на `/insights` не маскируется под нехватку прав.
+- **`apps/desktop` и `docs/API_SETUP.md`**:
+  - `LiveServiceConnectionTester.testInstagram` делегирован в `InstagramPublisher.testConnection()`;
+  - `FinePostApp` (`app.dart`) и `StudioViewModel` используют раздельные ключи Vault per-mode с ревалидацией `credentialGeneration` и `authMode` после `await`, не ставят синтетический `+55 дней` на SUAT, пробрасывают `ig_token_revoked` из публикации и `HistoryController.refreshStats` в статус подключения Settings (снимая `Connected`), и инкрементируют генерацию при обновлении legacy `instagramUserId`;
+  - в `SettingsPage` добавлен M3-переключатель `FpSegmentedPill<InstagramAuthMode>` (`Unified Login (SUAT)` vs `Instagram Login (60d)`), понятные пояснения требований площадки и скрытие клиентских `App ID`/`App Secret` в режиме Unified Login; добавлена полная EN/RU локализация новых диагностик (`app_en.arb`, `app_ru.arb`, `l10n_helpers.dart`) и актуализирован раздел 2 [`docs/API_SETUP.md`](docs/API_SETUP.md).
+- Проведено независимое код-ревью диффа через `gpt-6.3-astra --effort high` — устранены и покрыты регрессионными тестами все **4 P1 и 7 P2** замечаний (0 P0).
+
+### Проверено
+- `dart format --output=none --set-exit-if-changed apps packages` — 0 расхождений (106 файлов).
+- `flutter analyze --no-pub` по всему workspace — 0 замечаний.
+- `python3 tool/check_workspace.py` — 0 нарушений; `python3 -m unittest tool/test_check_workspace.py tool/test_package_release.py` — **20/20 passed**.
+- Единый полный прогон всех 7 Dart/Flutter-пакетов workspace (лог `stage72a_full_suite.log`) — **442/442 passed**:
+  - `packages/domain`: 58/58 passed;
+  - `packages/design_system`: 20/20 passed;
+  - `packages/media_core`: 18/18 passed;
+  - `packages/storage`: 30/30 passed;
+  - `packages/ai_client`: 14/14 passed;
+  - `packages/platforms`: 145/145 passed;
+  - `apps/desktop`: 157/157 passed (включая регрессии изоляции ключей между режимами, гонок отложенного Vault, цифровой валидации Unified ID, инвалидации `Connected` при `ig_token_revoked` и локализации EN/RU).
+- Сборка `flutter build linux --debug --no-pub` и живой запуск в изолированном `XDG_DATA_HOME` на Lenovo Legion:
+  - подтверждено создание `finepost.sqlite` (`user_version = 2`, 11 таблиц), 0 Flutter runtime-ошибок, снят и проинспектирован скриншот живого окна `stage72a_live_window.png`;
+  - **dGPU NVIDIA RTX 3060 (`0000:01:00.0`)**: `suspended` до → `suspended` во время → `suspended` после выхода (0 пробуждений dGPU).
+
+### Не проверено
+- Живой запрос против реального Meta App FinePost (`graph.facebook.com/v22.0/{ig-user-id}` с реальным System-User Access Token, публикация и `/insights`) — проверялось на локальных mock-HTTP серверах без реальных запросов и публикаций.
+- Живое раскрытие панели `Settings → Instagram` мышью в окне (проверено widget-тестами EN/RU и на `900..2560` / `2.0×`, живое главное окно проинспектировано на скриншоте).
+- Второй ПК (**AMD Cezanne**) и нативные сборки/рантайм **Windows** и **macOS**.
+
+### Риски
+- В Meta Graph API v25.0+ (февраль 2026) часть метрик `/insights` мигрирует с `views`/`reach` на `media_view`/`total_media_view_unique`; сейчас зафиксирован стабильный `v22.0` (поддерживается до 20.05.2027), реальный ответ `/insights` приложения FinePost стоит сверить на первом живом тесте владельца.
+
+### Следующий шаг
+- Живая проверка **Test connection** (и при желании тестовой публикации) с реальным Unified Login SUAT владельца в `Settings → Instagram`, затем реализация основной **Подстадии 7.2** (мультиаккаунты `PlatformProfile`, `v3.<provider>.<profileId>.*`, SQLite v3, безопасная миграция глобальных ключей и календарная очередь отложенного постинга по утверждённому Варианту B).
+
+---
+
 ## Подстадия 7.1 — История постов (Вариант B), иммутабельные снапшоты и статистика (`done`)
 
 **Дата**: 2026-12-26

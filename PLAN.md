@@ -12,9 +12,11 @@
 | 5 | Платформенные адаптеры (TG, IG + R2/`cloudflared`, Pinterest) и движок публикации | `done` |
 | 6 | Кроссплатформенная полировка, доступность, клавиатурный аудит и сборки | `done` |
 | 7.1 | История постов (Вариант B), иммутабельные снапшоты и статистика TG/IG/Pinterest | `done` |
-| 7.2 | Мультиаккаунты (профили площадок) и отложенный постинг (календарная очередь) | `pending` |
+| 7.2a | Совместимость Instagram Unified Login / Facebook Login for Business (SUAT, dual-mode) | `done` |
+| 7.2 | Мультиаккаунты (профили площадок, миграция Vault/SQLite v3) и отложенный постинг (календарная очередь) | `pending` |
 | 7.3 | Автоотбор смазанных/похожих кадров, настраиваемые водяные знаки и мультиязычные подписи | `pending` |
 | 7.4 | Видео и Reels (CPU-safe `ffmpeg`/`ffprobe` + опциональный HW-экспорт, TG/IG/Pinterest) | `pending` |
+| 8 | Публичный OAuth (Instagram, Pinterest) и Hosted R2 Staging (серверный брокер, без App Secret на клиенте) | `pending` |
 
 ---
 
@@ -98,9 +100,23 @@
   - Отдельный `HistoryController` и переработка `HistoryPage` по Варианту B (адаптивная сетка архива, поиск/фильтры, выезжающий справа инспектор со снапшотом поста, лайтбоксом, KPI-плитками `FpMetricTile`, интерактивным графиком `FpTrendChart` с разрывами, вкладками площадок `1–3`, `Refresh stats`, `Duplicate to Studio`, иммутабельным `Retry failed`, `Copy link`).
 - **Критерий выхода**: выполнен — `dart format`, `flutter analyze --no-pub`, `python3 tool/check_workspace.py`, `20/20` Python-тестов, **380/380** Dart/Flutter-тестов по 7 пакетам, полное ревью `gpt-6.3-astra --effort high` (закрыты все 4 P0, 9 P1 и 8 P2), сборка и живой запуск Linux (`user_version = 2`, 11 таблиц, RTX 3060 осталась `suspended`) и инспекция скриншотов Варианта B; живые внешние API статистики, AMD Cezanne и Windows/macOS зафиксированы в «Не проверено» в `STATUS.md`.
 
+### Подстадия 7.2a — Совместимость Instagram Unified Login / Facebook Login for Business (`done`)
+- **Цель**: поддержать реальный режим приложения FinePost в Meta (**Instagram API (unified login)** через Facebook Login for Business с System-User Access Token) для личного использования, не ломая прежний `Instagram Login`.
+- **Задачи**:
+  - Явный `InstagramAuthMode` (`instagramLogin` по умолчанию для существующих установок vs `facebookBusinessSystemUser`), без определения типа токена по префиксу, с раздельными слотами Vault (`SecretKeys.instagramTokenFor(mode)`).
+  - Раздельное исправление 3 путей: `ServiceConnectionTester` + `InstagramPublisher.testConnection` (`graph.facebook.com/v22.0`, проверка `GET /{ig-user-id}?fields=id,username` вместо `/me` со сверкой ID), `InstagramPublisher.publish` (верификация аккаунта до медиаподготовки/стейджинга, отключение `ig_refresh_token`), `InstagramAnalyticsProvider` + `analyticsBase` (доверенный origin `graph.facebook.com`, нормализация числовых/строковых Graph-кодов, классификация ошибок Insights/отзыва, отсутствие синтетического `+55 дней` в `StudioViewModel`, инвалидация статуса `Connected` при `ig_token_revoked`).
+  - UI выбора режима в Settings (по утверждённому Варианту B из `design/stage72-profiles-schedule-options.html`), обновление EN/RU l10n и `docs/API_SETUP.md`.
+- **Критерий выхода**: выполнен в части кода, UI, документации и mock-HTTP/widget тестов — `dart format`, `flutter analyze --no-pub`, `tool/check_workspace.py`, `20/20` Python-тестов, **442/442** Dart/Flutter-тестов, ревью `gpt-6.3-astra --effort high` (закрыты все 4 P1 и 7 P2), сборка и живой запуск Linux (RTX 3060 осталась `suspended`); живая проверка с реальным SUAT-токеном владельца зафиксирована в «Не проверено» в `STATUS.md`.
+
 ### Подстадия 7.2 — Мультиаккаунты (профили площадок) и отложенный постинг (`pending`)
-- Именованные профили площадок с изолированными ключами в `SecretVault` и привязкой досок/кэша к профилю.
-- Встроенный кроссплатформенный календарь/очередь публикаций (один таймер до ближайшего поста, 0% CPU в простое, статус `Missed` с `Publish now` / `Reschedule` / `Cancel` при открытии).
+- **Цель**: безопасная работа с несколькими профилями одной площадки (ручной ввод + готовность к будущему OAuth без пересоздания истории) и кроссплатформенный отложенный постинг.
+- **Задачи**:
+  - Утверждение HTML-макета [`design/stage72-profiles-schedule-options.html`](design/stage72-profiles-schedule-options.html) (профили в Settings/Studio + календарная очередь и статус `Missed`).
+  - Чистый Dart `PlatformProfile` в `packages/domain` (`profileId`, `provider`, `externalAccountId` включая Pinterest `id`, `authMode`, `instagramAuthMode`, `grantedScopes`, `capabilities`, nullable `tokenExpiresAt`, `ConnectionStatus`, `credentialGeneration`) + привязка `profileId` к `PlatformDraft`, `PublishTargetState`, `PublishedTargetSnapshot`, `schedule_targets` и `PinterestBoardCatalog`.
+  - Изолированные ключи `SecretVault` (`v3.<provider>.<profileId>.<field>`, совместимые с macOS/Linux/Windows, контроль лимита Windows `2560` B, атомарная ротация пары токенов Pinterest) + безопасная повторяемая миграция прежних глобальных ключей (удаление старых только после read-back и коммита; запрет авторетрая для legacy `profile_id IS NULL`).
+  - SQLite `user_version = 3`: таблицы `platform_profiles`, `scheduled_posts`, `schedule_targets`; задействование `publish_targets.profile_id` и `publish_runs.schedule_id`; `profile_id` в `platform_drafts`, `published_media_hashes` и пересборка `cached_boards` с `PK(platform, profile_id, is_sandbox, board_id)`.
+  - Изоляция адаптеров: refresh-координаторы по `(profileId, generation, env)` с отвязанной отменой, состояние `getUpdates` Telegram по verified `botId`, `Reconnect` с проверкой совпадения `externalAccountId`, остановка при отзыве только затронутой цели, 0% idle CPU планировщик (один таймер до ближайшего поста, `Missed` с `Publish now` / `Reschedule` / `Cancel`).
+- **Критерий выхода**: полная матрица тестов (миграция v1/v2→v3 и прерывания Vault, 2 профиля одной сети, смена активного профиля при отложенном/идущем посте, отзыв доступа, параллельный refresh, отсутствие утечек секретов, ретрай только упавшей цели), `check_workspace.py`, живой скриншот и проверка `0.00%` idle CPU / dGPU `suspended`.
 
 ### Подстадия 7.3 — Автоотбор смазанных/похожих кадров, водяные знаки и мультиязычные подписи (`pending`)
 - Rust `media_core`: оценка резкости кадров на CPU и отбор похожих серийных дублей с выбором лучшего кадра.
@@ -110,3 +126,14 @@
 ### Подстадия 7.4 — Видео и Reels (`pending`)
 - Системный `ffmpeg`/`ffprobe` (настраиваемый путь, строго CPU `-hwaccel none` по умолчанию + опциональный тумблер аппаратного кодирования в Settings с рантайм-детектом).
 - Импорт видео, выбор обложки-кадра, VLM-подписи по ключевым кадрам и публикация видео/Reels в Telegram, Instagram и Pinterest.
+
+---
+
+## Этап 8 — Публичный OAuth и Hosted R2 Staging (`pending`)
+- **Цель**: подключение Instagram и Pinterest в один клик через системный браузер для обычного пользователя без собственного приложения разработчика, клиентского App Secret и личного R2-бакета, при сохранении `Advanced` (свои ключи), личного Telegram-бота и 100% офлайн-работы с локальными фото/черновиками.
+- **Задачи**:
+  - Согласовать хостинг серверного OAuth-брокера (**Cloudflare Workers + Durable Objects** или **собственный HTTPS-сервер**) и политику конфиденциальности / обновления `README*`.
+  - Серверный OAuth-брокер: хранение App Secret только на сервере, точные HTTPS redirect URI, `state`, PKCE S256 (где поддерживается), привязка desktop-экземпляра (pairing + `client_verifier`), строго атомарная одноразовая сессия с TTL ~5 мин, 0% idle polling, лимиты запросов, без логирования OAuth-параметров и токенов в URL.
+  - Meta Unified Login SUAT: серверное шифрованное хранилище SUAT + узкий API FinePost с короткоживущими device-токенами; Pinterest: серверный exchange/refresh с Continuous Refresh Token + прямая публикация с Desktop.
+  - Отдельный сервис **Hosted R2 Staging** (`StagingProviderKind.hostedR2` за `MediaStagingProvider`): короткоживущие presigned single-object URL, карантинная валидация размера/MIME/checksum, локальная чистка EXIF/GPS, удаление в `finally` + 24h lifecycle (фото не идут через OAuth-обработчик).
+  - Внешние проверки: Meta Business Verification + App Review (Advanced Access), Pinterest Standard Access (видеодемо), безопасность OAuth (подмена `state`, неверный verifier, истёкший и повторный callback, подмена `externalAccountId` при Reconnect).

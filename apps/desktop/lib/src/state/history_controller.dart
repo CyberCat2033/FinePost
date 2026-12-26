@@ -37,6 +37,8 @@ const _analyticsCodes = {
   'tg_legacy_channel_unknown',
   'ig_insights_permission_missing',
   'ig_permission_denied',
+  'ig_token_revoked',
+  'ig_insights_unavailable',
   'pin_sandbox_no_analytics',
   'pin_partial_metrics',
   'pin_permission_denied',
@@ -114,6 +116,8 @@ class HistoryController extends ChangeNotifier {
   HistoryController({
     this.repository,
     this.analyticsProviders = const {},
+    this.instagramGeneration,
+    this.onInstagramRevoked,
     bool loadDemoData = true,
   }) : isDemo = repository == null && loadDemoData {
     if (isDemo) _seedDemo(this);
@@ -121,6 +125,8 @@ class HistoryController extends ChangeNotifier {
 
   final WorkspaceRepository? repository;
   final Map<PlatformKind, PlatformAnalyticsProvider> analyticsProviders;
+  final int Function()? instagramGeneration;
+  final void Function({required int expectedGeneration})? onInstagramRevoked;
   final bool isDemo;
   final _runs = <String, PublishRun>{};
   List<PublishRun> get runs => _runs.values.toList(growable: false);
@@ -397,6 +403,7 @@ class HistoryController extends ChangeNotifier {
   Future<void> refreshStats(String runId) async {
     final run = _runs[runId];
     if (_disposed || run == null || _tokens.containsKey(runId)) return;
+    final generation = instagramGeneration?.call();
     final token = _tokens[runId] = CancelToken();
     _errors.remove(runId);
     notifyListeners();
@@ -424,16 +431,21 @@ class HistoryController extends ChangeNotifier {
           );
         } else {
           try {
-            fetched.add(
-              await provider.fetchMetrics(
-                AnalyticsFetchRequest(
-                  run: run,
-                  target: target,
-                  snapshot: snapshotFor(runId),
-                ),
-                token,
+            final metric = await provider.fetchMetrics(
+              AnalyticsFetchRequest(
+                run: run,
+                target: target,
+                snapshot: snapshotFor(runId),
               ),
+              token,
             );
+            if (token.isCancelled) return;
+            if (generation != null &&
+                platform == PlatformKind.instagram &&
+                metric.errorCode == 'ig_token_revoked') {
+              onInstagramRevoked?.call(expectedGeneration: generation);
+            }
+            fetched.add(metric);
           } catch (_) {
             if (token.isCancelled) return;
             _errors[runId] = 'analytics_refresh_failed';

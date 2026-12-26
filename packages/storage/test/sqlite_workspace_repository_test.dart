@@ -256,6 +256,48 @@ void main() {
     expect(await repo.loadSettings(), settings);
   }
 
+  test(
+    'Instagram auth modes round-trip and legacy settings use Instagram Login',
+    () async {
+      final repo = open();
+      for (final mode in [
+        InstagramAuthMode.instagramLogin,
+        InstagramAuthMode.facebookBusinessSystemUser,
+      ]) {
+        await repo.saveSettings(settings.copyWith(instagramAuthMode: mode));
+        expect((await repo.loadSettings()).instagramAuthMode, mode);
+      }
+      final db = sqlite3.open(path);
+      try {
+        db.execute("DELETE FROM app_settings WHERE key = 'instagramAuthMode'");
+      } finally {
+        db.dispose();
+      }
+      final legacy = await repo.loadSettings();
+      expect(legacy.instagramAuthMode, InstagramAuthMode.instagramLogin);
+      expect(legacy.instagramUserId, settings.instagramUserId);
+    },
+  );
+
+  test(
+    'Unified Login stores only empty or decimal Instagram account IDs',
+    () async {
+      final repo = open();
+      final unified = settings.copyWith(
+        instagramAuthMode: InstagramAuthMode.facebookBusinessSystemUser,
+      );
+      for (final id in ['', '12345678901234567']) {
+        await repo.saveSettings(unified.copyWith(instagramUserId: id));
+        expect((await repo.loadSettings()).instagramUserId, id);
+      }
+      await expectLater(
+        repo.saveSettings(unified.copyWith(instagramUserId: 'opaqueMarker123')),
+        throwsFormatException,
+      );
+      expect((await repo.loadSettings()).instagramUserId, '12345678901234567');
+    },
+  );
+
   test('file reopen restores every domain field and ordering', () async {
     final repo = open();
     if (!Platform.isWindows) {

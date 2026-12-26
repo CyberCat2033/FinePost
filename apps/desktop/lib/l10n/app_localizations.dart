@@ -1004,6 +1004,18 @@ abstract class AppLocalizations {
   /// **'Additional permissions are required for Instagram Insights.'**
   String get historyIgInsightsPermissionMissing;
 
+  /// No description provided for @historyIgTokenRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram access was revoked. Reconnect with a new token.'**
+  String get historyIgTokenRevoked;
+
+  /// No description provided for @historyIgInsightsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram Insights are unavailable for this post.'**
+  String get historyIgInsightsUnavailable;
+
   /// No description provided for @historyIgPermissionDenied.
   ///
   /// In en, this message translates to:
@@ -1514,6 +1526,60 @@ abstract class AppLocalizations {
   /// **'Instagram'**
   String get settingsIgSectionTitle;
 
+  /// No description provided for @settingsIgAuthModeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram API mode'**
+  String get settingsIgAuthModeLabel;
+
+  /// No description provided for @settingsIgModeUnified.
+  ///
+  /// In en, this message translates to:
+  /// **'Unified Login (SUAT)'**
+  String get settingsIgModeUnified;
+
+  /// No description provided for @settingsIgModeLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram Login'**
+  String get settingsIgModeLogin;
+
+  /// No description provided for @settingsIgUnifiedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Facebook Login for Business uses graph.facebook.com. A System-User Access Token set to Never does not expire automatically, but Meta can revoke it. Enter the Instagram account ID because /me identifies the system user. Grant only instagram_basic, instagram_content_publish and instagram_manage_insights. No ads, direct messages or comment permissions are needed.'**
+  String get settingsIgUnifiedNote;
+
+  /// No description provided for @settingsIgLoginNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram Login uses graph.instagram.com. FinePost checks your profile via /me and automatically refreshes the 60-day token.'**
+  String get settingsIgLoginNote;
+
+  /// No description provided for @settingsIgSystemUserTokenLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'System-User Access Token'**
+  String get settingsIgSystemUserTokenLabel;
+
+  /// No description provided for @settingsIgAccountIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram account ID'**
+  String get settingsIgAccountIdLabel;
+
+  /// No description provided for @settingsIgAccountIdUnifiedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Required. Enter the numeric ID of your professional account.'**
+  String get settingsIgAccountIdUnifiedHint;
+
+  /// No description provided for @settingsIgUserIdLoginHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Test the connection to fill this in automatically.'**
+  String get settingsIgUserIdLoginHint;
+
   /// No description provided for @settingsIgTokenLabel.
   ///
   /// In en, this message translates to:
@@ -1537,6 +1603,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Instagram app secret'**
   String get settingsIgAppSecretLabel;
+
+  /// No description provided for @igTokenRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an Instagram access token.'**
+  String get igTokenRequired;
+
+  /// No description provided for @igAccountIdRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the numeric ID of your professional Instagram account.'**
+  String get igAccountIdRequired;
+
+  /// No description provided for @igAccountMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The Instagram account ID does not match the connected account.'**
+  String get igAccountMismatch;
+
+  /// No description provided for @igPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram denied access. Check the permissions granted to this token.'**
+  String get igPermissionDenied;
+
+  /// No description provided for @igAccountNotAccessible.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram could not find this account. Check the ID and make sure the account is assigned to the system user.'**
+  String get igAccountNotAccessible;
+
+  /// No description provided for @igRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram’s request limit was reached. Try again later.'**
+  String get igRateLimited;
+
+  /// No description provided for @igConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'@{username} connected'**
+  String igConnected(String username);
+
+  /// No description provided for @igConnectedUnified.
+  ///
+  /// In en, this message translates to:
+  /// **'@{username} connected via Unified Login'**
+  String igConnectedUnified(String username);
 
   /// No description provided for @settingsPinSectionTitle.
   ///

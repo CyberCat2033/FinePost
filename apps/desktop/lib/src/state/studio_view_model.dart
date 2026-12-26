@@ -137,14 +137,6 @@ class StudioViewModel extends ChangeNotifier {
     ServiceConnectionTester? connectionTester,
     bool loadDemoData = true,
   }) : _settings = initialSettings ?? const AppSettings(),
-       historyController = HistoryController(
-         repository: repository,
-         analyticsProviders: analyticsProviders ?? const {},
-         loadDemoData:
-             loadDemoData &&
-             publishEngine == null &&
-             analyticsProviders == null,
-       ),
        _mediaCore = mediaCore,
        _vlmClient = vlmClient,
        _publishEngine = publishEngine,
@@ -159,6 +151,15 @@ class StudioViewModel extends ChangeNotifier {
        _publishedHashes = List<PublishedHashRecord>.of(
          publishedHashes ?? const <PublishedHashRecord>[],
        ) {
+    historyController = HistoryController(
+      repository: repository,
+      analyticsProviders: analyticsProviders ?? const {},
+      instagramGeneration: () =>
+          secretGeneration(ConnectionServiceKind.instagram),
+      onInstagramRevoked: markInstagramTokenRevoked,
+      loadDemoData:
+          loadDemoData && publishEngine == null && analyticsProviders == null,
+    );
     if (loadDemoData) {
       _seedDemoData();
       _isDemoDataOnly = true;
@@ -278,7 +279,7 @@ class StudioViewModel extends ChangeNotifier {
   List<PostGroup> _groups = <PostGroup>[];
   final Map<String, PostGroup> _templatesByLeadMedia = <String, PostGroup>{};
   final Map<String, PublishRun> _publishRuns = <String, PublishRun>{};
-  final HistoryController historyController;
+  late final HistoryController historyController;
 
   String _selectedGroupId = 'g1';
   String? _selectedPhotoId = 'p1';
@@ -1857,12 +1858,15 @@ class StudioViewModel extends ChangeNotifier {
     String accessToken,
     DateTime? expiresAt, {
     int? expectedGeneration,
-  }) => _refreshCredentials(
-    ConnectionServiceKind.instagram,
-    expectedGeneration,
-    expiresAt,
-    {SecretKeys.instagramAccessToken: accessToken.trim()},
-  );
+  }) async {
+    if (_settings.instagramAuthMode != InstagramAuthMode.instagramLogin) return;
+    await _refreshCredentials(
+      ConnectionServiceKind.instagram,
+      expectedGeneration,
+      expiresAt,
+      {SecretKeys.instagramAccessToken: accessToken.trim()},
+    );
+  }
 
   Future<void> handlePinterestTokenRefreshed({
     required String accessToken,
@@ -1887,21 +1891,23 @@ class StudioViewModel extends ChangeNotifier {
     Map<String, String> tokens,
   ) {
     final generation = expectedGeneration ?? secretGeneration(service);
-    bool stale() => _disposed || secretGeneration(service) != generation;
+    bool stale() =>
+        _disposed ||
+        secretGeneration(service) != generation ||
+        (service == ConnectionServiceKind.instagram &&
+            _settings.instagramAuthMode != InstagramAuthMode.instagramLogin);
     return _serializeVault(() async {
-      if (tokens.values.first.isEmpty || stale()) return;
       final vault = _secretVault;
-      if (vault != null) {
-        try {
-          for (final entry in tokens.entries) {
-            if (stale()) return;
-            await vault.write(entry.key, entry.value);
-            _savedSecretKeys.add(entry.key);
-          }
-        } catch (_) {
-          // Failed writes must never advance expiry metadata.
-          return;
+      if (vault == null || tokens.values.first.isEmpty) return;
+      try {
+        for (final entry in tokens.entries) {
+          if (stale()) return;
+          await vault.write(entry.key, entry.value);
+          _savedSecretKeys.add(entry.key);
         }
+      } catch (_) {
+        // Failed writes must never advance expiry metadata.
+        return;
       }
       if (stale()) return;
       final expiry = expiresAt?.toUtc().toIso8601String() ?? '';
@@ -2486,6 +2492,9 @@ class StudioViewModel extends ChangeNotifier {
     final token = CancelToken();
     final done = Completer<void>();
     _publishing.add(done.future);
+    final instagramGeneration = secretGeneration(
+      ConnectionServiceKind.instagram,
+    );
     _publishCancelTokens[group.id] = token;
     notifyListeners();
     try {
@@ -2494,7 +2503,14 @@ class StudioViewModel extends ChangeNotifier {
       final (planned, frozen, photos) = prepared;
       final engine = _publishEngine;
       if (engine != null) {
-        await _publishWithEngine(engine, frozen, planned, photos, token);
+        await _publishWithEngine(
+          engine,
+          frozen,
+          planned,
+          photos,
+          token,
+          instagramGeneration,
+        );
       } else {
         await _publishDemo(
           frozen,
@@ -2641,6 +2657,7 @@ class StudioViewModel extends ChangeNotifier {
     PublishRun plannedRun,
     List<MediaItem> photos,
     CancelToken token,
+    int instagramGeneration,
   ) async {
     final activePlatforms = <PlatformKind>[
       for (final entry in plannedRun.targets.entries)
@@ -2664,7 +2681,14 @@ class StudioViewModel extends ChangeNotifier {
       cancelToken: token,
       skipOversizedTelegramOriginals: _skipOversizedGroups.contains(group.id),
       onUpdate: (updatedRun) {
+        const ig = PlatformKind.instagram;
+        final wasPublishing =
+            _publishRuns[group.id]?.targets[ig]?.status.isInFlight;
         _publishRuns[group.id] = updatedRun;
+        if (wasPublishing == true &&
+            updatedRun.targets[ig]?.errorCode == 'ig_token_revoked') {
+          markInstagramTokenRevoked(expectedGeneration: instagramGeneration);
+        }
         historyController.upsertRun(updatedRun);
         // Immediately persist confirmed remotePostId to SQLite so even an
         // unexpected exit mid-comment never causes duplicate posts on retry.
@@ -2809,10 +2833,41 @@ class StudioViewModel extends ChangeNotifier {
         ConnectionServiceKind.telegram,
       );
 
-  void setInstagramConfig({String? userId, String? appId}) => _updateSettings(
-    _settings.copyWith(instagramUserId: userId, instagramAppId: appId),
-    ConnectionServiceKind.instagram,
-  );
+  void setInstagramConfig({
+    String? userId,
+    String? appId,
+    InstagramAuthMode? authMode,
+  }) {
+    const service = ConnectionServiceKind.instagram;
+    final mode = authMode ?? _settings.instagramAuthMode;
+    final modeChanged = mode != _settings.instagramAuthMode;
+    var id = (userId ?? _settings.instagramUserId).trim();
+    if (mode == InstagramAuthMode.facebookBusinessSystemUser &&
+        id.isNotEmpty &&
+        !RegExp(r'^\d+$').hasMatch(id)) {
+      if (!modeChanged || userId != null) {
+        notifyListeners(); // Restore the last valid ID in the text field.
+        return;
+      }
+      id = '';
+    }
+    if (modeChanged || id != _settings.instagramUserId.trim()) {
+      _secretGenerations[service] = secretGeneration(service) + 1;
+    }
+    _updateSettings(
+      _settings.copyWith(
+        instagramUserId: id,
+        instagramAppId: appId,
+        instagramAuthMode: mode,
+        instagramSessionExpiresAt:
+            modeChanged &&
+                authMode == InstagramAuthMode.facebookBusinessSystemUser
+            ? ''
+            : null,
+      ),
+      service,
+    );
+  }
 
   void setStagingProvider(StagingProviderKind provider) => _updateSettings(
     _settings.copyWith(stagingProvider: provider),
@@ -2887,6 +2942,7 @@ class StudioViewModel extends ChangeNotifier {
       SecretKeys.aiApiKey => ConnectionServiceKind.ai,
       SecretKeys.telegramBotToken => ConnectionServiceKind.telegram,
       SecretKeys.instagramAccessToken ||
+      SecretKeys.instagramSystemUserAccessToken ||
       SecretKeys.instagramAppSecret => ConnectionServiceKind.instagram,
       SecretKeys.r2AccessKeyId ||
       SecretKeys.r2SecretAccessKey => ConnectionServiceKind.staging,
@@ -2915,7 +2971,9 @@ class StudioViewModel extends ChangeNotifier {
     }
     _secretGenerations[service] = secretGeneration(service) + 1;
     if (key == SecretKeys.instagramAccessToken) {
-      final nextExpiry = value == null
+      final nextExpiry =
+          value == null ||
+              _settings.instagramAuthMode != InstagramAuthMode.instagramLogin
           ? ''
           : DateTime.now()
                 .toUtc()
@@ -2962,12 +3020,36 @@ class StudioViewModel extends ChangeNotifier {
     ),
   );
 
+  void markInstagramTokenRevoked({required int expectedGeneration}) {
+    const service = ConnectionServiceKind.instagram;
+    if (_disposed || secretGeneration(service) != expectedGeneration) return;
+    _invalidateConnection(service);
+    _connectionResults[service] = ConnectionCheckResult(
+      ok: false,
+      messageSafe: 'Instagram token expired or revoked',
+      metadata: const {'code': 'ig_token_revoked'},
+    );
+    notifyListeners();
+  }
+
   Future<ConnectionCheckResult> testInstagramConnection() => _testConnection(
     ConnectionServiceKind.instagram,
-    (tester, settings) async => tester.testInstagram(
-      accessToken: await _secret(SecretKeys.instagramAccessToken),
-      userId: settings.instagramUserId,
-    ),
+    (tester, settings) async {
+      const service = ConnectionServiceKind.instagram;
+      final generation = secretGeneration(service);
+      final mode = settings.instagramAuthMode;
+      final token = await _secret(SecretKeys.instagramTokenFor(mode));
+      if (_disposed ||
+          secretGeneration(service) != generation ||
+          _settings.instagramAuthMode != mode) {
+        return ConnectionCheckResult(ok: false, messageSafe: '');
+      }
+      return tester.testInstagram(
+        accessToken: token,
+        userId: settings.instagramUserId,
+        authMode: mode,
+      );
+    },
   );
 
   Future<ConnectionCheckResult> testStagingConnection() => _testConnection(
@@ -3006,6 +3088,7 @@ class StudioViewModel extends ChangeNotifier {
     _connectionResults.remove(service);
     notifyListeners();
     final tester = _connectionTester;
+    final startGen = secretGeneration(service);
     ConnectionCheckResult result;
     try {
       result = tester == null ? failure : await probe(tester, _settings);
@@ -3015,24 +3098,30 @@ class StudioViewModel extends ChangeNotifier {
     }
     _testingServices.remove(service);
     if (_disposed) return result;
-    if (_invalidatedTests.remove(service)) {
+    if (_invalidatedTests.remove(service) ||
+        secretGeneration(service) != startGen) {
       notifyListeners();
-      return result;
+      return failure;
     }
     _connectionResults[service] = result;
     if (service == ConnectionServiceKind.ai) {
       _discoveredAiModels = result.ok ? result.discoveredModels : const [];
     }
     if (result.ok) {
-      final next = switch (service) {
-        ConnectionServiceKind.telegram => _settings.copyWith(
+      var next = _settings;
+      if (service == ConnectionServiceKind.telegram) {
+        next = _settings.copyWith(
           telegramDiscussionGroupId: result.metadata['discussionGroupId'],
-        ),
-        ConnectionServiceKind.instagram => _settings.copyWith(
-          instagramUserId: result.metadata['instagramUserId'],
-        ),
-        _ => _settings,
-      };
+        );
+      } else if (service == ConnectionServiceKind.instagram &&
+          _settings.instagramAuthMode == InstagramAuthMode.instagramLogin) {
+        final discovered = result.metadata['instagramUserId']?.trim() ?? '';
+        if (discovered.isNotEmpty &&
+            discovered != _settings.instagramUserId.trim()) {
+          _secretGenerations[service] = startGen + 1;
+          next = _settings.copyWith(instagramUserId: discovered);
+        }
+      }
       if (next != _settings) {
         _settings = next;
         _persistSettings();

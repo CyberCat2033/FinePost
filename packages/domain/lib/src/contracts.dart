@@ -55,6 +55,7 @@ abstract interface class ServiceConnectionTester {
   Future<ConnectionCheckResult> testInstagram({
     required String accessToken,
     String userId = '',
+    InstagramAuthMode authMode = InstagramAuthMode.instagramLogin,
   });
   Future<ConnectionCheckResult> testR2({
     required String accountId,
@@ -304,6 +305,8 @@ abstract interface class VlmClient {
 abstract final class SecretKeys {
   static const telegramBotToken = 'telegram.bot_token';
   static const instagramAccessToken = 'instagram.access_token';
+  static const instagramSystemUserAccessToken =
+      'instagram.system_user_access_token';
   static const instagramAppSecret = 'instagram.app_secret';
   static const r2AccessKeyId = 'r2.access_key_id';
   static const r2SecretAccessKey = 'r2.secret_access_key';
@@ -312,9 +315,16 @@ abstract final class SecretKeys {
   static const pinterestRefreshToken = 'pinterest.refresh_token';
   static const aiApiKey = 'ai.api_key';
 
+  static String instagramTokenFor(InstagramAuthMode mode) => switch (mode) {
+    InstagramAuthMode.instagramLogin => instagramAccessToken,
+    InstagramAuthMode.facebookBusinessSystemUser =>
+      instagramSystemUserAccessToken,
+  };
+
   static const List<String> all = [
     telegramBotToken,
     instagramAccessToken,
+    instagramSystemUserAccessToken,
     instagramAppSecret,
     r2AccessKeyId,
     r2SecretAccessKey,

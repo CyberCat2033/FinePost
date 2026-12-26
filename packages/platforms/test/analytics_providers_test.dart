@@ -109,6 +109,13 @@ void main() {
       throwsArgumentError,
     );
     expect(
+      () => InstagramAnalyticsProvider(
+        config: InstagramPublisherConfig(accessToken: _access),
+        facebookGraphBaseUri: Uri.parse('https://graph.instagram.com/v22.0'),
+      ),
+      throwsArgumentError,
+    );
+    expect(
       () => PinterestAnalyticsProvider(
         config: PinterestPublisherConfig(accessToken: _access),
         apiBaseUri: other,
@@ -444,6 +451,82 @@ void main() {
       clock: () => _now,
     );
 
+    for (final (insights, status, code, expected) in [
+      (false, 400, 190, 'ig_token_revoked'),
+      (false, 400, '190', 'ig_token_revoked'),
+      (false, 400, 10, 'ig_permission_denied'),
+      (true, 400, 190, 'ig_token_revoked'),
+      (true, 400, '190', 'ig_token_revoked'),
+      (true, 401, null, 'ig_token_revoked'),
+      (true, 403, null, 'ig_insights_permission_missing'),
+      (true, 400, 10, 'ig_insights_permission_missing'),
+      (true, 400, 200, 'ig_insights_permission_missing'),
+      (true, 400, 100, 'ig_insights_unavailable'),
+      (true, 400, null, 'ig_insights_unavailable'),
+    ]) {
+      test(
+        'Unified Login ${insights ? "insights" : "post"} HTTP $status / Graph ${jsonEncode(code)}',
+        () async {
+          final adapter = InstagramAnalyticsProvider(
+            config: InstagramPublisherConfig(
+              accessToken: _access,
+              authMode: InstagramAuthMode.facebookBusinessSystemUser,
+              tokenExpiresAt: _now.subtract(const Duration(days: 1)),
+            ),
+            graphBaseUri: base,
+            facebookGraphBaseUri: base.resolve('/facebook'),
+            clock: () => _now,
+          );
+          if (insights) reply(post);
+          reply({
+            'error': {'code': code, 'message': _echo},
+          }, status: status);
+          final result = await adapter.fetchMetrics(_request(kind), cancel);
+          expect(calls.map((r) => r.uri.path), [
+            '/facebook/42',
+            if (insights) '/facebook/42/insights',
+          ]);
+          _safe(result);
+          expect(result.noteSafe, expected);
+          if (expected.startsWith('ig_insights_')) {
+            expect(result.availability, MetricAvailability.available);
+            expect(result.errorCode, isNull);
+            expect([result.likes, result.comments], [17, 0]);
+          } else {
+            expect(result.availability, MetricAvailability.permissionDenied);
+            expect(result.errorCode, expected);
+            expect(result.hasAnyMetric, isFalse);
+          }
+        },
+      );
+    }
+
+    for (final subcode in [33, '33']) {
+      test(
+        'insights Graph 100 / ${jsonEncode(subcode)} fails the account check',
+        () async {
+          reply(post);
+          reply({
+            'error': {'code': 100, 'error_subcode': subcode, 'message': _echo},
+          }, status: 400);
+          final result = await provider().fetchMetrics(_request(kind), cancel);
+          expect(result.availability, MetricAvailability.failed);
+          expect(result.errorCode, 'analytics_refresh_failed');
+          expect(result.hasAnyMetric, isFalse);
+          _safe(result);
+        },
+      );
+    }
+
+    test('legacy insights 401 remains a credential failure', () async {
+      reply(post);
+      reply({'error': _echo}, status: 401);
+      final result = await provider().fetchMetrics(_request(kind), cancel);
+      expect(result.errorCode, 'ig_permission_denied');
+      expect(result.hasAnyMetric, isFalse);
+      expect(calls, hasLength(2));
+    });
+
     test(
       'reads base fields and both insight value shapes with Bearer auth',
       () async {
@@ -548,7 +631,12 @@ void main() {
           result.saves,
           result.shares,
         ], everyElement(isNull));
-        expect(result.noteSafe, 'ig_insights_permission_missing');
+        expect(
+          result.noteSafe,
+          status == 403
+              ? 'ig_insights_permission_missing'
+              : 'ig_insights_unavailable',
+        );
         _safe(result);
       });
     }

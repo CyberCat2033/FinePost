@@ -30,26 +30,30 @@
 
 ---
 
-## 2. Instagram (Instagram API with Instagram Login — без Facebook Page)
+## 2. Instagram
 
-**Время настройки**: ~10–15 минут. Для личного использования **App Review не требуется** (работает в режиме Development с ролью Tester).
+В обоих режимах нужен профессиональный аккаунт **Creator** или **Business**. Переключиться можно в Instagram через **Settings → Account type and tools → Switch to professional account**. В FinePost открой **Settings → Connected Platforms → Instagram** и выбери режим, соответствующий токену. FinePost не определяет его по префиксу. При смене режима сохрани токен для нового режима и проверь ID.
 
-1. **Переведи аккаунт Instagram в профессиональный (бесплатно)**:
-   - В приложении Instagram: **Settings → Account type and tools → Switch to professional account** (выбери **Creator** или **Business**). Привязывать Facebook Page **не нужно**.
-2. **Создай приложение в Meta for Developers**:
-   - Перейди на <https://developers.facebook.com/> → **My Apps → Create App**.
-   - Выбери тип/сценарий с **Instagram** (**Instagram API with Instagram Login**).
-3. **Добавь свой аккаунт как Tester**:
-   - В панели приложения открой **App Roles → Roles → Add People → Instagram Tester**, введи свой `@username` в Instagram.
-   - Открой Instagram в браузере или приложении: **Settings → Website permissions → Apps and websites → Tester Invites** → нажми **Accept**.
-4. **Настрой права и получи токен**:
-   - В меню продукта **Instagram → API setup with Instagram login** сгенерируй токен для добавленного аккаунта (права: `instagram_business_basic`, `instagram_business_content_publish`).
-   - Также скопируй **Instagram App ID** и **Instagram App Secret** (если захочешь авторизацию напрямую через OAuth в FinePost).
-   - Токен живёт **60 дней**, FinePost автоматически обновляет его через `/refresh_access_token` до истечения срока.
+### 2.1 Instagram API (Unified Login · Facebook Login for Business · System-User Access Token)
 
-**Что понадобится ввести в FinePost**:
-- `Instagram User ID` (подхватывается автоматически по токену)
-- `Long-Lived Access Token` (или OAuth App ID + Secret)
+1. В [Meta for Developers](https://developers.facebook.com/) выбери приложение с **Instagram API (Unified Login)** и **Facebook Login for Business**. В настройках бизнес-портфолио Meta проверь, что нужный профессиональный аккаунт Instagram и связанная с ним страница Facebook доступны в этом портфолио.
+2. В **Business Settings → Users → System users** создай или выбери системного пользователя. Назначь ему приложение и доступ к нужным ресурсам, включая аккаунт Instagram. Нажми **Generate new token**, выбери приложение и **Expiration: Never**.
+3. Выдай только `instagram_basic` для чтения профиля, `instagram_content_publish` для публикации и `instagram_manage_insights` для статистики. Права на рекламу, личные сообщения и управление комментариями не нужны.
+4. В **Business Settings → Accounts → Instagram accounts** выбери профиль по имени и скопируй числовой **Instagram Professional Account ID**. Если ID не отображается, проверь поле `instagram_business_account.id` связанной страницы через `GET /{page-id}?fields=instagram_business_account{id,username}` с уже имеющимся доступом к странице. Не подставляй ID страницы или системного пользователя. На `graph.facebook.com` запрос `/me` с этим токеном возвращает системного пользователя.
+5. В FinePost выбери **Unified Login (SUAT)**, введи **Instagram account ID**, сохрани **System-User Access Token** и нажми **Test connection**. FinePost запрашивает `GET https://graph.facebook.com/v22.0/{ig-user-id}?fields=id,username` и сверяет возвращённый ID с введённым. Убедись, что показан нужный `@username`. При несовпадении проверь выбранный ресурс и права пользователя.
+
+**App Secret** в FinePost не требуется. Токен со сроком **Never** не истекает автоматически, и FinePost не вызывает `/refresh_access_token`. Токен можно отозвать. При отзыве выпусти новый токен, сохрани его и повтори проверку.
+
+### 2.2 Legacy: Instagram API with Instagram Login
+
+Этот режим остаётся выбранным по умолчанию для совместимости. Привязка Facebook Page не требуется.
+
+1. В [Meta for Developers](https://developers.facebook.com/) выбери **Instagram API with Instagram Login**. Для тестирования добавь свой `@username` через **App Roles → Roles → Add People → Instagram Tester**.
+2. В Instagram прими приглашение через **Settings → Website permissions → Apps and websites → Tester Invites**.
+3. В **Instagram → API setup with Instagram login** получи долгосрочный токен для своего профиля с правами `instagram_business_basic` и `instagram_business_content_publish`. Для статистики нужен также `instagram_business_manage_insights`.
+4. В FinePost выбери **Instagram Login**, сохрани **Long-lived access token** и нажми **Test connection**. FinePost получит ID профиля через `GET https://graph.instagram.com/v22.0/me?fields=id,username` и заполнит **Instagram user ID**. Токен действует 60 дней.
+
+Когда до истечения срока остаётся 7 дней или меньше, FinePost автоматически обновляет токен через `/refresh_access_token` при публикации или обновлении статистики (**Refresh stats**). В простое и при проверке **Test connection** токен не обновляется. Если приложение простаивало все 60 дней и токен истёк, сгенерируй новый токен и сохрани его в настройках.
 
 ---
 

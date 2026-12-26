@@ -63,7 +63,7 @@ class _SettingsPageState extends State<SettingsPage> {
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1120),
-              child: constraints.maxWidth >= twoColThreshold
+              child: textScale <= 1.6 && constraints.maxWidth >= twoColThreshold
                   ? stack([
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -408,6 +408,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _platforms() {
     final l = context.l10n;
     final s = vm.settings;
+    final unified =
+        s.instagramAuthMode == InstagramAuthMode.facebookBusinessSystemUser;
     return _card(l.settingsPlatformsTitle, [
       _tile(ConnectionServiceKind.telegram, l.settingsTgSectionTitle, [
         _secret(
@@ -431,28 +433,54 @@ class _SettingsPageState extends State<SettingsPage> {
         _check(ConnectionServiceKind.telegram, vm.testTelegramConnection),
       ]),
       _tile(ConnectionServiceKind.instagram, l.settingsIgSectionTitle, [
-        _secret(
-          'secret_ig_token',
-          SecretKeys.instagramAccessToken,
-          l.settingsIgTokenLabel,
+        Text(l.settingsIgAuthModeLabel, style: context.textTheme.labelLarge),
+        FpSegmentedPill<InstagramAuthMode>(
+          key: const Key('settings_ig_mode_switcher'),
+          expand: true,
+          semanticLabel: l.settingsIgAuthModeLabel,
+          selected: s.instagramAuthMode,
+          onSelected: (mode) => vm.setInstagramConfig(authMode: mode),
+          items: [
+            FpSegmentItem(
+              value: InstagramAuthMode.facebookBusinessSystemUser,
+              label: l.settingsIgModeUnified,
+              tooltip: l.settingsIgModeUnified,
+            ),
+            FpSegmentItem(
+              value: InstagramAuthMode.instagramLogin,
+              label: l.settingsIgModeLogin,
+              tooltip: l.settingsIgModeLogin,
+            ),
+          ],
         ),
+        _note(unified ? l.settingsIgUnifiedNote : l.settingsIgLoginNote),
         _input(
           'settings_ig_user_id',
-          l.settingsIgUserIdLabel,
+          unified ? l.settingsIgAccountIdLabel : l.settingsIgUserIdLabel,
           s.instagramUserId,
           (value) => vm.setInstagramConfig(userId: value),
-        ),
-        _input(
-          'settings_ig_app_id',
-          l.settingsIgAppIdLabel,
-          s.instagramAppId,
-          (value) => vm.setInstagramConfig(appId: value),
+          hint: unified
+              ? l.settingsIgAccountIdUnifiedHint
+              : l.settingsIgUserIdLoginHint,
         ),
         _secret(
-          'secret_ig_app_secret',
-          SecretKeys.instagramAppSecret,
-          l.settingsIgAppSecretLabel,
+          'secret_ig_token_${s.instagramAuthMode.name}',
+          SecretKeys.instagramTokenFor(s.instagramAuthMode),
+          unified ? l.settingsIgSystemUserTokenLabel : l.settingsIgTokenLabel,
         ),
+        if (!unified) ...[
+          _input(
+            'settings_ig_app_id',
+            l.settingsIgAppIdLabel,
+            s.instagramAppId,
+            (value) => vm.setInstagramConfig(appId: value),
+          ),
+          _secret(
+            'secret_ig_app_secret',
+            SecretKeys.instagramAppSecret,
+            l.settingsIgAppSecretLabel,
+          ),
+        ],
         _check(ConnectionServiceKind.instagram, vm.testInstagramConnection),
       ]),
       _tile(ConnectionServiceKind.pinterest, l.settingsPinSectionTitle, [
@@ -644,9 +672,10 @@ class _SettingsPageState extends State<SettingsPage> {
       ConnectionServiceKind.telegram => vm.hasSecret(
         SecretKeys.telegramBotToken,
       ),
-      ConnectionServiceKind.instagram => vm.hasSecret(
-        SecretKeys.instagramAccessToken,
-      ),
+      ConnectionServiceKind.instagram =>
+        vm.hasSecret(SecretKeys.instagramTokenFor(s.instagramAuthMode)) &&
+            (s.instagramAuthMode == InstagramAuthMode.instagramLogin ||
+                s.instagramUserId.trim().isNotEmpty),
       ConnectionServiceKind.pinterest =>
         vm.hasSecret(SecretKeys.pinterestAccessToken) ||
             (s.pinterestAppId.isNotEmpty &&
@@ -705,11 +734,7 @@ class _SettingsPageState extends State<SettingsPage> {
           Semantics(
             container: true,
             liveRegion: true,
-            child: _note(
-              result.messageSafe.isEmpty
-                  ? l.noticeConnectionFailed
-                  : result.messageSafe,
-            ),
+            child: _note(formatConnectionMessage(l, result)),
           ),
       ],
     );

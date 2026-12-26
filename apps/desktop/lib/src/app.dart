@@ -132,10 +132,21 @@ class _FinePostAppState extends State<FinePostApp> {
     Future<InstagramPublisherConfig> readInstagramConfig() async {
       final generation = vm.secretGeneration(ConnectionServiceKind.instagram);
       final s = vm.settings;
+      final mode = s.instagramAuthMode;
+      final userId = s.instagramUserId;
+      final expiresAt = mode == InstagramAuthMode.instagramLogin
+          ? DateTime.tryParse(s.instagramSessionExpiresAt)
+          : null;
+      final token = await readSecret(SecretKeys.instagramTokenFor(mode));
+      if (vm.secretGeneration(ConnectionServiceKind.instagram) != generation ||
+          vm.settings.instagramAuthMode != mode) {
+        throw StateError('Instagram credentials changed');
+      }
       return InstagramPublisherConfig(
-        accessToken: await readSecret(SecretKeys.instagramAccessToken),
-        userId: s.instagramUserId,
-        tokenExpiresAt: DateTime.tryParse(s.instagramSessionExpiresAt),
+        accessToken: token,
+        userId: userId,
+        authMode: mode,
+        tokenExpiresAt: expiresAt,
         credentialGeneration: generation,
         onTokenRefreshed: (token, expiresAt) =>
             vm.handleInstagramTokenRefreshed(

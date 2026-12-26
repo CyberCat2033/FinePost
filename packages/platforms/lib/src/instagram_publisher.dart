@@ -13,6 +13,7 @@ final class InstagramPublisherConfig {
   const InstagramPublisherConfig({
     required this.accessToken,
     this.userId = '',
+    this.authMode = InstagramAuthMode.instagramLogin,
     this.tokenExpiresAt,
     this.credentialGeneration = 0,
     this.onTokenRefreshed,
@@ -20,6 +21,8 @@ final class InstagramPublisherConfig {
 
   final String accessToken;
   final String userId;
+  final InstagramAuthMode authMode;
+  bool get supportsTokenRefresh => authMode == InstagramAuthMode.instagramLogin;
   final DateTime? tokenExpiresAt;
   final int credentialGeneration;
   final InstagramTokenRefreshCallback? onTokenRefreshed;
@@ -30,9 +33,16 @@ typedef InstagramTokenRefreshCallback =
 
 /// Share between publishing and analytics for the same credential store.
 final class InstagramRefreshCoordinator {
-  final Map<int, Future<({String accessToken, DateTime? expiresAt})>>
+  final Map<
+    (InstagramAuthMode, int),
+    Future<({String accessToken, DateTime? expiresAt})>
+  >
   _inFlight = {};
 }
+
+const _instagramOrigin = 'https://graph.instagram.com';
+const _instagramGraph = '$_instagramOrigin/v22.0';
+const _facebookGraph = 'https://graph.facebook.com/v22.0';
 
 mixin _InstagramApi {
   InstagramRefreshCoordinator get refreshCoordinator;
@@ -41,6 +51,13 @@ mixin _InstagramApi {
   DateTime Function() get clock;
   InstagramTokenRefreshCallback? get onTokenRefreshed;
   Uri get apiBase;
+  Uri get facebookApiBase;
+
+  Uri apiBaseFor(InstagramPublisherConfig config) => switch (config.authMode) {
+    InstagramAuthMode.instagramLogin => apiBase,
+    InstagramAuthMode.facebookBusinessSystemUser => facebookApiBase,
+  };
+
   Uri get refreshApiBase;
   Duration get tokenRefreshWindow => const Duration(days: 7);
 
@@ -48,7 +65,15 @@ mixin _InstagramApi {
     InstagramPublisherConfig config, {
     CancelToken? cancelToken,
   }) {
-    final generation = config.credentialGeneration;
+    if (!config.supportsTokenRefresh) {
+      return Future.error(
+        const _Failure(
+          'ig_refresh_unsupported',
+          'Instagram token refresh is not supported for Unified Login',
+        ),
+      );
+    }
+    final generation = (config.authMode, config.credentialGeneration);
     final inFlight = refreshCoordinator._inFlight;
     return inFlight.putIfAbsent(
       generation,
@@ -112,6 +137,7 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
     this.onTokenRefreshed,
     InstagramRefreshCoordinator? refreshCoordinator,
     Uri? apiBase,
+    Uri? facebookApiBase,
     Uri? refreshApiBase,
     this.httpClient = const PlatformHttpClient(),
     this.mediaPreparer = const PublishMediaPreparer(),
@@ -121,9 +147,9 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
     this.clock = DateTime.now,
   }) : _configProvider = (() => config),
        refreshCoordinator = refreshCoordinator ?? InstagramRefreshCoordinator(),
-       apiBase = apiBase ?? Uri.parse('https://graph.instagram.com/v22.0'),
-       refreshApiBase =
-           refreshApiBase ?? Uri.parse('https://graph.instagram.com');
+       apiBase = analyticsBase(apiBase, _instagramGraph),
+       facebookApiBase = analyticsBase(facebookApiBase, _facebookGraph),
+       refreshApiBase = analyticsBase(refreshApiBase, _instagramOrigin);
 
   InstagramPublisher.dynamic({
     required FutureOr<InstagramPublisherConfig> Function() configProvider,
@@ -131,6 +157,7 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
     this.onTokenRefreshed,
     InstagramRefreshCoordinator? refreshCoordinator,
     Uri? apiBase,
+    Uri? facebookApiBase,
     Uri? refreshApiBase,
     this.httpClient = const PlatformHttpClient(),
     this.mediaPreparer = const PublishMediaPreparer(),
@@ -140,9 +167,9 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
     this.clock = DateTime.now,
   }) : _configProvider = configProvider,
        refreshCoordinator = refreshCoordinator ?? InstagramRefreshCoordinator(),
-       apiBase = apiBase ?? Uri.parse('https://graph.instagram.com/v22.0'),
-       refreshApiBase =
-           refreshApiBase ?? Uri.parse('https://graph.instagram.com');
+       apiBase = analyticsBase(apiBase, _instagramGraph),
+       facebookApiBase = analyticsBase(facebookApiBase, _facebookGraph),
+       refreshApiBase = analyticsBase(refreshApiBase, _instagramOrigin);
 
   final FutureOr<InstagramPublisherConfig> Function() _configProvider;
   final MediaStagingProvider Function() stagingProviderFactory;
@@ -152,6 +179,8 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
   final InstagramRefreshCoordinator refreshCoordinator;
   @override
   final Uri apiBase;
+  @override
+  final Uri facebookApiBase;
   @override
   final Uri refreshApiBase;
   @override
@@ -168,25 +197,42 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
 
   @override
   Future<ConnectionCheckResult> testConnection() async {
+    var accessToken = '';
     try {
-      final graph = _Graph(this, await _configProvider(), CancelToken());
-      final account = await graph.request(['me'], fields: 'id,username');
-      final username = account['username'];
+      final config = await _configProvider();
+      accessToken = config.accessToken;
+      if (accessToken.trim().isEmpty) {
+        throw const _Failure('ig_token_required', 'Enter an access token');
+      }
+      final graph = _Graph(this, config, CancelToken());
+      final (:accountId, :username) = await graph.verifyAccount();
       if (username is! String || username.trim().isEmpty) {
         throw const FormatException();
       }
+      final name = graph.redact(username);
+      final unified =
+          config.authMode == InstagramAuthMode.facebookBusinessSystemUser;
       return ConnectionCheckResult(
         ok: true,
-        messageSafe: 'Instagram connected',
+        messageSafe: unified
+            ? '@$name connected (Unified Login)'
+            : '@$name connected',
         metadata: {
-          'instagramUserId': graph.id(account['id']),
-          'username': graph.redact(username),
+          'instagramUserId': accountId,
+          'username': name,
+          if (unified) 'authMode': config.authMode.name,
         },
       );
     } catch (error) {
+      final failure = _failure(error);
+      final reason = SecretSanitizer.redact(
+        failure.message,
+        knownSecrets: [accessToken],
+      );
       return ConnectionCheckResult(
         ok: false,
-        messageSafe: _failure(error).message,
+        messageSafe: 'Instagram · $reason',
+        metadata: {'code': failure.code},
       );
     }
   }
@@ -254,6 +300,10 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
           remotePostIds: [id],
         );
       }
+      final unifiedId =
+          config.authMode == InstagramAuthMode.facebookBusinessSystemUser
+          ? (await graph.verifyAccount()).accountId
+          : null;
       await graph.refreshIfNeeded(config.tokenExpiresAt);
       knownSecrets.addAll(graph._tokens);
 
@@ -276,9 +326,11 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
       }
       if (cancelToken.isCancelled) throw _cancelled;
       onProgress?.call(PublishTargetStatus.publishing);
-      final userId = config.userId.trim().isNotEmpty
-          ? graph.id(config.userId)
-          : graph.id((await graph.request(['me'], fields: 'id'))['id']);
+      final userId =
+          unifiedId ??
+          (config.userId.trim().isNotEmpty
+              ? graph.id(config.userId)
+              : graph.id((await graph.request(['me'], fields: 'id'))['id']));
       final draft = job.group.drafts[kind];
       final caption = [
         draft?.caption.trim() ?? '',
@@ -425,6 +477,12 @@ _Failure _failure(Object error) => switch (error) {
   _ => const _Failure('ig_failed', 'Instagram request failed'),
 };
 
+int? _graphInt(Object? value) => switch (value) {
+  final int number => number,
+  final String text => int.tryParse(text.trim()),
+  _ => null,
+};
+
 // Credentials and the single refresh attempt belong to one operation.
 final class _Graph {
   _Graph(this.publisher, this.config, this.cancel)
@@ -455,8 +513,40 @@ final class _Graph {
     return id;
   }
 
+  String? get unifiedAccountId {
+    if (config.authMode == InstagramAuthMode.instagramLogin) return null;
+    try {
+      final accountId = id(config.userId);
+      if (!RegExp(r'^\d+$').hasMatch(accountId)) throw const FormatException();
+      return accountId;
+    } on FormatException {
+      throw const _Failure(
+        'ig_account_id_required',
+        'Enter an Instagram Account ID for Unified Login',
+      );
+    }
+  }
+
+  Future<({String accountId, Object? username})> verifyAccount() async {
+    final expectedId = unifiedAccountId;
+    final account = await request(
+      [expectedId ?? 'me'],
+      fields: 'id,username',
+      retryAuth: false,
+    );
+    final accountId = id(account['id']);
+    if (expectedId != null && accountId != expectedId) {
+      throw const _Failure(
+        'ig_account_mismatch',
+        'Instagram Account ID mismatch',
+      );
+    }
+    return (accountId: accountId, username: account['username']);
+  }
+
   Future<void> refreshIfNeeded(DateTime? expiry) async {
-    if (expiry == null ||
+    if (!config.supportsTokenRefresh ||
+        expiry == null ||
         expiry.difference(publisher.clock().toUtc()) >
             publisher.tokenRefreshWindow) {
       return;
@@ -489,7 +579,7 @@ final class _Graph {
   }) async {
     final token = pollCancel ?? cancel;
     final uri = appendUriSegments(
-      publisher.apiBase,
+      publisher.apiBaseFor(config),
       path,
       fields == null && metric == null
           ? null
@@ -523,18 +613,49 @@ final class _Graph {
         if (response.isSuccess) rethrow;
       }
       final error = data?['error'];
-      final unauthorized =
-          response.statusCode == HttpStatus.unauthorized ||
-          (error is JsonMap && '${error['code']}' == '190');
-      if (unauthorized && retryAuth && !_refreshTried) {
-        await _refresh(token);
-        continue;
+      final status = response.statusCode;
+      final code = error is JsonMap ? _graphInt(error['code']) : null;
+      final subcode = error is JsonMap
+          ? _graphInt(error['error_subcode'])
+          : null;
+      if (status == HttpStatus.unauthorized || code == 190) {
+        if (config.supportsTokenRefresh && retryAuth && !_refreshTried) {
+          await _refresh(token);
+          continue;
+        }
+        if (code == 190 || !config.supportsTokenRefresh) {
+          throw const _Failure(
+            'ig_token_revoked',
+            'Instagram access token expired or revoked',
+          );
+        }
+      }
+      if (code == 10 || code == 200) {
+        throw const _Failure(
+          'ig_permission_denied',
+          'Missing required Instagram permissions',
+        );
+      }
+      if ((code == 100 && subcode == 33) || status == HttpStatus.notFound) {
+        throw const _Failure(
+          'ig_account_not_accessible',
+          'Instagram Account ID not found or not assigned to this token',
+        );
+      }
+      if (code == 4 ||
+          code == 17 ||
+          code == 32 ||
+          status == HttpStatus.tooManyRequests) {
+        throw const _Failure('ig_rate_limited', 'Instagram rate limit reached');
+      }
+      if (status == HttpStatus.badRequest && code == 100) {
+        throw const _Failure(
+          'ig_graph_invalid_request',
+          'Instagram rejected the request',
+        );
       }
       if (!response.isSuccess) {
-        throw _Failure(
-          'ig_http_${response.statusCode}',
-          safeHttpStatusMessage(response.statusCode),
-        );
+        throw _Failure('ig_http_$status', safeHttpStatusMessage(status));
       }
       if (error != null || data == null) {
         throw const _Failure(

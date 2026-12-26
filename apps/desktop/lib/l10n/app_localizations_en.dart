@@ -529,6 +529,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Additional permissions are required for Instagram Insights.';
 
   @override
+  String get historyIgTokenRevoked =>
+      'Instagram access was revoked. Reconnect with a new token.';
+
+  @override
+  String get historyIgInsightsUnavailable =>
+      'Instagram Insights are unavailable for this post.';
+
+  @override
   String get historyIgPermissionDenied =>
       'Instagram denied access to post metrics.';
 
@@ -805,6 +813,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsIgSectionTitle => 'Instagram';
 
   @override
+  String get settingsIgAuthModeLabel => 'Instagram API mode';
+
+  @override
+  String get settingsIgModeUnified => 'Unified Login (SUAT)';
+
+  @override
+  String get settingsIgModeLogin => 'Instagram Login';
+
+  @override
+  String get settingsIgUnifiedNote =>
+      'Facebook Login for Business uses graph.facebook.com. A System-User Access Token set to Never does not expire automatically, but Meta can revoke it. Enter the Instagram account ID because /me identifies the system user. Grant only instagram_basic, instagram_content_publish and instagram_manage_insights. No ads, direct messages or comment permissions are needed.';
+
+  @override
+  String get settingsIgLoginNote =>
+      'Instagram Login uses graph.instagram.com. FinePost checks your profile via /me and automatically refreshes the 60-day token.';
+
+  @override
+  String get settingsIgSystemUserTokenLabel => 'System-User Access Token';
+
+  @override
+  String get settingsIgAccountIdLabel => 'Instagram account ID';
+
+  @override
+  String get settingsIgAccountIdUnifiedHint =>
+      'Required. Enter the numeric ID of your professional account.';
+
+  @override
+  String get settingsIgUserIdLoginHint =>
+      'Test the connection to fill this in automatically.';
+
+  @override
   String get settingsIgTokenLabel => 'Long-lived access token';
 
   @override
@@ -815,6 +854,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsIgAppSecretLabel => 'Instagram app secret';
+
+  @override
+  String get igTokenRequired => 'Enter an Instagram access token.';
+
+  @override
+  String get igAccountIdRequired =>
+      'Enter the numeric ID of your professional Instagram account.';
+
+  @override
+  String get igAccountMismatch =>
+      'The Instagram account ID does not match the connected account.';
+
+  @override
+  String get igPermissionDenied =>
+      'Instagram denied access. Check the permissions granted to this token.';
+
+  @override
+  String get igAccountNotAccessible =>
+      'Instagram could not find this account. Check the ID and make sure the account is assigned to the system user.';
+
+  @override
+  String get igRateLimited =>
+      'Instagram’s request limit was reached. Try again later.';
+
+  @override
+  String igConnected(String username) {
+    return '@$username connected';
+  }
+
+  @override
+  String igConnectedUnified(String username) {
+    return '@$username connected via Unified Login';
+  }
 
   @override
   String get settingsPinSectionTitle => 'Pinterest';

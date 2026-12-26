@@ -111,6 +111,39 @@ String formatFileSizeMb(AppLocalizations l10n, int bytes) {
   return l10n.fileSizeMb(mb.toStringAsFixed(1));
 }
 
+String? _instagramError(AppLocalizations l, String? code) => switch (code) {
+  'ig_token_required' => l.igTokenRequired,
+  'ig_account_id_required' => l.igAccountIdRequired,
+  'ig_account_mismatch' => l.igAccountMismatch,
+  'ig_token_revoked' => l.historyIgTokenRevoked,
+  'ig_permission_denied' => l.igPermissionDenied,
+  'ig_account_not_accessible' => l.igAccountNotAccessible,
+  'ig_rate_limited' => l.igRateLimited,
+  _ => null,
+};
+
+String formatConnectionMessage(
+  AppLocalizations l,
+  ConnectionCheckResult result,
+) {
+  final metadata = result.metadata;
+  if (!result.ok) {
+    final error = _instagramError(l, metadata['code']);
+    if (error != null) return error;
+  } else if (metadata.containsKey('instagramUserId')) {
+    final username = metadata['username']?.trim() ?? '';
+    if (username.isNotEmpty) {
+      return metadata['authMode'] ==
+              InstagramAuthMode.facebookBusinessSystemUser.name
+          ? l.igConnectedUnified(username)
+          : l.igConnected(username);
+    }
+  }
+  return result.messageSafe.isEmpty
+      ? l.noticeConnectionFailed
+      : result.messageSafe;
+}
+
 String deliveryDetailText(
   AppLocalizations l10n,
   StudioViewModel vm,
@@ -123,6 +156,8 @@ String deliveryDetailText(
       .boardById(group.drafts[PlatformKind.pinterest]?.boardId)
       .name;
   if (state.status.canRetry) {
+    final error = _instagramError(l10n, state.errorCode);
+    if (error != null) return error;
     return switch (state.detail) {
       'ig_timeout' => l10n.deliveryIgTimeout,
       'ig_timeout_cleanup_failed' => l10n.deliveryIgTimeoutCleanupFailed,
@@ -246,6 +281,8 @@ String historyAnalyticsMessage(AppLocalizations l, String code) =>
       'tg_legacy_channel_unknown' => l.historyTgLegacyChannelUnknown,
       'ig_insights_permission_missing' => l.historyIgInsightsPermissionMissing,
       'ig_permission_denied' => l.historyIgPermissionDenied,
+      'ig_token_revoked' => l.historyIgTokenRevoked,
+      'ig_insights_unavailable' => l.historyIgInsightsUnavailable,
       'pin_sandbox_no_analytics' => l.historyPinSandboxNoAnalytics,
       'pin_partial_metrics' => l.historyPinPartialMetrics,
       'pin_permission_denied' => l.historyPinPermissionDenied,

@@ -144,20 +144,32 @@ abstract interface class PlatformPublisher {
   5. Если форвард не пришёл за таймаут — основной пост остаётся `published`, а шаг `comment_originals` помечается `partial_failed` с кнопкой ретрая только комментария.
 
 ### 5.2 Instagram (`InstagramPublisher` + `MediaStagingProvider`)
-- **API**: **Instagram API with Instagram Login** (`https://graph.instagram.com/v22.0/...`), профессиональный аккаунт (Creator/Business), без обязательной Facebook Page. Токен 60-дневный, автообновление при приближении срока (`GET /refresh_access_token`).
+- **Режимы API (явный выбор `InstagramAuthMode`, без определения типа токена по префиксу)**:
+  - **`instagramLogin` (legacy / совместимость)**: **Instagram API with Instagram Login** (`https://graph.instagram.com/v22.0/...`), профессиональный аккаунт (Creator/Business) без обязательной Facebook Page; 60-дневный токен с обновлением через `/refresh_access_token`.
+  - **`facebookBusinessSystemUser` (Unified Login / Facebook Login for Business, Подстадия 7.2a+)**: `https://graph.facebook.com/{version}/...`, System-User Access Token (SUAT); `/me` представляет системного пользователя, а не профиль Instagram — аккаунт проверяется по `GET /{ig-user-id}?fields=id,username` (либо discovery через `/me/assigned_instagram_accounts` / Page-связку). Авто-refresh через `ig_refresh_token` и синтетический срок 55–60 дней отключены; отзыв токена (`401`/Graph `190`) переводит профиль в `needsReconnect`. Минимальные права: `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` (без рекламы, DM и комментариев).
 - **Стейджинг временных публичных URL (`MediaStagingProvider`)**:
   - **Primary — `CloudflareR2Staging`**: загрузка подготовленного JPEG в R2 bucket по S3-совместимому API под случайным ключом `staging/<uuid>.jpg`, передача публичного HTTPS URL в Instagram, **гарантированное удаление объекта в `finally`** сразу после завершения `media_publish` (или ошибки) + рекомендация Lifecycle Rule 24h в бакете как страховка от падения приложения.
-  - **Fallback — `CloudflaredTunnelStaging`**: локальный одноразовый HTTP-сервер на `127.0.0.1:0` с криптослучайным путём `/s/<token>/<id>.jpg` + процесс `cloudflared tunnel --url http://127.0.0.1:<port>`, автозавершение процесса и сервера в `finally`.
+  - **Fallback — `CloudflaredTunnelStaging`**: локальный одноразовый HTTP-сервер на `127.0.0.1:0` с криптослучайным путём `/s/<token>/<id>.jpg` (ограниченный временный доступ до 3 GET для ретраев краулера Meta) + процесс `cloudflared tunnel --url http://127.0.0.1:<port>`, автозавершение процесса и сервера в `finally`.
+  - **Планируется на Стадии 8 — `HostedR2Staging`**: отдельный от OAuth сервис выдачи короткоживущих single-object presigned PUT/DELETE URL в приватный R2-бакет с карантинной валидацией и квотами (без раздачи общего ключа R2).
 - **Сценарий публикации**:
   - 1 фото: `POST /{ig-user-id}/media` (`image_url`, `caption`) → опрос статуса контейнера (`FINISHED`) → `POST /{ig-user-id}/media_publish`.
   - 2–10 фото (карусель): создание child-контейнеров (`is_carousel_item=true`, единый выбранный аспект кропа/рамок) → создание parent-контейнера (`media_type=CAROUSEL`, `children`, `caption`) → опрос статуса → `media_publish`.
   - Текстовый пост без фото: Instagram недоступен (UI явно деактивирует чекбокс IG с пояснением «Photo required»).
 
 ### 5.3 Pinterest (`PinterestPublisher`)
-- **API**: Pinterest API v5 (`https://api.pinterest.com/v5/...`), OAuth 2.0 (`boards:read`, `pins:write`, `pins:read`).
+- **API**: Pinterest API v5 (`https://api.pinterest.com/v5/...`), OAuth 2.0 (`user_accounts:read`, `boards:read`, `pins:write`, `pins:read`), стабильный идентификатор аккаунта `id` из `GET /v5/user_account`, поддержка Continuous Refresh Tokens с ротацией на каждый refresh.
 - **Загрузка медиа**: прямая отправка через `media_source: { source_type: "image_base64", content_type: "image/jpeg", data: "..." }` (без внешнего хостинга; опционально URL через R2 для очень крупных изображений).
-- **Доски**: список досок загружается через `GET /v5/boards` и кэшируется локально в SQLite; используется и в UI-селекторе, и в VLM-промпте для автоподбора подходящей доски.
+- **Доски**: список досок загружается через `GET /v5/boards` и кэшируется локально в SQLite (с привязкой к `(profile_id, is_sandbox)` начиная с Подстадии 7.2); используется и в UI-селекторе, и в VLM-промпте для автоподбора подходящей доски.
 - **Trial vs Standard Access**: в Settings и карточке статуса отображается пометка режима доступа, чтобы пользователь знал, создаются ли приватные sandbox-пины (Trial) или публичные (Standard).
+
+### 5.4 Профили площадок (7.2) и будущий публичный OAuth (Стадия 8)
+- **Идентичность и изоляция (Подстадия 7.2)**:
+  - Каждый аккаунт представлен чистой моделью `PlatformProfile` со стабильным локальным `profileId`, проверенным `externalAccountId` (не `@username`), `authMode` (`manual` / `oauth`), `grantedScopes`, nullable `tokenExpiresAt`, `ConnectionStatus` и `credentialGeneration`.
+  - Адаптеры (`PlatformPublisher`, `PlatformAnalyticsProvider`, `PinterestBoardCatalog`, `ServiceConnectionTester`) получают учётные данные через profile-aware резолвер; ручной ввод и будущий OAuth работают по одному контракту без пересоздания истории.
+  - Цели публикаций и расписания замораживают `profileId`, `destinationId` и `isSandbox`; `Reconnect` сверяет `externalAccountId`; refresh-координаторы индексируются по `(profileId, generation, env)`, а поллинг Telegram `getUpdates` — по verified `botId`.
+- **Публичный OAuth (Стадия 8, отдельный этап)**:
+  - Системный браузер → площадка → серверный OAuth-брокер (**Cloudflare Workers + Durable Objects** или **собственный HTTPS-сервер**; `App Secret` строго на сервере, атомарная одноразовая сессия с TTL ~5 мин, pairing + `client_verifier`, без токенов в URL/логах и без опроса в простое) → Desktop.
+  - Для Meta Unified Login SUAT — серверное шифрованное хранение SUAT + узкий API FinePost с короткоживущими device-токенами; для Pinterest — серверный exchange/refresh + прямая публикация с Desktop; локальные фото, VLM и черновики остаются 100% офлайн.
 
 ---
 
@@ -192,8 +204,10 @@ draft -> queued -> preparing_media -> staging -> publishing -> post_actions -> p
 
 ### Хранилище секретов (`SecretVault`)
 - Основное хранилище: OS Keyring (`libsecret` / Secret Service на Linux, Credential Manager на Windows, Keychain на macOS).
-- Fallback (если keyring недоступен): локальный зашифрованный файл `vault.enc` (`0600`, AEAD XChaCha20-Poly1305 / AES-256-GCM).
-- Ни один токен не попадает в SQLite и в логи.
+- Fallback (если keyring недоступен): локальный зашифрованный файл `vault.enc` (`0600`, AEAD AES-256-GCM).
+- Профильное пространство ключей (Подстадия 7.2): `v3.<provider>.<profileId>.<field>` (строго `[a-z0-9._-]+`, совместимо со всеми тремя OS Keyring, с контролем лимита Windows Credential Manager 2 560 байт / 1 280 UTF-16). Безопасная повторяемая миграция прежних глобальных ключей удаляет старый ключ только после read-back верификации и коммита в SQLite.
+- Расширение SQLite до `user_version = 3` (Подстадия 7.2): таблицы `platform_profiles`, `scheduled_posts`, `schedule_targets`; привязка `profile_id` в `platform_drafts`, `publish_targets`, `publish_snapshots`, `published_media_hashes` и пересборка `cached_boards` с `PK(platform, profile_id, is_sandbox, board_id)`.
+- Ни один токен не попадает в SQLite, историю, снапшоты, ошибки и логи.
 
 ---
 

@@ -23,6 +23,7 @@ Map<String, Object> _encodeSettings(AppSettings settings) {
     'telegramDiscussionGroupId': settings.telegramDiscussionGroupId,
     'instagramUserId': settings.instagramUserId,
     'instagramAppId': settings.instagramAppId,
+    'instagramAuthMode': settings.instagramAuthMode.name,
     'r2AccountId': settings.r2AccountId,
     'r2BucketName': settings.r2BucketName,
     'r2PublicBaseUrl': settings.r2PublicBaseUrl,
@@ -39,6 +40,14 @@ Map<String, Object> _encodeSettings(AppSettings settings) {
             (_redact(value) != value || _credential.hasMatch(value))) {
       throw const FormatException('Credentials must be stored in SecretVault.');
     }
+  }
+  if (settings.instagramAuthMode ==
+          InstagramAuthMode.facebookBusinessSystemUser &&
+      settings.instagramUserId.trim().isNotEmpty &&
+      !RegExp(r'^\d+$').hasMatch(settings.instagramUserId.trim())) {
+    throw const FormatException(
+      'Unified Login Instagram account ID must contain digits only.',
+    );
   }
   for (final url in [settings.aiBaseUrl, settings.r2PublicBaseUrl]) {
     final uri = Uri.tryParse(url);
@@ -92,6 +101,9 @@ AppSettings _decodeSettings(Map<String, Object?> values) {
         values['instagramUserId'] as String? ?? defaults.instagramUserId,
     instagramAppId:
         values['instagramAppId'] as String? ?? defaults.instagramAppId,
+    instagramAuthMode: InstagramAuthMode.values.byName(
+      values['instagramAuthMode'] as String? ?? defaults.instagramAuthMode.name,
+    ),
     r2AccountId: values['r2AccountId'] as String? ?? defaults.r2AccountId,
     r2BucketName: values['r2BucketName'] as String? ?? defaults.r2BucketName,
     r2PublicBaseUrl:

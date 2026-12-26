@@ -497,6 +497,185 @@ final class AppSettings extends _Value {
   ];
 }
 
+final class PublishedMediaSnapshot extends _Value {
+  const PublishedMediaSnapshot({
+    required this.mediaId,
+    required this.fileName,
+    required this.sourcePath,
+    this.previewPath,
+    this.artAssetPath,
+    this.width = 0,
+    this.height = 0,
+    this.sha256,
+    this.position = 0,
+  });
+
+  final String mediaId;
+  final String fileName;
+  final String sourcePath;
+  final String? previewPath;
+  final String? artAssetPath;
+  final int width;
+  final int height;
+  final String? sha256;
+  final int position;
+
+  @override
+  List<Object?> get _fields => [
+    mediaId,
+    fileName,
+    sourcePath,
+    previewPath,
+    artAssetPath,
+    width,
+    height,
+    sha256,
+    position,
+  ];
+}
+
+final class PublishedTargetSnapshot extends _Value {
+  PublishedTargetSnapshot({
+    required this.platform,
+    this.caption = '',
+    this.title = '',
+    List<String> hashtags = const [],
+    this.boardId,
+    this.boardName,
+    this.pinterestAllPhotos = false,
+    this.tgAttachOriginals = false,
+    this.igCropMode = InstagramCropMode.original,
+  }) : hashtags = List.unmodifiable(hashtags);
+
+  final PlatformKind platform;
+  final String caption;
+  final String title;
+  final List<String> hashtags;
+  final String? boardId;
+  final String? boardName;
+  final bool pinterestAllPhotos;
+  final bool tgAttachOriginals;
+  final InstagramCropMode igCropMode;
+
+  @override
+  List<Object?> get _fields => [
+    platform,
+    caption,
+    title,
+    boardId,
+    boardName,
+    pinterestAllPhotos,
+    tgAttachOriginals,
+    igCropMode,
+    ...hashtags,
+  ];
+}
+
+final class PublishedPostSnapshot extends _Value {
+  PublishedPostSnapshot({
+    required this.runId,
+    this.groupTitle = '',
+    this.paletteSeed,
+    required this.capturedAt,
+    List<PublishedMediaSnapshot> media = const [],
+    Map<PlatformKind, PublishedTargetSnapshot> targets = const {},
+  }) : media = List.unmodifiable(media),
+       targets = Map.unmodifiable(targets);
+
+  final String runId;
+  final String groupTitle;
+  final String? paletteSeed;
+  final DateTime capturedAt;
+  final List<PublishedMediaSnapshot> media;
+  final Map<PlatformKind, PublishedTargetSnapshot> targets;
+
+  @override
+  List<Object?> get _fields => [
+    runId,
+    groupTitle,
+    paletteSeed,
+    capturedAt,
+    for (final platform in PlatformKind.values) targets[platform],
+    ...media,
+  ];
+}
+
+enum MetricAvailability {
+  available,
+  unsupported,
+  permissionDenied,
+  sandbox,
+  failed,
+  notSynced,
+}
+
+final class PlatformMetricsSnapshot extends _Value {
+  const PlatformMetricsSnapshot({
+    required this.platform,
+    required this.availability,
+    required this.capturedAt,
+    this.batchId,
+    this.views,
+    this.reach,
+    this.likes,
+    this.comments,
+    this.saves,
+    this.shares,
+    this.clicks,
+    this.outboundClicks,
+    this.subscribers,
+    this.noteSafe,
+    this.errorCode,
+  });
+
+  final PlatformKind platform;
+  final MetricAvailability availability;
+  final DateTime capturedAt;
+  final String? batchId;
+  final int? views;
+  final int? reach;
+  final int? likes;
+  final int? comments;
+  final int? saves;
+  final int? shares;
+  final int? clicks;
+  final int? outboundClicks;
+  final int? subscribers;
+  final String? noteSafe;
+  final String? errorCode;
+
+  int? get primaryExposure => views ?? reach;
+
+  bool get hasAnyMetric =>
+      primaryExposure != null ||
+      likes != null ||
+      comments != null ||
+      saves != null ||
+      shares != null ||
+      clicks != null ||
+      outboundClicks != null ||
+      subscribers != null;
+
+  @override
+  List<Object?> get _fields => [
+    platform,
+    availability,
+    capturedAt,
+    batchId,
+    views,
+    reach,
+    likes,
+    comments,
+    saves,
+    shares,
+    clicks,
+    outboundClicks,
+    subscribers,
+    noteSafe,
+    errorCode,
+  ];
+}
+
 enum PublishTargetStatus {
   draft,
   queued,
@@ -527,10 +706,13 @@ enum PublishRunStatus {
 }
 
 final class PublishTargetState extends _Value {
-  const PublishTargetState({
+  PublishTargetState({
     required this.platform,
     this.status = PublishTargetStatus.draft,
     this.remotePostId,
+    this.destinationId,
+    this.isSandbox,
+    List<String> remotePostIds = const <String>[],
     this.remoteUrl,
     this.commentStatus = CommentDeliveryStatus.notApplicable,
     this.errorCode,
@@ -538,11 +720,14 @@ final class PublishTargetState extends _Value {
     this.attemptCount = 1,
     this.detail,
     required this.updatedAt,
-  });
+  }) : remotePostIds = List.unmodifiable(remotePostIds);
 
   final PlatformKind platform;
   final PublishTargetStatus status;
   final String? remotePostId;
+  final String? destinationId;
+  final bool? isSandbox;
+  final List<String> remotePostIds;
   final String? remoteUrl;
   final CommentDeliveryStatus commentStatus;
   final String? errorCode;
@@ -551,10 +736,25 @@ final class PublishTargetState extends _Value {
   final String? detail;
   final DateTime updatedAt;
 
+  bool get isSandboxTier => isSandbox ?? (detail == 'pin_published_trial');
+
+  List<String> get effectiveRemotePostIds {
+    if (remotePostIds.isNotEmpty || remotePostId == null) return remotePostIds;
+    return List.unmodifiable(
+      remotePostId!
+          .split(',')
+          .map((id) => id.trim())
+          .where((id) => id.isNotEmpty),
+    );
+  }
+
   PublishTargetState copyWith({
     PlatformKind? platform,
     PublishTargetStatus? status,
     Object? remotePostId = _Field.omitted,
+    Object? destinationId = _Field.omitted,
+    Object? isSandbox = _Field.omitted,
+    List<String>? remotePostIds,
     Object? remoteUrl = _Field.omitted,
     CommentDeliveryStatus? commentStatus,
     Object? errorCode = _Field.omitted,
@@ -566,6 +766,9 @@ final class PublishTargetState extends _Value {
     platform: platform ?? this.platform,
     status: status ?? this.status,
     remotePostId: _replace(remotePostId, this.remotePostId),
+    destinationId: _replace(destinationId, this.destinationId),
+    isSandbox: _replace(isSandbox, this.isSandbox),
+    remotePostIds: remotePostIds ?? this.remotePostIds,
     remoteUrl: _replace(remoteUrl, this.remoteUrl),
     commentStatus: commentStatus ?? this.commentStatus,
     errorCode: _replace(errorCode, this.errorCode),
@@ -587,6 +790,9 @@ final class PublishTargetState extends _Value {
     attemptCount,
     detail,
     updatedAt,
+    destinationId,
+    isSandbox,
+    ...remotePostIds,
   ];
 }
 
@@ -596,6 +802,9 @@ final class PublishRun extends _Value {
     required this.groupId,
     this.groupTitle = '',
     this.photoCount = 0,
+    this.coverPreviewPath,
+    this.coverArtAssetPath,
+    this.paletteSeed,
     this.tgAttachOriginals = false,
     required Map<PlatformKind, PublishTargetState> targets,
     required this.createdAt,
@@ -606,6 +815,9 @@ final class PublishRun extends _Value {
   final String groupId;
   final String groupTitle;
   final int photoCount;
+  final String? coverPreviewPath;
+  final String? coverArtAssetPath;
+  final String? paletteSeed;
   final bool tgAttachOriginals;
   final Map<PlatformKind, PublishTargetState> targets;
   final DateTime createdAt;
@@ -634,6 +846,9 @@ final class PublishRun extends _Value {
     String? groupId,
     String? groupTitle,
     int? photoCount,
+    Object? coverPreviewPath = _Field.omitted,
+    Object? coverArtAssetPath = _Field.omitted,
+    Object? paletteSeed = _Field.omitted,
     bool? tgAttachOriginals,
     Map<PlatformKind, PublishTargetState>? targets,
     DateTime? createdAt,
@@ -643,6 +858,9 @@ final class PublishRun extends _Value {
     groupId: groupId ?? this.groupId,
     groupTitle: groupTitle ?? this.groupTitle,
     photoCount: photoCount ?? this.photoCount,
+    coverPreviewPath: _replace(coverPreviewPath, this.coverPreviewPath),
+    coverArtAssetPath: _replace(coverArtAssetPath, this.coverArtAssetPath),
+    paletteSeed: _replace(paletteSeed, this.paletteSeed),
     tgAttachOriginals: tgAttachOriginals ?? this.tgAttachOriginals,
     targets: targets ?? this.targets,
     createdAt: createdAt ?? this.createdAt,
@@ -655,6 +873,9 @@ final class PublishRun extends _Value {
     groupId,
     groupTitle,
     photoCount,
+    coverPreviewPath,
+    coverArtAssetPath,
+    paletteSeed,
     tgAttachOriginals,
     createdAt,
     completedAt,

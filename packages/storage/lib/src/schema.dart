@@ -1,6 +1,9 @@
 part of 'sqlite_workspace_repository.dart';
 
-const _schema = '''
+const _schemaVersion = 2;
+
+const _schema =
+    '''
 CREATE TABLE media_items (
   id TEXT PRIMARY KEY NOT NULL, source_path TEXT NOT NULL, file_name TEXT NOT NULL,
   file_size_bytes INTEGER NOT NULL, sha256 TEXT, phash TEXT,
@@ -33,7 +36,9 @@ CREATE TABLE platform_drafts (
 CREATE TABLE publish_runs (
   id TEXT PRIMARY KEY NOT NULL, group_id TEXT NOT NULL, group_title TEXT NOT NULL,
   photo_count INTEGER NOT NULL, tg_attach_originals INTEGER NOT NULL,
-  status TEXT NOT NULL, created_at INTEGER NOT NULL, completed_at INTEGER
+  status TEXT NOT NULL, created_at INTEGER NOT NULL, completed_at INTEGER,
+  cover_preview_path TEXT, cover_art_asset_path TEXT, palette_seed TEXT,
+  profile_id TEXT, schedule_id TEXT
 );
 CREATE TABLE publish_targets (
   id TEXT PRIMARY KEY NOT NULL,
@@ -41,7 +46,8 @@ CREATE TABLE publish_targets (
   platform TEXT NOT NULL, status TEXT NOT NULL, remote_post_id TEXT,
   remote_url TEXT, comment_status TEXT NOT NULL, error_code TEXT,
   error_message_safe TEXT, attempt_count INTEGER NOT NULL, detail TEXT,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL, destination_id TEXT, is_sandbox INTEGER,
+  remote_post_ids_json TEXT NOT NULL DEFAULT '[]', profile_id TEXT
 );
 CREATE INDEX targets_by_run ON publish_targets(run_id);
 CREATE TABLE published_media_hashes (
@@ -57,4 +63,36 @@ CREATE TABLE cached_boards (
   PRIMARY KEY (platform, board_id)
 );
 CREATE TABLE app_settings (key TEXT PRIMARY KEY NOT NULL, value_json TEXT NOT NULL);
+$_historySchema
+''';
+
+const _upgradeV1 =
+    '''
+ALTER TABLE publish_runs ADD COLUMN cover_preview_path TEXT;
+ALTER TABLE publish_runs ADD COLUMN cover_art_asset_path TEXT;
+ALTER TABLE publish_runs ADD COLUMN palette_seed TEXT;
+ALTER TABLE publish_runs ADD COLUMN profile_id TEXT;
+ALTER TABLE publish_runs ADD COLUMN schedule_id TEXT;
+ALTER TABLE publish_targets ADD COLUMN destination_id TEXT;
+ALTER TABLE publish_targets ADD COLUMN is_sandbox INTEGER;
+ALTER TABLE publish_targets ADD COLUMN remote_post_ids_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE publish_targets ADD COLUMN profile_id TEXT;
+$_historySchema
+''';
+
+const _historySchema = '''
+CREATE TABLE publish_snapshots (
+  run_id TEXT PRIMARY KEY NOT NULL REFERENCES publish_runs(id) ON DELETE CASCADE,
+  group_title TEXT NOT NULL, palette_seed TEXT, captured_at INTEGER NOT NULL,
+  media_json TEXT NOT NULL, targets_json TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE publish_metric_snapshots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL REFERENCES publish_runs(id) ON DELETE CASCADE,
+  platform TEXT NOT NULL, availability TEXT NOT NULL, captured_at INTEGER NOT NULL,
+  metrics_json TEXT NOT NULL, note_safe TEXT, error_code TEXT
+);
+CREATE INDEX IF NOT EXISTS runs_by_created ON publish_runs(created_at DESC);
+CREATE INDEX IF NOT EXISTS metrics_by_run_time
+  ON publish_metric_snapshots(run_id, platform, captured_at DESC);
 ''';

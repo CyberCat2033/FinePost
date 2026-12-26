@@ -75,6 +75,127 @@ void main() {
     expect({group, copy}, hasLength(1));
   });
 
+  test('published content owns collections and compares by value', () {
+    final time = DateTime.utc(2026);
+    const photo = PublishedMediaSnapshot(
+      mediaId: 'm',
+      fileName: 'm.jpg',
+      sourcePath: '/m.jpg',
+    );
+    final media = [photo];
+    final tags = ['#dusk'];
+    final targets = {
+      pin: PublishedTargetSnapshot(platform: pin, hashtags: tags),
+      tg: PublishedTargetSnapshot(platform: tg),
+    };
+    final snapshot = PublishedPostSnapshot(
+      runId: 'r',
+      capturedAt: time,
+      media: media,
+      targets: targets,
+    );
+    media.clear();
+    tags.clear();
+    targets.clear();
+    final sameContent = PublishedPostSnapshot(
+      runId: 'r',
+      capturedAt: time,
+      media: [photo],
+      targets: {
+        tg: PublishedTargetSnapshot(platform: tg),
+        pin: PublishedTargetSnapshot(platform: pin, hashtags: ['#dusk']),
+      },
+    );
+    expect(snapshot, sameContent);
+    expect(snapshot.hashCode, sameContent.hashCode);
+    expect(snapshot.media.single.position, 0);
+    expect(snapshot.targets[pin]!.igCropMode, InstagramCropMode.original);
+    expect(snapshot.media.clear, throwsUnsupportedError);
+    expect(snapshot.targets.clear, throwsUnsupportedError);
+    expect(snapshot.targets[pin]!.hashtags.clear, throwsUnsupportedError);
+  });
+
+  test('structured remote IDs take precedence over trimmed legacy IDs', () {
+    final legacy = PublishTargetState(
+      platform: pin,
+      remotePostId: ' a, ,b, ',
+      updatedAt: DateTime.utc(2026),
+    );
+    expect(legacy.remotePostIds, isEmpty);
+    expect(legacy.effectiveRemotePostIds, ['a', 'b']);
+    expect(legacy.effectiveRemotePostIds.clear, throwsUnsupportedError);
+    expect(legacy.copyWith(remotePostId: null).effectiveRemotePostIds, isEmpty);
+    final ids = ['c', 'd'];
+    final target = legacy.copyWith(remotePostIds: ids, destinationId: 'board');
+    ids.clear();
+    expect(target.effectiveRemotePostIds, ['c', 'd']);
+    expect(target.remotePostIds.clear, throwsUnsupportedError);
+    expect(target.copyWith(), target);
+    expect(target.copyWith(destinationId: null), isNot(target));
+    expect(target.copyWith(remotePostIds: []), isNot(target));
+    expect(target.copyWith(destinationId: null).destinationId, isNull);
+  });
+
+  test('explicit tier overrides legacy detail and can be cleared', () {
+    final legacy = PublishTargetState(
+      platform: pin,
+      detail: 'pin_published_trial',
+      updatedAt: DateTime.utc(2026),
+    );
+    expect(legacy.isSandboxTier, isTrue);
+    final standard = legacy.copyWith(isSandbox: false);
+    expect(standard, isNot(legacy));
+    expect(standard.copyWith().isSandboxTier, isFalse);
+    expect(standard.copyWith(isSandbox: null), legacy);
+  });
+
+  test('no measurement is distinct from a measured zero', () {
+    final time = DateTime.utc(2026);
+    final absent = PlatformMetricsSnapshot(
+      platform: tg,
+      availability: MetricAvailability.notSynced,
+      capturedAt: time,
+    );
+    expect(
+      absent,
+      isNot(
+        PlatformMetricsSnapshot(
+          platform: tg,
+          availability: MetricAvailability.notSynced,
+          capturedAt: time,
+          batchId: 'refresh-1',
+        ),
+      ),
+    );
+    expect(absent.hasAnyMetric, isFalse);
+    expect(absent.primaryExposure, isNull);
+    final subscribersOnly = PlatformMetricsSnapshot(
+      platform: tg,
+      availability: MetricAvailability.unsupported,
+      capturedAt: time,
+      subscribers: 0,
+    );
+    expect(subscribersOnly.hasAnyMetric, isTrue);
+    expect(subscribersOnly.primaryExposure, isNull);
+    final measured = PlatformMetricsSnapshot(
+      platform: pin,
+      availability: MetricAvailability.available,
+      capturedAt: time,
+      views: 0,
+      reach: 17,
+    );
+    expect(measured.hasAnyMetric, isTrue);
+    expect(measured.primaryExposure, 0);
+    final reachOnly = PlatformMetricsSnapshot(
+      platform: pin,
+      availability: MetricAvailability.available,
+      capturedAt: time,
+      reach: 17,
+    );
+    expect(reachOnly.primaryExposure, 17);
+    expect(reachOnly, isNot(measured));
+  });
+
   test('settings and post defaults protect GPS and exclude EXIF from AI', () {
     const settings = AppSettings();
     final group = PostGroup(id: 'g');

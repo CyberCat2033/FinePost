@@ -5,9 +5,11 @@ import 'package:finepost_design_system/finepost_design_system.dart';
 import 'package:finepost_media_core/finepost_media_core.dart';
 import 'package:finepost_platforms/finepost_platforms.dart';
 import 'package:finepost_storage/finepost_storage.dart'
-    show CompositeSecretVault, SqliteWorkspaceRepository;
+    show CompositeSecretVault, SqliteWorkspaceRepository, defaultDataDir;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 
 import '../l10n/app_localizations.dart';
 import 'services/service_connection_tester.dart';
@@ -19,12 +21,14 @@ class FinePostApp extends StatefulWidget {
   const FinePostApp({
     super.key,
     this.viewModel,
+    this.analyticsProviders,
     this.locale,
     this.onPickFiles,
     this.onPickFolder,
   });
 
   final StudioViewModel? viewModel;
+  final Map<PlatformKind, PlatformAnalyticsProvider>? analyticsProviders;
   final Locale? locale;
   final Future<List<String>> Function()? onPickFiles;
   final Future<String?> Function()? onPickFolder;
@@ -34,6 +38,7 @@ class FinePostApp extends StatefulWidget {
 }
 
 class _FinePostAppState extends State<FinePostApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late StudioViewModel _viewModel;
   late bool _ownsViewModel;
   MediaCoreClient? _ownedMediaCore;
@@ -115,65 +120,91 @@ class _FinePostAppState extends State<FinePostApp> {
           )
         : createR2Staging();
 
+    Future<TelegramPublisherConfig> readTelegramConfig() async {
+      final s = vm.settings;
+      return TelegramPublisherConfig(
+        botToken: await readSecret(SecretKeys.telegramBotToken),
+        channelId: s.telegramChannelId,
+        discussionGroupId: s.telegramDiscussionGroupId,
+      );
+    }
+
+    Future<InstagramPublisherConfig> readInstagramConfig() async {
+      final generation = vm.secretGeneration(ConnectionServiceKind.instagram);
+      final s = vm.settings;
+      return InstagramPublisherConfig(
+        accessToken: await readSecret(SecretKeys.instagramAccessToken),
+        userId: s.instagramUserId,
+        tokenExpiresAt: DateTime.tryParse(s.instagramSessionExpiresAt),
+        credentialGeneration: generation,
+        onTokenRefreshed: (token, expiresAt) =>
+            vm.handleInstagramTokenRefreshed(
+              token,
+              expiresAt,
+              expectedGeneration: generation,
+            ),
+      );
+    }
+
+    Future<PinterestPublisherConfig> readPinterestConfig() async {
+      final generation = vm.secretGeneration(ConnectionServiceKind.pinterest);
+      final s = vm.settings;
+      return PinterestPublisherConfig(
+        accessToken: await readSecret(SecretKeys.pinterestAccessToken),
+        refreshToken: await readSecret(SecretKeys.pinterestRefreshToken),
+        appId: s.pinterestAppId,
+        appSecret: await readSecret(SecretKeys.pinterestAppSecret),
+        standardAccess: s.pinterestStandardAccess,
+        tokenExpiresAt: DateTime.tryParse(s.pinterestSessionExpiresAt),
+        credentialGeneration: generation,
+        onTokenRefreshed: ({required accessToken, refreshToken, expiresAt}) =>
+            vm.handlePinterestTokenRefreshed(
+              accessToken: accessToken,
+              refreshToken: refreshToken,
+              expiresAt: expiresAt,
+              expectedGeneration: generation,
+            ),
+      );
+    }
+
+    final igRefreshCoordinator = InstagramRefreshCoordinator();
+    final pinRefreshCoordinator = PinterestRefreshCoordinator();
+
     final telegramPublisher = TelegramPublisher.dynamic(
-      configProvider: () async {
-        final s = vm.settings;
-        return TelegramPublisherConfig(
-          botToken: await readSecret(SecretKeys.telegramBotToken),
-          channelId: s.telegramChannelId,
-          discussionGroupId: s.telegramDiscussionGroupId,
-        );
-      },
+      configProvider: readTelegramConfig,
       mediaPreparer: mediaPreparer,
     );
 
-    var igCredGen = 0;
     final instagramPublisher = InstagramPublisher.dynamic(
-      configProvider: () async {
-        igCredGen = vm.secretGeneration(ConnectionServiceKind.instagram);
-        final s = vm.settings;
-        return InstagramPublisherConfig(
-          accessToken: await readSecret(SecretKeys.instagramAccessToken),
-          userId: s.instagramUserId,
-          tokenExpiresAt: DateTime.tryParse(s.instagramSessionExpiresAt),
-        );
-      },
+      configProvider: readInstagramConfig,
+      refreshCoordinator: igRefreshCoordinator,
       stagingProviderFactory: createInstagramStaging,
       mediaPreparer: mediaPreparer,
-      onTokenRefreshed: (token, expiresAt) => vm.handleInstagramTokenRefreshed(
-        token,
-        expiresAt,
-        expectedGeneration: igCredGen,
-      ),
     );
 
-    var pinCredGen = 0;
     final pinterestPublisher = PinterestPublisher.dynamic(
-      configProvider: () async {
-        pinCredGen = vm.secretGeneration(ConnectionServiceKind.pinterest);
-        final s = vm.settings;
-        return PinterestPublisherConfig(
-          accessToken: await readSecret(SecretKeys.pinterestAccessToken),
-          refreshToken: await readSecret(SecretKeys.pinterestRefreshToken),
-          appId: s.pinterestAppId,
-          appSecret: await readSecret(SecretKeys.pinterestAppSecret),
-          standardAccess: s.pinterestStandardAccess,
-          tokenExpiresAt: DateTime.tryParse(s.pinterestSessionExpiresAt),
-        );
-      },
+      configProvider: readPinterestConfig,
+      refreshCoordinator: pinRefreshCoordinator,
       stagingProviderFactory: () =>
           vm.settings.stagingProvider == StagingProviderKind.cloudflareR2
           ? createR2Staging()
           : createInstagramStaging(),
       mediaPreparer: mediaPreparer,
-      onTokenRefreshed: ({required accessToken, refreshToken, expiresAt}) =>
-          vm.handlePinterestTokenRefreshed(
-            accessToken: accessToken,
-            refreshToken: refreshToken,
-            expiresAt: expiresAt,
-            expectedGeneration: pinCredGen,
-          ),
     );
+
+    final liveAnalyticsProviders = <PlatformKind, PlatformAnalyticsProvider>{
+      PlatformKind.telegram: TelegramAnalyticsProvider.dynamic(
+        configProvider: readTelegramConfig,
+      ),
+      PlatformKind.instagram: InstagramAnalyticsProvider.dynamic(
+        configProvider: readInstagramConfig,
+        refreshCoordinator: igRefreshCoordinator,
+      ),
+      PlatformKind.pinterest: PinterestAnalyticsProvider.dynamic(
+        configProvider: readPinterestConfig,
+        refreshCoordinator: pinRefreshCoordinator,
+      ),
+    };
 
     final publishEngine = PublishEngine(
       publishers: <PlatformKind, PlatformPublisher>{
@@ -185,6 +216,7 @@ class _FinePostAppState extends State<FinePostApp> {
 
     vm = StudioViewModel(
       repository: _ownedRepository,
+      analyticsProviders: widget.analyticsProviders ?? liveAnalyticsProviders,
       secretVaultFactory: ensureVault,
       connectionTester: LiveServiceConnectionTester(),
       mediaCore: mediaCore,
@@ -193,6 +225,9 @@ class _FinePostAppState extends State<FinePostApp> {
       pinterestBoardCatalog: pinterestPublisher,
       demoAssetLoader: loadDemoAsset,
       thumbnailCacheDir: defaultThumbnailCacheDir(),
+      historyPreviewDir: _ownedRepository == null
+          ? null
+          : p.join(defaultDataDir(), 'history_previews'),
     );
     unawaited(vm.hydrate());
     unawaited(vm.refreshSiglipStatus());
@@ -205,14 +240,17 @@ class _FinePostAppState extends State<FinePostApp> {
       final repo = _ownedRepository;
       _ownedRepository = null;
       vm.dispose();
-      if (repo != null) {
-        unawaited(vm.flushPersistence().whenComplete(repo.close));
-      }
+      final mediaCore = _ownedMediaCore;
+      _ownedMediaCore = null;
+      unawaited(
+        vm.flushPersistence().whenComplete(() async {
+          mediaCore?.dispose();
+          await repo?.close();
+        }),
+      );
     }
     _ownedVlmClient?.dispose();
     _ownedVlmClient = null;
-    _ownedMediaCore?.dispose();
-    _ownedMediaCore = null;
   }
 
   @override
@@ -236,6 +274,32 @@ class _FinePostAppState extends State<FinePostApp> {
   void dispose() {
     _disposeOwned();
     super.dispose();
+  }
+
+  bool _isPrimaryFocusEditable() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    return ctx?.widget is EditableText ||
+        ctx?.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  KeyEventResult _handleOverlayKey(FocusNode _, KeyEvent event) {
+    final navigator = _navigatorKey.currentState;
+    if (event is! KeyDownEvent || navigator == null || !navigator.canPop()) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    final altLeft =
+        event.logicalKey == LogicalKeyboardKey.arrowLeft &&
+        keyboard.isAltPressed &&
+        !keyboard.isControlPressed &&
+        !keyboard.isMetaPressed &&
+        !keyboard.isShiftPressed;
+    if (event.logicalKey == LogicalKeyboardKey.browserBack ||
+        (altLeft && !_isPrimaryFocusEditable())) {
+      unawaited(navigator.maybePop());
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   Brightness _resolveBrightness(BuildContext context) {
@@ -270,6 +334,7 @@ class _FinePostAppState extends State<FinePostApp> {
         );
 
         return MaterialApp(
+          navigatorKey: _navigatorKey,
           debugShowCheckedModeBanner: false,
           locale: widget.locale ?? Locale(_viewModel.settings.localeCode),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -282,11 +347,24 @@ class _FinePostAppState extends State<FinePostApp> {
               : ThemeMode.light,
           themeAnimationDuration: Duration.zero,
           builder: (context, child) {
-            return AnimatedTheme(
-              data: activeTheme,
-              duration: AppMotion.duration(context, AppMotion.medium),
-              curve: AppMotion.standard,
-              child: child ?? const SizedBox.shrink(),
+            return Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (event) {
+                if ((event.buttons & kBackMouseButton) != 0) {
+                  unawaited(_navigatorKey.currentState?.maybePop());
+                }
+              },
+              child: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: _handleOverlayKey,
+                child: AnimatedTheme(
+                  data: activeTheme,
+                  duration: AppMotion.duration(context, AppMotion.medium),
+                  curve: AppMotion.standard,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
             );
           },
           home: _ownsViewModel && !_viewModel.isHydrated

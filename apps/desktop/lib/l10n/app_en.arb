@@ -287,6 +287,97 @@
       }
     }
   },
+  "historyTextSample": "Aa",
+  "historyPosts": "Posts",
+  "historySearch": "Search posts",
+  "historyAll": "All",
+  "historyIssues": "Partial / Failed",
+  "historyPartial": "Partial",
+  "historyPublic": "Public @channel",
+  "historyPrivate": "Private -100…",
+  "historyEmpty": "No matching posts",
+  "historyClear": "Clear filters",
+  "historyPhotos": "{count, plural, =1{1 photo} other{{count} photos}}",
+  "@historyPhotos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "historyText": "Text only",
+  "historyPin": "PIN",
+  "historyExposure": "{count} views",
+  "@historyExposure": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "historyRefresh": "Refresh stats",
+  "historyDuplicate": "Duplicate to Studio",
+  "historyRetry": "Retry failed",
+  "historyDuplicated": "Draft duplicated to Studio",
+  "historyMissingMedia": "Draft copied to Studio. Missing or changed originals were skipped.",
+  "historyRetryUnsafe": "The original files or their order could not be verified. Use Duplicate to Studio and review the draft.",
+  "historyTgEmbedAndSubscribers": "Views from the public Telegram post and channel subscriber count.",
+  "historyTgPrivateViewsUnavailable": "Views unavailable via Bot API",
+  "historyTgEmbedViewsUnavailable": "Telegram did not return public post views.",
+  "historyTgLegacyChannelUnknown": "This older post has no saved channel ID.",
+  "historyIgInsightsPermissionMissing": "Additional permissions are required for Instagram Insights.",
+  "historyIgPermissionDenied": "Instagram denied access to post metrics.",
+  "historyPinSandboxNoAnalytics": "Pinterest analytics are unavailable in the sandbox.",
+  "historyPinPartialMetrics": "Pinterest returned only some metrics.",
+  "historyPinPermissionDenied": "Pinterest denied access to pin metrics.",
+  "historyAnalyticsProviderUnavailable": "The analytics provider is unavailable.",
+  "historyAnalyticsConfigMissing": "Set up the platform connection to refresh statistics.",
+  "historyAnalyticsRefreshFailed": "Could not refresh statistics.",
+  "historyAnalyticsCancelled": "Statistics refresh cancelled.",
+  "historyUnavailable": "The original post or its files are no longer available.",
+  "historyViews": "Views",
+  "historyLikes": "Likes",
+  "historySaves": "Saves",
+  "historyInteractions": "Comments & Shares",
+  "historyLastSynced": "Last synced",
+  "historyEmptyChart": "Refresh stats to record trend snapshots",
+  "historySnapshot": "Published post",
+  "historyAttempt": "Attempted post",
+  "historyLegacy": "Summary only (published before snapshot history)",
+  "historyRemote": "Remote ID",
+  "historyCopy": "Copy link",
+  "historyCopied": "Link copied",
+  "historyOpen": "Open on platform",
+  "historyLinkError": "Could not open link",
+  "historyMetrics": "{platform} metrics",
+  "@historyMetrics": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "historyPostViews": "Post views",
+  "historyNoViews": "Views unavailable via Bot API",
+  "historySubscribers": "Channel subscribers",
+  "historyOriginals": "Originals in comments",
+  "historyDelivered": "Delivered",
+  "historyPending": "Pending",
+  "historyReach": "Reach",
+  "historyComments": "Comments",
+  "historyShares": "Shares",
+  "historyPermission": "Some insights require additional permissions.",
+  "historyImpressions": "Impressions",
+  "historyClicks": "Pin clicks",
+  "historyOutbound": "Outbound clicks",
+  "historySandbox": "Trial / Sandbox",
+  "historyUnsupported": "Statistics unavailable",
+  "historyNotSynced": "Not synced",
+  "historyShortcutOpen": "History · Inspect selected post",
+  "historyShortcutTab": "History · Switch platform",
+  "historyShortcutRefresh": "History · Refresh stats",
+  "historyShortcutClose": "History · Close photo or inspector",
+  "historyShortcutMove": "History · Select next or previous post",
   "historyTitle": "Publish History & Duplicate Guard Index",
   "historyMeta": "{count} photos · {date}",
   "@historyMeta": {
@@ -438,6 +529,7 @@
   "actionClose": "Close",
   "shortcutNextPrevGroup": "Next / prev group",
   "shortcutNextPrevPhoto": "Next / prev photo",
+  "shortcutNavigateBackForward": "Navigate back / forward",
   "shortcutFocusTraverse": "Move focus between controls",
   "shortcutCycleChannel": "Switch preview channel",
   "shortcutFocusSearch": "Focus filter search",

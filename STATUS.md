@@ -4,6 +4,60 @@
 
 ---
 
+## Подстадия 7.1 — История постов (Вариант B), иммутабельные снапшоты и статистика (`done`)
+
+**Дата**: 2026-12-26
+
+### Сделано
+- Зафиксированы решения Стадии 7 в [`DECISIONS.md`](DECISIONS.md) и разбивка на подстадии 7.1–7.4 в [`PLAN.md`](PLAN.md); создан интерактивный HTML-макет [`design/stage7-history-options.html`](design/stage7-history-options.html) (Варианты A/B/C) и утверждён **Вариант B («Visual Archive Grid + Slide-Over Inspector Drawer»)**.
+- **`packages/domain` и `packages/storage` (SQLite `user_version = 2`)**:
+  - добавлены иммутабельные модели снапшота и аналитики (`PublishedMediaSnapshot`, `PublishedTargetSnapshot`, `PublishedPostSnapshot`, `MetricAvailability`, `PlatformMetricsSnapshot` с nullable-счётчиками и `batchId`, `AnalyticsFetchRequest`, `PlatformAnalyticsProvider`), а также `destinationId`, `remotePostIds`/`effectiveRemotePostIds` и `isSandbox`/`isSandboxTier` в `PublishTargetState` и `PlatformPublishResult`;
+  - устранена P0-уязвимость каскадного удаления при ретраях (`INSERT OR REPLACE` заменён на явный `UPSERT`), добавлен строгий атомарный `createPublishRun` (защита от коллизий ID между процессами и запрет live-отправки при сбое записи), транзакционная миграция `v1 -> v2` (11 таблиц, включая `publish_snapshots` и `publish_metric_snapshots`), merge новых площадок в снапшоте, лёгкий `loadPublishSearchIndex()` и `loadLatestMetricsByRun()`;
+  - обновлена `PublishStateMachine`: инкрементальные подтверждения multi-pin Pinterest до очистки стейджинга, неизменяемость `destinationId` только после подтверждения публикации и сохранение `isSandbox`.
+- **`packages/design_system`**:
+  - добавлены переиспользуемые M3-виджеты `FpMetricTile` (семантические роли, фокус/`Enter`/`Space`, `2.0×`) и `FpTrendChart` (`CustomPainter` с разрывами для пропущенных интервалов, клавиатурной навигацией `←`/`→`, `Semantics` и `disableAnimations`).
+- **`packages/platforms`**:
+  - все три паблишера (`TelegramPublisher`, `InstagramPublisher`, `PinterestPublisher`) сохраняют подтверждённые `destinationId` и полные упорядоченные `remotePostIds` (включая альбомы Telegram и подтверждение пинов Pinterest до очистки стейджинга);
+  - добавлены `InstagramRefreshCoordinator` и `PinterestRefreshCoordinator` с привязкой к `credentialGeneration` и per-config `onTokenRefreshed`;
+  - реализованы 3 адаптера `PlatformAnalyticsProvider` (экспортированы из `finepost_platforms`):
+    - `TelegramAnalyticsProvider` — для публичных `@channel` парсинг официального embed `https://t.me/<channel>/<msgId>?embed=1` (без передачи bot token) + Bot API `getChatMemberCount`; для приватных каналов (`-100...` / `t.me/c/...`) и legacy-записей без канала — честный статус `unsupported` (`views: null`, никогда не `0`);
+    - `InstagramAnalyticsProvider` — `like_count`/`comments_count` + `/insights` (`views`, `reach`, `saved`, `shares`) с graceful degradation при нехватке `instagram_business_manage_insights` и общим refresh-координатором;
+    - `PinterestAnalyticsProvider` — `/v5/pins/{pinId}/analytics` (`IMPRESSION`, `SAVE`, `PIN_CLICK`, `OUTBOUND_CLICK`) с 90-дневным окном, честной проверкой полноты сумм многопиновых публикаций, поддержкой refresh-only креденшалов и строгим учётом сохранённого `isSandbox` (`Trial / Sandbox`).
+- **`apps/desktop` (Вариант B)**:
+  - выделен контроллер `HistoryController` (`history_controller.dart`, `history_demo.dart`, `studio_history.dart`), оставляя `StudioViewModel` чистым: гидратация истории + индекса поиска + последних метрик без N+1, долговечные приватные превью в `history_previews/` (`0700`/`0600`) с обязательной проверкой `gpsStripped`, `Refresh stats` строго по запросу (0% idle CPU) с общим `batchId`, безопасная дубликация в Studio с выделением свежих `mediaId` и проверкой SHA-256, иммутабельный ретрай по снапшоту с проверкой SHA-256 и сериализованная запись обновлённых токенов в Vault;
+  - переработан `HistoryPage` + добавлены `HistoryInspectorDrawer` и `HistoryLightboxDialog` строго по **Варианту B**: адаптивная фото-сетка архива с поиском и фильтрами статуса/площадок, выезжающая справа панель инспектора (`AppMotion` + `disableAnimations`), 4 интерактивные KPI-плитки `FpMetricTile`, график `FpTrendChart`, вкладки `1`–`3`, кинолента + лайтбокс, честное отображение `—` для недоступных/sandbox/неполных метрик, полная клавиатурная навигация (`j`/`k`, `Enter`, `Esc`, `1`–`3`, `r`, `/`, `?`), защита горизонтального скролла киноленты от `navigateBack` и 100% EN/RU перевод всех канонических кодов провайдеров.
+- Проведено полное код-ревью всех изменений Подстадии 7.1 через Codex (`gpt-6.3-astra --effort high`) — устранены и покрыты регрессионными тестами все **4 P0, 9 P1 и 8 P2** замечаний.
+
+### Проверено
+- `dart format --output=none --set-exit-if-changed apps packages` — 0 расхождений (106 файлов).
+- `flutter analyze --no-pub` по всему workspace — 0 замечаний.
+- `python3 tool/check_workspace.py` — 0 нарушений; `python3 -m unittest tool/test_check_workspace.py tool/test_package_release.py` — **20/20 passed**.
+- Единый полный прогон всех 7 Dart/Flutter-пакетов workspace (лог `stage71_full_suite.log`) — **380/380 passed**:
+  - `packages/domain`: 58/58 passed;
+  - `packages/design_system`: 20/20 passed;
+  - `packages/media_core`: 18/18 passed;
+  - `packages/storage`: 28/28 passed (включая `v1 -> v2` миграцию, `createPublishRun` collision guard, P0 `UPSERT` без каскада, merge снапшота, `loadPublishSearchIndex`);
+  - `packages/ai_client`: 14/14 passed;
+  - `packages/platforms`: 106/106 passed (включая mock-HTTP тесты TG/IG/Pinterest аналитики, координаторов refresh и мульти-ID паблишеров);
+  - `apps/desktop`: 136/136 passed (включая 24 теста History & Analytics: Вариант B, SQLite reopen search, Duplicate to Studio + reclustering, immutable SHA-256 retry, клавиатура `1–3`/`r`/`j`/`k`/`Enter`/`Esc`, трекпад-скролл, EN/RU локализация, `2.0×` и `disableAnimations`).
+- Сборка `flutter build linux --debug --no-pub` и живой запуск в изолированном `XDG_DATA_HOME` на Lenovo Legion:
+  - подтверждено создание `finepost.sqlite` с `user_version = 2` и всеми **11 таблицами**, 0 runtime-ошибок Flutter;
+  - **dGPU NVIDIA RTX 3060**: `suspended` до → `suspended` во время → `suspended` после выхода (0 пробуждений dGPU);
+  - визуально проинспектированы отрендеренные скриншоты `stage71_history_grid.png` (3-колоночная сетка архива) и `stage71_history_drawer.png` (выезжающий Slide-Over Inspector Drawer с `FpMetricTile`, `FpTrendChart` и миниатюрами снапшота) — чистая вёрстка без переполнений.
+
+### Не проверено
+- Живые внешние API статистики (`https://t.me/<channel>/<msgId>?embed=1`, `getChatMemberCount`, Instagram Login Insights API, Pinterest v5 Pin Analytics) — проверялись на локальных mock-HTTP серверах без реальных сетевых запросов к площадкам.
+- Второй ПК владельца (**AMD Cezanne** ноутбук), а также сборка и запуск на **Windows** и **macOS**.
+
+### Риски
+- Разметка публичного веб-виджета `https://t.me/<channel>/<msgId>?embed=1` не является официально гарантированным JSON-контрактом Telegram; если Telegram изменит CSS-класс `tgme_widget_message_views`, `TelegramAnalyticsProvider` безопасно вернёт `views: null` с кодом `tg_embed_views_unavailable`, сохранив число подписчиков через Bot API.
+- Для Instagram Insights (`views`, `reach`, `saved`, `shares`) в Meta App требуется право `instagram_business_manage_insights`; без него провайдер честно возвращает доступные `likes`/`comments` и локализованную подсказку.
+
+### Следующий шаг
+- **Подстадия 7.2**: HTML-макет и реализация мультиаккаунтов (профилей площадок с изолированными ключами в `SecretVault`) + встроенного планировщика отложенных публикаций (календарная очередь, 0% idle CPU, статус `Missed`).
+
+---
+
 ## Стадия 6 — Кроссплатформенная полировка, доступность, клавиатурный аудит и сборки (`done`)
 
 **Дата**: 2026-12-26

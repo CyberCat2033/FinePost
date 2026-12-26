@@ -79,6 +79,14 @@ class _ShortcutsDialogState extends State<ShortcutsDialog> {
         ],
       ),
       _ShortcutEntry(
+        description: l10n.shortcutNavigateBackForward,
+        keys: <Widget>[
+          const FpKbdBadge('Alt+←'),
+          Text('/', style: textTheme.labelSmall),
+          const FpKbdBadge('Alt+→'),
+        ],
+      ),
+      _ShortcutEntry(
         description: l10n.shortcutFocusTraverse,
         keys: <Widget>[
           const FpKbdBadge('Tab'),
@@ -120,6 +128,26 @@ class _ShortcutsDialogState extends State<ShortcutsDialog> {
       _ShortcutEntry(
         description: l10n.shortcutToggleHelp,
         keys: const <Widget>[FpKbdBadge('?')],
+      ),
+      _ShortcutEntry(
+        description: l10n.historyShortcutMove,
+        keys: const [FpKbdBadge('j'), FpKbdBadge('k'), FpKbdBadge('↑↓←→')],
+      ),
+      _ShortcutEntry(
+        description: l10n.historyShortcutOpen,
+        keys: const [FpKbdBadge('Enter')],
+      ),
+      _ShortcutEntry(
+        description: l10n.historyShortcutRefresh,
+        keys: const [FpKbdBadge('r')],
+      ),
+      _ShortcutEntry(
+        description: l10n.historyShortcutTab,
+        keys: const [FpKbdBadge('1–3')],
+      ),
+      _ShortcutEntry(
+        description: l10n.historyShortcutClose,
+        keys: const [FpKbdBadge('Esc')],
       ),
       _ShortcutEntry(
         description: l10n.shortcutEscape,

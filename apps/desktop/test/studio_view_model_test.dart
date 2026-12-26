@@ -109,6 +109,37 @@ void main() {
   setUp(() => vm = StudioViewModel());
   tearDown(() => vm.dispose());
 
+  test(
+    'section history is bounded and only new destinations clear forward',
+    () {
+      var changes = 0;
+      vm.addListener(() => changes++);
+      expect(vm.navigateBack(), isFalse);
+      expect(vm.navigateForward(), isFalse);
+      for (var i = 1; i <= 65; i++) {
+        vm.setNavigationPage(AppSection.values[i % 3]);
+      }
+      for (var i = 64; i > 0; i--) {
+        expect(vm.navigateBack(), isTrue);
+        expect(vm.section, AppSection.values[i % 3]);
+      }
+      expect(vm.canGoBack, isFalse);
+      vm.setNavigationPage(vm.section);
+      expect(changes, 129);
+      expect(vm.navigateForward(), isTrue);
+      expect(vm.section, AppSection.settings);
+      expect(vm.canGoForward, isTrue);
+      vm.createTextPost();
+      expect(vm.canGoForward, isFalse);
+      expect(vm.navigateBack(), isTrue);
+      expect(vm.section, AppSection.settings);
+      vm.simulateImportPhoto();
+      expect(vm.section, AppSection.studio);
+      expect(vm.navigateBack(), isTrue);
+      expect(vm.section, AppSection.settings);
+    },
+  );
+
   test('autumn3 splits at 85% and merges at 84% with both edits intact', () {
     const ig = PlatformKind.instagram;
     vm.updateDraftCaption(ig, 'Before split');

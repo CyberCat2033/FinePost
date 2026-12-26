@@ -3,7 +3,9 @@ import "dart:io";
 import 'package:finepost_design_system/finepost_design_system.dart';
 import 'package:finepost_desktop/src/app.dart';
 import 'package:finepost_desktop/src/state/studio_view_model.dart';
+import 'package:finepost_desktop/src/ui/pages/history_lightbox_dialog.dart';
 import 'package:finepost_domain/finepost_domain.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -168,6 +170,361 @@ void main() {
     }
     await loader.load();
   });
+  final linux = TargetPlatformVariant.only(TargetPlatform.linux);
+  final windows = TargetPlatformVariant.only(TargetPlatform.windows);
+  const origin = Offset(16, 20);
+
+  Future<void> click(WidgetTester tester, int buttons, {Offset at = origin}) =>
+      tester.tapAt(at, kind: PointerDeviceKind.mouse, buttons: buttons);
+
+  Future<void> alt(WidgetTester tester, LogicalKeyboardKey key) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(key);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> mouseBack(WidgetTester tester) async {
+    await click(tester, kBackMouseButton);
+    await tester.pumpAndSettle();
+  }
+
+  final dismissOverlay = [
+    mouseBack,
+    (WidgetTester tester) => press(tester, LogicalKeyboardKey.browserBack),
+    (WidgetTester tester) => alt(tester, LogicalKeyboardKey.arrowLeft),
+  ];
+
+  Future<StudioViewModel> mountWithHistory(
+    WidgetTester tester,
+    AppSection section,
+  ) async {
+    final vm = await mount(tester);
+    if (section == AppSection.studio) await tap(tester, keyed('nav_settings'));
+    await tap(tester, keyed('nav_${section.name}'));
+    await tap(
+      tester,
+      keyed(section == AppSection.history ? 'nav_settings' : 'nav_history'),
+    );
+    await mouseBack(tester);
+    expect(vm.section, section);
+    expect(vm.canGoBack && vm.canGoForward, isTrue);
+    return vm;
+  }
+
+  testWidgets(
+    'mouse navigation dismisses help inside and outside the dialog',
+    (tester) async {
+      final vm = await mountWithHistory(tester, AppSection.settings);
+      final dialog = keyed('shortcuts_dialog');
+      await tap(tester, keyed('nav_keys'));
+      final inside = tester.getCenter(dialog);
+      await click(tester, kForwardMouseButton, at: inside);
+      await tester.pumpAndSettle();
+      expect(dialog, findsOneWidget);
+      expect(vm.section, AppSection.settings);
+      await click(tester, kBackMouseButton, at: inside);
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(vm.section, AppSection.settings);
+
+      await tap(tester, keyed('nav_keys'));
+      await mouseBack(tester);
+      expect(dialog, findsNothing);
+      expect(vm.section, AppSection.settings);
+      await click(tester, kForwardMouseButton);
+      await tester.pumpAndSettle();
+      expect(vm.section, AppSection.history);
+    },
+    variant: linux,
+  );
+
+  testWidgets('mouse and keyboard Back dismiss the model dropdown first', (
+    tester,
+  ) async {
+    final vm = await mountWithHistory(tester, AppSection.settings);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    for (final dismiss in dismissOverlay) {
+      await tap(tester, keyed('settings_ai_model'));
+      expect(navigator.canPop(), isTrue);
+      await dismiss(tester);
+      expect(navigator.canPop(), isFalse);
+      expect(vm.section, AppSection.settings);
+    }
+  }, variant: windows);
+
+  testWidgets('Import and Merge consume Back and block Forward', (
+    tester,
+  ) async {
+    final vm = await mountWithHistory(tester, AppSection.studio);
+    for (final (button, item) in [
+      ('btn_import_photos', 'menu_import_files'),
+      ('btn_merge_group', 'merge_target_g2'),
+    ]) {
+      await tap(tester, keyed(button));
+      await click(
+        tester,
+        kForwardMouseButton,
+        at: tester.getCenter(keyed(item)),
+      );
+      await tester.pumpAndSettle();
+      expect(keyed(item), findsOneWidget);
+      expect(vm.section, AppSection.studio);
+      await mouseBack(tester);
+      expect(keyed(item), findsNothing);
+      expect(vm.section, AppSection.studio);
+    }
+  }, variant: linux);
+
+  testWidgets(
+    'rapid Back and Forward during fade-through can re-enter History',
+    (tester) async {
+      final vm = await mount(tester);
+      await tap(tester, keyed('nav_history'));
+      await tester.tap(keyed('nav_settings'));
+      for (final button in [
+        kBackMouseButton,
+        kForwardMouseButton,
+        kBackMouseButton,
+      ]) {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(
+          vm.section,
+          button == kBackMouseButton ? AppSection.settings : AppSection.history,
+        );
+        await click(tester, button);
+      }
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(vm.section, AppSection.history);
+      expect(keyed('history_card_hist_1'), findsOneWidget);
+    },
+    variant: linux,
+  );
+
+  testWidgets('browser keys and Alt arrows respect text focus and help', (
+    tester,
+  ) async {
+    final vm = await mount(tester);
+    await tap(tester, keyed('nav_settings'));
+    await alt(tester, LogicalKeyboardKey.arrowLeft);
+    expect(vm.section, AppSection.studio);
+    await alt(tester, LogicalKeyboardKey.arrowRight);
+    expect(vm.section, AppSection.settings);
+    await tap(tester, keyed('search_input'));
+    await alt(tester, LogicalKeyboardKey.arrowLeft);
+    expect(vm.section, AppSection.settings);
+    await press(tester, LogicalKeyboardKey.browserBack);
+    expect(vm.section, AppSection.studio);
+    await press(tester, LogicalKeyboardKey.browserForward);
+    expect(vm.section, AppSection.settings);
+    await tap(tester, keyed('nav_keys'));
+    expect(find.text('Navigate back / forward'), findsOneWidget);
+    await alt(tester, LogicalKeyboardKey.arrowLeft);
+    expect(keyed('shortcuts_dialog'), findsNothing);
+    await tap(tester, keyed('nav_keys'));
+    await press(tester, LogicalKeyboardKey.browserBack);
+    expect(keyed('shortcuts_dialog'), findsNothing);
+    expect(vm.section, AppSection.settings);
+  }, variant: windows);
+
+  Future<void> swipe(
+    WidgetTester tester,
+    List<Offset> updates, {
+    Offset start = origin,
+    String? indicator,
+  }) async {
+    final pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+    await pad.panZoomStart(start);
+    for (final pan in updates) {
+      await pad.panZoomUpdate(start, pan: pan);
+    }
+    if (indicator != null) {
+      await tester.pump();
+      final slide = tester.widget<AnimatedSlide>(keyed(indicator));
+      expect(slide.offset.dx, updates.last.dx < 0 ? 0.25 : -0.25);
+    }
+    await pad.panZoomEnd();
+    await tester.pumpAndSettle();
+  }
+
+  const back = Offset(-120, 0);
+  const forward = Offset(120, 0);
+
+  testWidgets(
+    'History inspector blocks Forward and consumes Back before the section',
+    (tester) async {
+      final vm = await mountWithHistory(tester, AppSection.history);
+      final card = keyed('history_card_hist_1');
+      void checkDrawer(bool open) {
+        expect(vm.historyController.isDrawerOpen, open);
+        expect(vm.section, AppSection.history);
+      }
+
+      await tap(tester, card);
+      checkDrawer(true);
+      await click(tester, kForwardMouseButton);
+      await tester.pumpAndSettle();
+      checkDrawer(true);
+      await swipe(tester, [forward]);
+      checkDrawer(true);
+      await alt(tester, LogicalKeyboardKey.arrowRight);
+      checkDrawer(true);
+      await press(tester, LogicalKeyboardKey.browserForward);
+      checkDrawer(true);
+      await mouseBack(tester);
+      checkDrawer(false);
+      await tap(tester, card);
+      await swipe(tester, [back]);
+      checkDrawer(false);
+      await tap(tester, card);
+      await tap(tester, find.byType(FpTrendChart));
+      await alt(tester, LogicalKeyboardKey.arrowLeft);
+      checkDrawer(false);
+      await tap(tester, card);
+      await press(tester, LogicalKeyboardKey.browserBack);
+      checkDrawer(false);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'lightbox steps photos and consumes Back before the inspector',
+    (tester) async {
+      final vm = await mountWithHistory(tester, AppSection.history);
+      await tap(tester, keyed('history_card_hist_1'));
+      for (final dismiss in dismissOverlay) {
+        await tap(tester, keyed('history_frame_0'));
+        expect(find.text('1 / 4'), findsOneWidget);
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        expect(find.text('2 / 4'), findsOneWidget);
+        await dismiss(tester);
+        expect(find.byType(HistoryLightboxDialog), findsNothing);
+        expect(vm.historyController.isDrawerOpen, isTrue);
+        expect(vm.section, AppSection.history);
+      }
+    },
+    variant: windows,
+  );
+
+  testWidgets('swipes respect horizontal content, direction and threshold', (
+    tester,
+  ) async {
+    final vm = await mountWithHistory(tester, AppSection.studio);
+    for (final area in ['filmstrip_photo_p1', 'channel_switcher_preview']) {
+      final start = tester.getCenter(keyed(area));
+      await swipe(tester, [back], start: start);
+      expect(vm.section, AppSection.studio);
+      await swipe(tester, [forward], start: start);
+      expect(vm.section, AppSection.studio);
+    }
+    await swipe(tester, [const Offset(-119, 0)]);
+    await swipe(tester, [const Offset(-150, 80)]);
+    expect(vm.section, AppSection.studio);
+    await swipe(tester, [back], indicator: 'nav_gesture_back_indicator');
+    expect(vm.section, AppSection.settings);
+    await swipe(tester, [forward], indicator: 'nav_gesture_forward_indicator');
+    expect(vm.section, AppSection.studio);
+  }, variant: linux);
+
+  void scroll(WidgetTester tester, double dx, int ms) {
+    tester.binding.handlePointerEvent(
+      PointerScrollEvent(
+        position: origin,
+        scrollDelta: Offset(dx, 0),
+        timeStamp: Duration(milliseconds: ms),
+      ),
+    );
+  }
+
+  testWidgets('pan cancels on vertical drift or reversal and ignores scroll', (
+    tester,
+  ) async {
+    final vm = await mountWithHistory(tester, AppSection.settings);
+    await swipe(tester, [const Offset(-20, 0), const Offset(-120, 400)]);
+    expect(vm.section, AppSection.settings);
+    await swipe(tester, [const Offset(-130, 0), const Offset(130, 0)]);
+    expect(vm.section, AppSection.settings);
+
+    final pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+    final other = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+    scroll(tester, -150, 0);
+    await other.panZoomStart(origin);
+    await pad.panZoomStart(origin);
+    await pad.panZoomUpdate(origin, pan: back);
+    await other.panZoomUpdate(origin, pan: forward);
+    await other.panZoomEnd();
+    scroll(tester, -150, 100);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(vm.section, AppSection.settings);
+    await pad.panZoomEnd();
+    await tester.pumpAndSettle();
+    expect(vm.section, AppSection.studio);
+  }, variant: linux);
+
+  testWidgets(
+    'pending scroll cannot dismiss a new overlay or leave a new section',
+    (tester) async {
+      final vm = await mountWithHistory(tester, AppSection.settings);
+      scroll(tester, 150, 0);
+      await tester.tap(keyed('nav_keys'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(keyed('shortcuts_dialog'), findsOneWidget);
+      expect(vm.section, AppSection.settings);
+      await press(tester, LogicalKeyboardKey.escape);
+
+      scroll(tester, 150, 500);
+      await tester.tap(keyed('btn_import_photos'));
+      await tester.pumpAndSettle();
+      expect(keyed('menu_import_files'), findsOneWidget);
+      expect(vm.section, AppSection.settings);
+      await press(tester, LogicalKeyboardKey.escape);
+
+      scroll(tester, 150, 1000);
+      await tester.tap(keyed('nav_history'));
+      await tester.pumpAndSettle();
+      expect(vm.section, AppSection.history);
+      scroll(tester, 150, 2000);
+      await tester.tap(keyed('history_card_hist_1'));
+      await tester.pumpAndSettle();
+      expect(vm.historyController.isDrawerOpen, isTrue);
+      expect(vm.section, AppSection.history);
+    },
+    variant: linux,
+  );
+
+  testWidgets('scroll cooldown starts at the end of the inactivity timer', (
+    tester,
+  ) async {
+    final vm = await mount(tester);
+    await tap(tester, keyed('nav_settings'));
+    scroll(tester, 60, 0);
+    scroll(tester, 60, 100);
+    await tester.pump(const Duration(milliseconds: 179));
+    expect(vm.section, AppSection.settings);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(vm.section, AppSection.studio);
+    scroll(tester, -150, 700);
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(vm.section, AppSection.studio);
+    scroll(tester, -150, 900);
+    await tester.pump(const Duration(milliseconds: 180));
+    await tester.pumpAndSettle();
+    expect(vm.section, AppSection.settings);
+  }, variant: linux);
+
+  testWidgets('navigation indicators respect reduced motion', (tester) async {
+    await mount(tester, scaled: true);
+    for (final key in [
+      'nav_gesture_back_indicator',
+      'nav_gesture_forward_indicator',
+    ]) {
+      expect(tester.widget<AnimatedSlide>(keyed(key)).duration, Duration.zero);
+    }
+  }, variant: linux);
+
   for (final size in [
     const Size(1280, 800),
     const Size(960, 700),
@@ -426,6 +783,8 @@ void main() {
     await tester.pump(tester.widget<SnackBar>(find.byType(SnackBar)).duration);
     await tester.pumpAndSettle();
     await tester.tap(button);
+    expect(vm.activeGroupStatus, GroupStatusKind.sending);
+    await tester.pump(); // Complete snapshot validation before staging.
     final targets = vm.publishRunFor('g1')!.targets;
     expect(
       targets[PlatformKind.instagram]!.status,
@@ -440,14 +799,15 @@ void main() {
     await tap(tester, keyed('nav_history'));
     final title = find.textContaining(vm.activeGroup.title);
     expect(title, findsOneWidget);
-    final row = find.ancestor(of: title, matching: find.byType(Wrap)).first;
-    expect(
-      find.descendant(
-        of: row,
-        matching: find.text('TG + Orig · IG · Pinterest'),
-      ),
-      findsOneWidget,
-    );
+    final card = keyed('history_card_${vm.publishRunFor('g1')!.id}');
+    for (final label in ['Published', 'TG', 'IG', 'PIN']) {
+      expect(
+        find.descendant(of: card, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    await tap(tester, card);
+    expect(find.text('Originals in comments · Delivered'), findsOneWidget);
   });
 
   testWidgets('Settings changes canvas and brightness in both directions', (

@@ -5,8 +5,11 @@ import 'dart:math' as math;
 import 'package:finepost_domain/finepost_domain.dart';
 import 'package:path/path.dart' as p;
 
+import 'analytics.dart';
 import 'media_preparer.dart';
 import 'platform_http.dart';
+
+part 'telegram_analytics_provider.dart';
 
 final class TelegramPublisherConfig {
   const TelegramPublisherConfig({
@@ -114,7 +117,9 @@ final class TelegramPublisher implements PlatformPublisher {
     final group = job.group;
     final draft = group.drafts[kind];
     final items = job.mediaItems;
-    var postId = existingTarget?.remotePostId;
+    var postIds = existingTarget?.effectiveRemotePostIds ?? const <String>[];
+    var postId = postIds.firstOrNull;
+    var destination = existingTarget?.destinationId;
     var url = existingTarget?.remoteUrl;
     var config = const TelegramPublisherConfig(botToken: '');
     PreparedMediaBatch? originals;
@@ -125,6 +130,8 @@ final class TelegramPublisher implements PlatformPublisher {
         status,
         detail: config._safe(detail),
         remotePostId: postId == null ? null : config._safe(postId),
+        destinationId: postId == null ? null : destination,
+        remotePostIds: postIds,
         remoteUrl: url,
       );
     }
@@ -132,7 +139,9 @@ final class TelegramPublisher implements PlatformPublisher {
     try {
       config = await _configProvider();
       final base = _endpoint(config);
-      final channel = config.channelId.trim();
+      final channel = (destination ?? config.channelId).trim();
+      destination = channel.isEmpty ? null : config._safe(channel);
+      postIds = List.unmodifiable(postIds.map(config._safe));
       if (channel.isEmpty) {
         throw const _Failure('tg_missing_channel', 'Enter a channel ID');
       }
@@ -182,17 +191,19 @@ final class TelegramPublisher implements PlatformPublisher {
           );
         }
         progress(PublishTargetStatus.publishing, 'uploading');
-        final JsonMap message;
+        final List<JsonMap> messages;
         try {
-          message = photos == null
-              ? _result<JsonMap>(
-                  await httpClient.postJson(
-                    uri: appendUriSegments(base, ['sendMessage']),
-                    body: {'chat_id': channel, 'text': caption},
-                    cancelToken: cancelToken,
-                    timeout: requestTimeout,
+          messages = photos == null
+              ? [
+                  _result<JsonMap>(
+                    await httpClient.postJson(
+                      uri: appendUriSegments(base, ['sendMessage']),
+                      body: {'chat_id': channel, 'text': caption},
+                      cancelToken: cancelToken,
+                      timeout: requestTimeout,
+                    ),
                   ),
-                )
+                ]
               : await _upload(
                   base,
                   channel,
@@ -211,8 +222,11 @@ final class TelegramPublisher implements PlatformPublisher {
           }
           rethrow;
         }
-        postId = _messageId(message).toString();
-        if (message['chat'] case final JsonMap chat) {
+        postId = _messageId(messages.first).toString();
+        postIds = List.unmodifiable(
+          messages.map((m) => config._safe('${_messageId(m)}')),
+        );
+        if (messages.first['chat'] case final JsonMap chat) {
           channelId = _id(chat['id']) ?? channelId;
           url = _postUrl(chat['username'], postId);
         }
@@ -270,12 +284,16 @@ final class TelegramPublisher implements PlatformPublisher {
           );
         }
         _forwards.remove(key);
+      } else {
+        progress(PublishTargetStatus.postActions, 'tg_posted');
       }
 
       return PlatformPublishResult(
         platform: kind,
         status: PublishTargetStatus.published,
         remotePostId: config._safe(postId),
+        destinationId: destination,
+        remotePostIds: postIds,
         remoteUrl: url,
         commentStatus: eligible.isEmpty
             ? CommentDeliveryStatus.notApplicable
@@ -294,6 +312,10 @@ final class TelegramPublisher implements PlatformPublisher {
             ? PublishTargetStatus.failed
             : PublishTargetStatus.partialFailed,
         remotePostId: postId == null ? null : config._safe(postId),
+        destinationId: postId != null || failure.code == 'outcome_unknown'
+            ? destination
+            : null,
+        remotePostIds: postIds,
         remoteUrl: url == null ? null : config._safe(url),
         commentStatus: postId == null
             ? CommentDeliveryStatus.notApplicable
@@ -308,7 +330,7 @@ final class TelegramPublisher implements PlatformPublisher {
     }
   }
 
-  Future<JsonMap> _upload(
+  Future<List<JsonMap>> _upload(
     Uri base,
     String chat,
     List<PreparedMediaFile> files,
@@ -351,12 +373,16 @@ final class TelegramPublisher implements PlatformPublisher {
       cancelToken: cancelToken,
       timeout: uploadTimeout,
     );
-    final message = album
-        ? _result<List<Object?>>(response).firstOrNull
-        : _result<JsonMap>(response);
-    if (message is! JsonMap) throw _invalidResponse;
-    if (replyTo != null) _messageId(message);
-    return message;
+    final messages = album
+        ? _result<List<Object?>>(response).cast<JsonMap>()
+        : [_result<JsonMap>(response)];
+    if (messages.isEmpty) throw _invalidResponse;
+    if (replyTo != null) {
+      for (final message in messages) {
+        _messageId(message);
+      }
+    }
+    return messages;
   }
 
   Future<T> _get<T>(

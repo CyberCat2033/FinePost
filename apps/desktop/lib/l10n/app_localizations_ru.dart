@@ -439,6 +439,239 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get historyTextSample => 'Аа';
+
+  @override
+  String get historyPosts => 'Публикации';
+
+  @override
+  String get historySearch => 'Поиск публикаций';
+
+  @override
+  String get historyAll => 'Все';
+
+  @override
+  String get historyIssues => 'Частично / Ошибка';
+
+  @override
+  String get historyPartial => 'Частично';
+
+  @override
+  String get historyPublic => 'Открытый @channel';
+
+  @override
+  String get historyPrivate => 'Закрытый -100…';
+
+  @override
+  String get historyEmpty => 'Нет подходящих публикаций';
+
+  @override
+  String get historyClear => 'Сбросить фильтры';
+
+  @override
+  String historyPhotos(int count) {
+    return '$count фото';
+  }
+
+  @override
+  String get historyText => 'Только текст';
+
+  @override
+  String get historyPin => 'PIN';
+
+  @override
+  String historyExposure(String count) {
+    return '$count просм.';
+  }
+
+  @override
+  String get historyRefresh => 'Обновить статистику';
+
+  @override
+  String get historyDuplicate => 'Создать копию в Студии';
+
+  @override
+  String get historyRetry => 'Повторить неудачные';
+
+  @override
+  String get historyDuplicated => 'Копия сохранена в Студии';
+
+  @override
+  String get historyMissingMedia =>
+      'Черновик скопирован в Студию. Отсутствующие или изменённые оригиналы пропущены.';
+
+  @override
+  String get historyRetryUnsafe =>
+      'Не удалось проверить исходные файлы или порядок кадров. Выберите «Создать копию в Студии» и проверьте черновик.';
+
+  @override
+  String get historyTgEmbedAndSubscribers =>
+      'Просмотры публичного поста Telegram и число подписчиков канала.';
+
+  @override
+  String get historyTgPrivateViewsUnavailable =>
+      'Просмотры недоступны через Bot API';
+
+  @override
+  String get historyTgEmbedViewsUnavailable =>
+      'Telegram не вернул число просмотров публичного поста.';
+
+  @override
+  String get historyTgLegacyChannelUnknown =>
+      'У этой старой публикации не сохранён ID канала.';
+
+  @override
+  String get historyIgInsightsPermissionMissing =>
+      'Для статистики Instagram нужны дополнительные разрешения.';
+
+  @override
+  String get historyIgPermissionDenied =>
+      'Instagram отказал в доступе к статистике публикации.';
+
+  @override
+  String get historyPinSandboxNoAnalytics =>
+      'Статистика Pinterest недоступна в песочнице.';
+
+  @override
+  String get historyPinPartialMetrics =>
+      'Pinterest вернул только часть показателей.';
+
+  @override
+  String get historyPinPermissionDenied =>
+      'Pinterest отказал в доступе к статистике пина.';
+
+  @override
+  String get historyAnalyticsProviderUnavailable =>
+      'Сервис статистики недоступен.';
+
+  @override
+  String get historyAnalyticsConfigMissing =>
+      'Настройте подключение к площадке для обновления статистики.';
+
+  @override
+  String get historyAnalyticsRefreshFailed => 'Не удалось обновить статистику.';
+
+  @override
+  String get historyAnalyticsCancelled => 'Обновление статистики отменено.';
+
+  @override
+  String get historyUnavailable =>
+      'Исходная публикация или её файлы недоступны.';
+
+  @override
+  String get historyViews => 'Просмотры';
+
+  @override
+  String get historyLikes => 'Отметки «Нравится»';
+
+  @override
+  String get historySaves => 'Сохранения';
+
+  @override
+  String get historyInteractions => 'Комментарии и репосты';
+
+  @override
+  String get historyLastSynced => 'Обновлено';
+
+  @override
+  String get historyEmptyChart => 'Обновите статистику, чтобы увидеть динамику';
+
+  @override
+  String get historySnapshot => 'Опубликованный пост';
+
+  @override
+  String get historyAttempt => 'Попытка публикации';
+
+  @override
+  String get historyLegacy =>
+      'Только сводка (опубликовано до сохранения снимков)';
+
+  @override
+  String get historyRemote => 'ID публикации';
+
+  @override
+  String get historyCopy => 'Скопировать ссылку';
+
+  @override
+  String get historyCopied => 'Ссылка скопирована';
+
+  @override
+  String get historyOpen => 'Открыть на площадке';
+
+  @override
+  String get historyLinkError => 'Не удалось открыть ссылку';
+
+  @override
+  String historyMetrics(String platform) {
+    return 'Статистика $platform';
+  }
+
+  @override
+  String get historyPostViews => 'Просмотры поста';
+
+  @override
+  String get historyNoViews => 'Просмотры недоступны через Bot API';
+
+  @override
+  String get historySubscribers => 'Подписчики канала';
+
+  @override
+  String get historyOriginals => 'Оригиналы в комментариях';
+
+  @override
+  String get historyDelivered => 'Доставлено';
+
+  @override
+  String get historyPending => 'В ожидании';
+
+  @override
+  String get historyReach => 'Охват';
+
+  @override
+  String get historyComments => 'Комментарии';
+
+  @override
+  String get historyShares => 'Репосты';
+
+  @override
+  String get historyPermission =>
+      'Для части статистики нужны дополнительные разрешения.';
+
+  @override
+  String get historyImpressions => 'Показы';
+
+  @override
+  String get historyClicks => 'Клики по пину';
+
+  @override
+  String get historyOutbound => 'Переходы по ссылке';
+
+  @override
+  String get historySandbox => 'Пробный режим / Песочница';
+
+  @override
+  String get historyUnsupported => 'Статистика недоступна';
+
+  @override
+  String get historyNotSynced => 'Нет данных';
+
+  @override
+  String get historyShortcutOpen => 'История · Открыть публикацию';
+
+  @override
+  String get historyShortcutTab => 'История · Сменить площадку';
+
+  @override
+  String get historyShortcutRefresh => 'История · Обновить статистику';
+
+  @override
+  String get historyShortcutClose => 'История · Закрыть фото или панель';
+
+  @override
+  String get historyShortcutMove =>
+      'История · Следующая или предыдущая публикация';
+
+  @override
   String get historyTitle => 'История публикаций и индекс дубликатов';
 
   @override
@@ -787,6 +1020,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get shortcutNextPrevPhoto => 'Следующее / предыдущее фото';
+
+  @override
+  String get shortcutNavigateBackForward => 'Назад / вперёд по разделам';
 
   @override
   String get shortcutFocusTraverse => 'Переход фокуса по элементам';

@@ -6,6 +6,21 @@
 
 ## Зафиксированные решения
 
+### 2026-12-26 — Решения Стадии 7 (Пост-MVP: подстадии 7.1–7.4, History & Analytics)
+- **Разбивка и порядок подстадий**: Стадия 7 выполняется в 4 последовательные подстадии с интерактивным HTML-макетом перед новыми экранами и отдельным локальным коммитом после каждой:
+  1. **7.1 — История постов и статистика** (просмотр опубликованных постов со снапшотами + статистика по TG/IG/Pinterest).
+  2. **7.2 — Мультиаккаунты (профили площадок) + отложенный постинг** (календарная очередь).
+  3. **7.3 — Автоотбор смазанных/похожих кадров + настраиваемые водяные знаки + мультиязычные подписи**.
+  4. **7.4 — Видео и Reels**.
+- **7.1 — Утверждённый макет Истории: Вариант B («Visual Archive Grid + Slide-Over Inspector Drawer»)**:
+  - Выбран **Вариант B** из [`design/stage7-history-options.html`](design/stage7-history-options.html): визуальная фото-сетка опубликованных постов (поиск `/`, фильтры статуса и площадок, обложки, бейджи статусов и ключевой счётчик охвата) + выезжающая справа панель инспектора (снапшот опубликованного поста с лайтбоксом кадров, точными текстами/хештегами/доской, KPI-сводкой, интерактивным графиком динамики снимков, вкладками площадок `1–3`, кнопками `Refresh stats`, `Duplicate to Studio`, `Retry failed`, `Open on platform`).
+- **7.1 — Сбор статистики по площадкам (строго по запросу `Refresh stats`, без фонового поллинга)**:
+  - **Telegram**: для публичных каналов (`@username`) парсинг официального embed `https://t.me/<channel>/<msg_id>?embed=1` (просмотры поста) + Bot API (`getChatMemberCount` — подписчики канала); для приватных каналов (`-100...`) честная пометка `Views unavailable via Bot API` + число подписчиков (отсутствующие метрики никогда не отображаются как `0`).
+  - **Instagram**: официальный Instagram API with Instagram Login (`like_count`, `comments_count` + Insights `views`, `reach`, `saved`, `shares` с честной обработкой нехватки прав).
+  - **Pinterest**: официальный Pinterest API v5 (`GET /v5/pins/{pin_id}/analytics`: `IMPRESSION`, `SAVE`, `PIN_CLICK`, `OUTBOUND_CLICK`, агрегация по многопиновой публикации + честная пометка `Trial / Sandbox`).
+- **7.2 — Отложенный постинг**: встроенный кроссплатформенный in-app планировщик (один таймер до ближайшего поста, **0% CPU** в простое) со статусом **Missed** (`Publish now` / `Reschedule` / `Cancel`) при пропуске времени при закрытом окне; контракт планировщика остаётся открытым для внешнего серверного раннера в будущем.
+- **7.4 — Видео и Reels**: системный `ffmpeg`/`ffprobe` (настраиваемый путь в Settings), строго **CPU по умолчанию** (`-hwaccel none`, чтобы на Legion не пробуждать dGPU при превью и генерации постеров), плюс опциональный выключенный по умолчанию тумблер аппаратного кодирования в Settings для тяжёлого экспорта (с автодетектом NVENC/VAAPI в рантайме).
+
 ### 2026-12-26 — Уточнения Стадии 6 (клавиатурная доступность, иконка и Linux `.desktop`)
 - **Клавиатурная навигация (`Tab` vs каналы превью)**: `Tab` / `Shift+Tab` отданы стандартному обходу фокуса по всем кнопкам и полям во всех разделах (включая Studio); переключение канала предпросмотра перенесено на `1` / `2` / `3` (Telegram / Instagram / Pinterest), `[` / `]` и `Ctrl+Tab` / `Ctrl+Shift+Tab`.
 - **Иконка Afterglow в карточках превью**: круглая заглушка `FP` в карточках живого предпросмотра (`PlatformPreviewStage`) заменена на круглую иконку Afterglow (с фоллбэком на `FP`).
@@ -13,7 +28,7 @@
 
 ### 2026-12-26 — Официальная иконка и аватарка: Afterglow (вариант 06)
 - **Выбранный концепт**: **06 · Afterglow** из [`design/avatar-options.html`](design/avatar-options.html) (дизайн Кодекса `gpt-6.3-astra`, утверждено владельцем): отражение «золотого часа» внутри металлического объектива.
-- **Файлы бренда**: [`docs/assets/app-icon.svg`](docs/assets/app-icon.svg), [`docs/assets/app-icon.png`](docs/assets/app-icon.png) (`512×512`), встроен в [`docs/assets/hero-dark.svg`](docs/assets/hero-dark.svg) / [`docs/assets/hero-light.svg`](docs/assets/hero-light.svg), верхнюю панель `apps/desktop` (`assets/branding/app_icon.png`), а также нативные иконки Linux (`app_icon.png`), Windows (`app_icon.ico`) и macOS (`AppIcon.appiconset`).
+- **Файлы бренда**: [`docs/assets/app-icon.svg`](docs/assets/app-icon.svg), [`docs/assets/app-icon.png`](docs/assets/app-icon.png) (`512×512`), встроен в [`README.md`](README.md) / [`README.en.md`](README.en.md), [`docs/assets/studio-dark.svg`](docs/assets/studio-dark.svg) / [`docs/assets/studio-light.svg`](docs/assets/studio-light.svg), верхнюю панель `apps/desktop` (`assets/branding/app_icon.png`), а также нативные иконки Linux (`app_icon.png`), Windows (`app_icon.ico`) и macOS (`AppIcon.appiconset`).
 
 ### 2026-12-26 — Название и размещение проекта
 - **Название продукта**: **FinePost** (преемственность с ранним Go-прототипом `~/FinePost`, полная новая реализация на Flutter).

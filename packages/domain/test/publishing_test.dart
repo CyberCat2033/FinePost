@@ -227,6 +227,83 @@ void main() {
     expect(delivered.overallStatus, PublishRunStatus.published);
   });
 
+  test('only a new Pinterest ID can extend confirmed publishing progress', () {
+    for (final platform in PlatformKind.values) {
+      final first = transition(
+        initial(post([platform])),
+        platform,
+        PublishTargetStatus.publishing,
+        remoteId: 'a',
+      );
+      PublishRun progress(List<String> ids) =>
+          PublishStateMachine.applyTargetTransition(
+            first,
+            first.targets[platform]!.copyWith(
+              remotePostId: null,
+              remotePostIds: ids,
+            ),
+            now: later,
+          );
+      expect(() => progress([]), throwsStateError);
+      expect(() => progress([' a ', '']), throwsStateError);
+      if (platform == pin) {
+        final next = progress(['a', 'b']).targets[pin]!;
+        expect(next.status, PublishTargetStatus.publishing);
+        expect(next.remotePostIds, ['a', 'b']);
+      } else {
+        expect(() => progress(['b']), throwsStateError);
+      }
+    }
+  });
+
+  test('only a definite failure without IDs unlocks the destination', () {
+    final group = post([tg]);
+    final run = initial(group);
+    for (final (id, error, locked) in [
+      (null, 'invalid_channel', false),
+      (null, 'outcome_unknown', true),
+      ('42', 'comment_failed', true),
+    ]) {
+      final failed = PublishStateMachine.applyTargetTransition(
+        run,
+        run.targets[tg]!.copyWith(
+          status: id == null
+              ? PublishTargetStatus.failed
+              : PublishTargetStatus.partialFailed,
+          destinationId: '@old',
+          remotePostId: id,
+          errorCode: error,
+        ),
+        now: finish,
+      );
+      final retry = PublishStateMachine.planRetryFailed(
+        failed,
+        group,
+        now: later,
+      );
+      expect(retry.targets[tg]!.destinationId, locked ? '@old' : null);
+      final preparing = PublishStateMachine.applyTargetTransition(
+        retry,
+        retry.targets[tg]!.copyWith(
+          status: PublishTargetStatus.preparingMedia,
+          destinationId: '@old',
+        ),
+        now: later,
+      );
+      final done = PublishStateMachine.applyTargetTransition(
+        preparing,
+        preparing.targets[tg]!.copyWith(
+          status: PublishTargetStatus.published,
+          destinationId: '@fixed',
+          errorCode: null,
+          remotePostId: '42',
+        ),
+        now: later,
+      );
+      expect(done.targets[tg]!.destinationId, locked ? '@old' : '@fixed');
+    }
+  });
+
   test('late events cannot regress progress or change a completed run', () {
     final run = initial(post([tg]));
     final sending = transition(run, tg, PublishTargetStatus.publishing);
@@ -357,6 +434,7 @@ void main() {
               platform: pin,
               status: PublishTargetStatus.published,
               remotePostId: 'pin_1',
+              isSandbox: false,
               detail: 'pin_published',
             );
           }),
@@ -374,6 +452,7 @@ void main() {
       expect(updates, isNotEmpty);
       expect(firstRun.overallStatus, PublishRunStatus.partiallyPublished);
       expect(firstRun.targets[pin]!.status, PublishTargetStatus.published);
+      expect(firstRun.targets[pin]!.isSandbox, isFalse);
       expect(firstRun.targets[tg]!.status, PublishTargetStatus.partialFailed);
       expect(firstRun.targets[tg]!.remotePostId, '101');
       expect(firstRun.targets[tg]!.commentStatus, CommentDeliveryStatus.failed);
@@ -415,6 +494,152 @@ void main() {
   );
 
   test(
+    'multi-pin progress and final IDs survive failures and retries in order',
+    () async {
+      final group = post([pin]).copyWith(paletteSeed: '#123456');
+      final run = initial(
+        group,
+      ).copyWith(coverPreviewPath: 'preview', coverArtAssetPath: 'art');
+      final updates = <PublishRun>[];
+      final jobs = <PublishTargetState>[];
+      final engine = PublishEngine(
+        clock: () => finish,
+        publishers: {
+          pin: _FakePublisher(pin, (job, cancel, progress) async {
+            jobs.add(job.targets[pin]!);
+            if (jobs.length == 1) {
+              progress!(
+                PublishTargetStatus.publishing,
+                destinationId: 'board',
+                detail: 'pin_published_trial',
+                remotePostIds: ['a', 'a'],
+              );
+              progress(
+                PublishTargetStatus.publishing,
+                remotePostIds: ['a', 'b'],
+                detail: 'uploading',
+              );
+              progress(PublishTargetStatus.postActions, detail: 'cleanup');
+              return const PlatformPublishResult(
+                platform: pin,
+                status: PublishTargetStatus.failed,
+                remotePostIds: ['b', 'a'],
+              );
+            }
+            progress!(PublishTargetStatus.publishing, remotePostId: 'b,c');
+            return const PlatformPublishResult(
+              platform: pin,
+              status: PublishTargetStatus.published,
+              remotePostIds: ['c', 'd', 'a'],
+              isSandbox: false,
+            );
+          }),
+        },
+      );
+      Future<PublishRun> execute(PublishRun plan) => engine.execute(
+        run: plan,
+        group: group,
+        mediaItems: const [],
+        cancelToken: CancelToken(),
+        onUpdate: updates.add,
+      );
+      final failed = await execute(run);
+      expect(updates.first.targets[pin]!.remotePostIds, ['a']);
+      expect(updates[1].targets[pin]!.remotePostIds, ['a', 'b']);
+      expect(updates[1].targets[pin]!.status, PublishTargetStatus.publishing);
+      expect(updates[2].targets[pin]!.remotePostIds, ['a', 'b']);
+      expect(failed.targets[pin]!.isSandbox, isTrue);
+      expect(failed.targets[pin]!.status, PublishTargetStatus.partialFailed);
+      expect(failed.targets[pin]!.remotePostId, 'a,b');
+      final retry = PublishStateMachine.planRetryFailed(
+        failed,
+        group,
+        now: later,
+      );
+      final done = await execute(retry);
+      expect(jobs.last.attemptCount, 2);
+      expect(jobs.last.isSandbox, isTrue);
+      expect(done.targets[pin]!.isSandbox, isTrue);
+      expect(jobs.last.destinationId, 'board');
+      expect(jobs.last.remotePostIds, ['a', 'b']);
+      expect(done.targets[pin]!.destinationId, 'board');
+      expect(done.targets[pin]!.remotePostIds, ['a', 'b', 'c', 'd']);
+      expect(done.targets[pin]!.remotePostId, 'a,b,c,d');
+      expect(done.overallStatus, PublishRunStatus.published);
+      expect(done.paletteSeed, group.paletteSeed);
+      expect(done.coverPreviewPath, 'preview');
+      expect(done.coverArtAssetPath, 'art');
+      expect(done.copyWith(coverPreviewPath: null).coverPreviewPath, isNull);
+      expect(
+        done.copyWith(coverArtAssetPath: null, paletteSeed: null),
+        isNot(done),
+      );
+    },
+  );
+
+  test(
+    'list-only failure confirms the primary Telegram message and prevents resending',
+    () async {
+      final group = post([tg]);
+      final engine = PublishEngine(
+        publishers: {
+          tg: _FakePublisher(
+            tg,
+            (_, _, _) async => const PlatformPublishResult(
+              platform: tg,
+              status: PublishTargetStatus.failed,
+              destinationId: '@studio',
+              remotePostIds: ['42', '43'],
+            ),
+          ),
+        },
+      );
+      final failed = await engine.execute(
+        run: initial(group),
+        group: group,
+        mediaItems: const [],
+        cancelToken: CancelToken(),
+      );
+      expect(failed.targets[tg]!.status, PublishTargetStatus.partialFailed);
+      final retry = PublishStateMachine.planRetryFailed(
+        failed,
+        group,
+        now: later,
+      );
+      expect(retry.targets[tg]!.remotePostId, '42');
+      expect(
+        () => transition(retry, tg, PublishTargetStatus.publishing),
+        throwsStateError,
+      );
+      final done = transition(retry, tg, PublishTargetStatus.published);
+      expect(done.targets[tg]!.destinationId, '@studio');
+      expect(done.targets[tg]!.remotePostIds, ['42', '43']);
+    },
+  );
+
+  test('retry restores both ID formats for v1 and list-only pin targets', () {
+    final group = post([pin]);
+    final run = initial(group);
+    final target = run.targets[pin]!.copyWith(
+      status: PublishTargetStatus.partialFailed,
+      destinationId: 'board',
+    );
+    for (final partial in [
+      target.copyWith(remotePostId: 'p1, p2, '),
+      target.copyWith(remotePostIds: ['p1', 'p2']),
+    ]) {
+      final retry = PublishStateMachine.planRetryFailed(
+        run.copyWith(targets: {pin: partial}),
+        group,
+        now: later,
+      );
+      expect(retry.targets[pin]!.remotePostId, 'p1,p2');
+      expect(retry.targets[pin]!.remotePostIds, ['p1', 'p2']);
+      expect(retry.targets[pin]!.destinationId, 'board');
+    }
+  });
+
+  test(
     'PublishStateMachine allows extending comma-separated remotePostId on multi-pin retry',
     () {
       final group = post([pin]);
@@ -437,6 +662,7 @@ void main() {
         now: later,
       );
       expect(done.targets[pin]!.remotePostId, 'pin_1,pin_2');
+      expect(done.targets[pin]!.remotePostIds, ['pin_1', 'pin_2']);
     },
   );
 }

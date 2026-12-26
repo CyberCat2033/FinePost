@@ -58,6 +58,8 @@ final class _Staging implements MediaStagingProvider {
   final paths = <String>[];
   int? failAt;
   bool failCleanup = false;
+  Completer<void>? deleting;
+  Completer<void>? allowDelete;
   int disposals = 0;
 
   @override
@@ -82,6 +84,8 @@ final class _Staging implements MediaStagingProvider {
   @override
   Future<void> deleteStaged(StagedMediaHandle handle) async {
     events.add('delete');
+    deleting?.complete();
+    await allowDelete?.future;
     deleted.add(handle);
     if (failCleanup) throw StateError(_echo);
   }
@@ -173,14 +177,20 @@ void main() {
     reply({'permalink': 'https://www.instagram.com/p/post/'});
   }
 
+  final confirmations = <(String?, List<String>)>[];
   void report(
     PublishTargetStatus status, {
     String? detail,
     String? remotePostId,
+    String? destinationId,
+    List<String>? remotePostIds,
     String? remoteUrl,
     CommentDeliveryStatus? commentStatus,
   }) {
     progress.add((status, detail));
+    if (remotePostIds != null) {
+      confirmations.add((destinationId, remotePostIds));
+    }
   }
 
   setUp(() async {
@@ -188,6 +198,7 @@ void main() {
     calls.clear();
     replies.clear();
     progress.clear();
+    confirmations.clear();
     onRequest = null;
     cancel = CancelToken();
     staging = _Staging(events);
@@ -280,11 +291,20 @@ void main() {
             platform: PlatformKind.instagram,
             status: PublishTargetStatus.queued,
             remotePostId: 'published',
+            destinationId: 'original_user',
             updatedAt: _now,
           ),
         },
       );
-      final result = await instagram().publish(retry, cancel);
+      final result = await instagram().publish(
+        retry,
+        cancel,
+        onProgress: report,
+      );
+      expect(confirmations.single.$1, 'original_user');
+      expect(confirmations.single.$2, ['published']);
+      expect(result.destinationId, 'original_user');
+      expect(result.remotePostIds, ['published']);
       expect(result.status, PublishTargetStatus.published);
       expect(result.remotePostId, 'published');
       expect(events, isEmpty);
@@ -316,11 +336,16 @@ void main() {
         expect(result.status, PublishTargetStatus.published);
         expect(result.detail, 'ig_published');
         expect(result.remotePostId, 'post');
+        expect(result.destinationId, '42');
+        expect(result.remotePostIds, ['post']);
+        expect(confirmations.single.$1, '42');
+        expect(confirmations.single.$2, ['post']);
         expect(result.remoteUrl, 'https://www.instagram.com/p/post/');
         expect(progress, [
           (PublishTargetStatus.preparingMedia, null),
           (PublishTargetStatus.staging, 'staging_r2'),
           (PublishTargetStatus.publishing, null),
+          (PublishTargetStatus.postActions, null),
         ]);
         expect(events, [
           'prepare 1.jpg',
@@ -625,10 +650,19 @@ void main() {
         expect(progress, [
           (PublishTargetStatus.preparingMedia, null),
           (PublishTargetStatus.publishing, 'uploading'),
+          (
+            PublishTargetStatus.publishing,
+            standard ? 'pin_published' : 'pin_published_trial',
+          ),
         ]);
         expect(result.status, PublishTargetStatus.published);
+        expect(result.isSandbox, !standard);
         expect(result.detail, 'pin_published_$tier');
         expect(result.remotePostId, 'pin_1');
+        expect(result.destinationId, 'board');
+        expect(result.remotePostIds, ['pin_1']);
+        expect(confirmations.single.$1, 'board');
+        expect(confirmations.single.$2, ['pin_1']);
         expect(
           result.remoteUrl,
           standard ? 'https://www.pinterest.com/pin/pin_1/' : null,
@@ -839,6 +873,33 @@ void main() {
     }
 
     test(
+      'confirmed pin is reported before staging cleanup completes',
+      () async {
+        reply({'id': 'pin_1'});
+        final deleting = staging.deleting = Completer<void>();
+        final allowDelete = staging.allowDelete = Completer<void>();
+        final pending = pinterest(
+          stage: true,
+          limit: 1,
+        ).publish(_job(), cancel, onProgress: report);
+        try {
+          await deleting.future.timeout(const Duration(seconds: 2));
+          expect(staging.deleted, isEmpty);
+          expect(progress.last, (
+            PublishTargetStatus.publishing,
+            'pin_published_trial',
+          ));
+          expect(confirmations.single.$1, 'board');
+          expect(confirmations.single.$2, ['pin_1']);
+        } finally {
+          allowDelete.complete();
+          await pending;
+        }
+        staging.expectClean(1);
+      },
+    );
+
+    test(
       'a second pin failure returns the first ID directly to the caller',
       () async {
         reply({'id': 'pin_1'});
@@ -847,12 +908,33 @@ void main() {
           config: _credentials(),
         ).publish(_job(count: 3, all: true), cancel, onProgress: report);
         expect(result.status, PublishTargetStatus.partialFailed);
+        expect(result.isSandbox, isTrue);
         expect(result.remotePostId, 'pin_1');
+        expect(result.destinationId, 'board');
+        expect(result.remotePostIds, ['pin_1']);
+        expect(confirmations.single.$1, 'board');
+        expect(confirmations.single.$2, ['pin_1']);
         expect(result.errorCode, 'pin_http_503');
         _expectSafe(result.errorMessageSafe);
         expect(calls, hasLength(2));
       },
     );
+
+    test('each confirmed pin reports a stable ordered snapshot', () async {
+      reply({'id': 'p1'});
+      reply({'id': 'p2'});
+      final result = await pinterest(
+        standard: true,
+      ).publish(_job(count: 2, all: true), cancel, onProgress: report);
+      expect(confirmations.map((entry) => entry.$1), ['board', 'board']);
+      expect(confirmations.map((entry) => entry.$2), [
+        ['p1'],
+        ['p1', 'p2'],
+      ]);
+      expect(result.remotePostId, 'p1,p2');
+      expect(result.remotePostIds, ['p1', 'p2']);
+      expect(result.destinationId, 'board');
+    });
 
     test(
       'multi-pin retry preserves pin 1 and sends only photos 2 and 3',
@@ -890,6 +972,7 @@ void main() {
         final first = await run(initial);
         final failed = first.targets[kind]!;
         expect(failed.status, PublishTargetStatus.partialFailed);
+        expect(failed.isSandbox, isFalse);
         expect(failed.remotePostId, 'pin_1');
         _expectSafe(failed.errorMessageSafe);
         expect(calls, hasLength(2));
@@ -901,10 +984,22 @@ void main() {
         );
         final result = retried.targets[kind]!;
         expect(states[0].status, PublishTargetStatus.preparingMedia);
-        expect(states[1].status, PublishTargetStatus.postActions);
-        expect(states[1].detail, 'uploading');
+        expect(states[1].status, PublishTargetStatus.publishing);
+        expect(states[1].detail, 'pin_published');
         expect(result.status, PublishTargetStatus.published);
         expect(result.remotePostId, 'pin_1,pin_2,pin_3');
+        expect(result.destinationId, 'board');
+        expect(result.remotePostIds, ['pin_1', 'pin_2', 'pin_3']);
+        expect(
+          states
+              .where((s) => s.status.isInFlight && s.remotePostIds.isNotEmpty)
+              .map((s) => s.remotePostIds),
+          [
+            ['pin_1'],
+            ['pin_1', 'pin_2'],
+            ['pin_1', 'pin_2', 'pin_3'],
+          ],
+        );
         expect(result.remoteUrl, 'https://www.pinterest.com/pin/pin_1/');
         expect(
           calls.map(

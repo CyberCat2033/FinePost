@@ -100,6 +100,8 @@ typedef PublishProgressCallback =
       PublishTargetStatus status, {
       String? detail,
       String? remotePostId,
+      String? destinationId,
+      List<String>? remotePostIds,
       String? remoteUrl,
       CommentDeliveryStatus? commentStatus,
     });
@@ -109,6 +111,9 @@ final class PlatformPublishResult {
     required this.platform,
     required this.status,
     this.remotePostId,
+    this.destinationId,
+    this.isSandbox,
+    this.remotePostIds = const <String>[],
     this.remoteUrl,
     this.commentStatus = CommentDeliveryStatus.notApplicable,
     this.detail,
@@ -119,6 +124,9 @@ final class PlatformPublishResult {
   final PlatformKind platform;
   final PublishTargetStatus status;
   final String? remotePostId;
+  final String? destinationId;
+  final bool? isSandbox;
+  final List<String> remotePostIds;
   final String? remoteUrl;
   final CommentDeliveryStatus commentStatus;
   final String? detail;
@@ -134,6 +142,26 @@ abstract interface class PlatformPublisher {
     CancelToken cancelToken, {
     PublishProgressCallback? onProgress,
   });
+}
+
+final class AnalyticsFetchRequest {
+  const AnalyticsFetchRequest({
+    required this.run,
+    required this.target,
+    this.snapshot,
+  });
+
+  final PublishRun run;
+  final PublishTargetState target;
+  final PublishedPostSnapshot? snapshot;
+}
+
+abstract interface class PlatformAnalyticsProvider {
+  PlatformKind get kind;
+  Future<PlatformMetricsSnapshot> fetchMetrics(
+    AnalyticsFetchRequest request,
+    CancelToken cancelToken,
+  );
 }
 
 abstract interface class PinterestBoardCatalog {
@@ -319,7 +347,22 @@ abstract interface class WorkspaceRepository {
   Future<AppSettings> loadSettings();
   Future<void> saveSettings(AppSettings settings);
   Future<List<PublishRun>> loadPublishHistory();
+
+  /// Inserts the run, targets and optional snapshot atomically. IDs must be new.
+  Future<void> createPublishRun(
+    PublishRun run, {
+    PublishedPostSnapshot? snapshot,
+  });
   Future<void> savePublishRun(PublishRun run);
+  Future<Map<String, String>> loadPublishSearchIndex();
+  Future<PublishedPostSnapshot?> loadPublishSnapshot(String runId);
+  Future<void> savePublishSnapshot(PublishedPostSnapshot snapshot);
+  Future<List<PlatformMetricsSnapshot>> loadMetricSnapshots(String runId);
+  Future<void> saveMetricSnapshots(
+    String runId,
+    List<PlatformMetricsSnapshot> snapshots,
+  );
+  Future<Map<String, List<PlatformMetricsSnapshot>>> loadLatestMetricsByRun();
   Future<List<PublishedHashRecord>> loadPublishedHashes();
   Future<void> savePublishedHashes(List<PublishedHashRecord> records);
   Future<List<PinterestBoard>> loadCachedBoards();

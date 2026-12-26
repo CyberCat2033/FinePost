@@ -433,7 +433,10 @@ void main() {
     (tester) async {
       final server = (await tester.runAsync(_server))!;
       final telegram = _telegram(_base(server));
+      final repo = SqliteWorkspaceRepository.inMemory();
+      addTearDown(repo.close);
       final vm = StudioViewModel(
+        repository: repo,
         loadDemoData: false,
         publishEngine: PublishEngine(publishers: {_tg: telegram}),
       )..createTextPost();
@@ -662,11 +665,24 @@ void main() {
       vm.selectGroup('group');
       expect(vm.skipOversizedTelegramOriginals, isTrue);
 
-      // GPS stripping without native MediaCoreClient must refuse upload safely.
+      // Recovered legacy comment retries require an immutable snapshot.
       vm.setStripGps(true);
       await vm.publishActiveGroup(retryFailedOnly: true);
+      expect(vm.latestNotice?.kind, StudioNoticeKind.historyRetryUnsafe);
+      expect(vm.publishRunFor('group'), recovered);
+      // A fresh run still refuses GPS stripping without native MediaCoreClient.
+      final freshRepo = SqliteWorkspaceRepository.inMemory();
+      addTearDown(freshRepo.close);
+      final fresh = await _workspace(
+        freshRepo,
+        photo: photo,
+        publishers: [_telegram(_base(server))],
+      );
+      fresh.setStripGps(true);
+      await fresh.publishActiveGroup();
+      await fresh.flushPersistence();
       expect(
-        vm.publishRunFor('group')!.targets[_tg]!.errorCode,
+        fresh.publishRunFor('group')!.targets[_tg]!.errorCode,
         'gps_strip_unavailable',
       );
     },

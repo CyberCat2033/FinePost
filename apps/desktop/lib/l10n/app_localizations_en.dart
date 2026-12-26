@@ -437,6 +437,244 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get historyTextSample => 'Aa';
+
+  @override
+  String get historyPosts => 'Posts';
+
+  @override
+  String get historySearch => 'Search posts';
+
+  @override
+  String get historyAll => 'All';
+
+  @override
+  String get historyIssues => 'Partial / Failed';
+
+  @override
+  String get historyPartial => 'Partial';
+
+  @override
+  String get historyPublic => 'Public @channel';
+
+  @override
+  String get historyPrivate => 'Private -100…';
+
+  @override
+  String get historyEmpty => 'No matching posts';
+
+  @override
+  String get historyClear => 'Clear filters';
+
+  @override
+  String historyPhotos(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '1 photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get historyText => 'Text only';
+
+  @override
+  String get historyPin => 'PIN';
+
+  @override
+  String historyExposure(String count) {
+    return '$count views';
+  }
+
+  @override
+  String get historyRefresh => 'Refresh stats';
+
+  @override
+  String get historyDuplicate => 'Duplicate to Studio';
+
+  @override
+  String get historyRetry => 'Retry failed';
+
+  @override
+  String get historyDuplicated => 'Draft duplicated to Studio';
+
+  @override
+  String get historyMissingMedia =>
+      'Draft copied to Studio. Missing or changed originals were skipped.';
+
+  @override
+  String get historyRetryUnsafe =>
+      'The original files or their order could not be verified. Use Duplicate to Studio and review the draft.';
+
+  @override
+  String get historyTgEmbedAndSubscribers =>
+      'Views from the public Telegram post and channel subscriber count.';
+
+  @override
+  String get historyTgPrivateViewsUnavailable =>
+      'Views unavailable via Bot API';
+
+  @override
+  String get historyTgEmbedViewsUnavailable =>
+      'Telegram did not return public post views.';
+
+  @override
+  String get historyTgLegacyChannelUnknown =>
+      'This older post has no saved channel ID.';
+
+  @override
+  String get historyIgInsightsPermissionMissing =>
+      'Additional permissions are required for Instagram Insights.';
+
+  @override
+  String get historyIgPermissionDenied =>
+      'Instagram denied access to post metrics.';
+
+  @override
+  String get historyPinSandboxNoAnalytics =>
+      'Pinterest analytics are unavailable in the sandbox.';
+
+  @override
+  String get historyPinPartialMetrics =>
+      'Pinterest returned only some metrics.';
+
+  @override
+  String get historyPinPermissionDenied =>
+      'Pinterest denied access to pin metrics.';
+
+  @override
+  String get historyAnalyticsProviderUnavailable =>
+      'The analytics provider is unavailable.';
+
+  @override
+  String get historyAnalyticsConfigMissing =>
+      'Set up the platform connection to refresh statistics.';
+
+  @override
+  String get historyAnalyticsRefreshFailed => 'Could not refresh statistics.';
+
+  @override
+  String get historyAnalyticsCancelled => 'Statistics refresh cancelled.';
+
+  @override
+  String get historyUnavailable =>
+      'The original post or its files are no longer available.';
+
+  @override
+  String get historyViews => 'Views';
+
+  @override
+  String get historyLikes => 'Likes';
+
+  @override
+  String get historySaves => 'Saves';
+
+  @override
+  String get historyInteractions => 'Comments & Shares';
+
+  @override
+  String get historyLastSynced => 'Last synced';
+
+  @override
+  String get historyEmptyChart => 'Refresh stats to record trend snapshots';
+
+  @override
+  String get historySnapshot => 'Published post';
+
+  @override
+  String get historyAttempt => 'Attempted post';
+
+  @override
+  String get historyLegacy =>
+      'Summary only (published before snapshot history)';
+
+  @override
+  String get historyRemote => 'Remote ID';
+
+  @override
+  String get historyCopy => 'Copy link';
+
+  @override
+  String get historyCopied => 'Link copied';
+
+  @override
+  String get historyOpen => 'Open on platform';
+
+  @override
+  String get historyLinkError => 'Could not open link';
+
+  @override
+  String historyMetrics(String platform) {
+    return '$platform metrics';
+  }
+
+  @override
+  String get historyPostViews => 'Post views';
+
+  @override
+  String get historyNoViews => 'Views unavailable via Bot API';
+
+  @override
+  String get historySubscribers => 'Channel subscribers';
+
+  @override
+  String get historyOriginals => 'Originals in comments';
+
+  @override
+  String get historyDelivered => 'Delivered';
+
+  @override
+  String get historyPending => 'Pending';
+
+  @override
+  String get historyReach => 'Reach';
+
+  @override
+  String get historyComments => 'Comments';
+
+  @override
+  String get historyShares => 'Shares';
+
+  @override
+  String get historyPermission =>
+      'Some insights require additional permissions.';
+
+  @override
+  String get historyImpressions => 'Impressions';
+
+  @override
+  String get historyClicks => 'Pin clicks';
+
+  @override
+  String get historyOutbound => 'Outbound clicks';
+
+  @override
+  String get historySandbox => 'Trial / Sandbox';
+
+  @override
+  String get historyUnsupported => 'Statistics unavailable';
+
+  @override
+  String get historyNotSynced => 'Not synced';
+
+  @override
+  String get historyShortcutOpen => 'History · Inspect selected post';
+
+  @override
+  String get historyShortcutTab => 'History · Switch platform';
+
+  @override
+  String get historyShortcutRefresh => 'History · Refresh stats';
+
+  @override
+  String get historyShortcutClose => 'History · Close photo or inspector';
+
+  @override
+  String get historyShortcutMove => 'History · Select next or previous post';
+
+  @override
   String get historyTitle => 'Publish History & Duplicate Guard Index';
 
   @override
@@ -781,6 +1019,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shortcutNextPrevPhoto => 'Next / prev photo';
+
+  @override
+  String get shortcutNavigateBackForward => 'Navigate back / forward';
 
   @override
   String get shortcutFocusTraverse => 'Move focus between controls';

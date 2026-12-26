@@ -142,6 +142,7 @@ void main() {
   late String channel;
   late String? fail;
   late void Function()? holdPoll;
+  late void Function()? holdSend;
   late TelegramPublisher publisher;
 
   Uri base() => Uri.http('127.0.0.1:${server.port}', '');
@@ -180,6 +181,7 @@ void main() {
     message = _message;
     fail = null;
     holdPoll = null;
+    holdSend = null;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     publisher = adapter();
     server.listen((request) async {
@@ -206,6 +208,10 @@ void main() {
           expect(content?.mimeType, 'multipart/form-data');
           forms.add(_multipart(content!, body));
         }
+      }
+      if (method == 'sendMessage' && holdSend != null) {
+        holdSend!();
+        return;
       }
       if (method == 'getUpdates' && holdPoll != null) {
         holdPoll!();
@@ -288,6 +294,7 @@ void main() {
     final result = await publisher.publish(_job(), CancelToken());
     expect(result.status, PublishTargetStatus.failed);
     expect(result.remotePostId, isNull);
+    expect(result.destinationId, isNull);
     expect(result.errorMessageSafe, isNotEmpty);
     for (final value in [
       result.errorMessageSafe,
@@ -329,11 +336,25 @@ void main() {
       final result = await adapter().publish(
         _job(originals: true),
         CancelToken(),
-        onProgress: (status, {detail, remotePostId, remoteUrl, commentStatus}) {
-          progress.add((status, detail));
-        },
+        onProgress:
+            (
+              status, {
+              detail,
+              remotePostId,
+              destinationId,
+              remotePostIds,
+              remoteUrl,
+              commentStatus,
+            }) {
+              progress.add((status, detail));
+            },
       );
-      expect(progress, [(PublishTargetStatus.publishing, 'uploading')]);
+      expect(progress, [
+        (PublishTargetStatus.publishing, 'uploading'),
+        (PublishTargetStatus.postActions, 'tg_posted'),
+      ]);
+      expect(result.destinationId, channel);
+      expect(result.remotePostIds, ['42']);
       expect(calls, ['sendMessage']);
       expect(texts.single, {'chat_id': channel, 'text': 'Sunset'});
       expect(result.status, PublishTargetStatus.published);
@@ -355,6 +376,8 @@ void main() {
         expect(result.status, PublishTargetStatus.published);
         expect(result.remoteUrl, _url);
         expect(result.commentStatus, CommentDeliveryStatus.notApplicable);
+        expect(result.destinationId, channel);
+        expect(result.remotePostIds, ['42']);
         expect(forms.last, {
           'chat_id': channel,
           if (caption.isNotEmpty) 'caption': caption,
@@ -366,12 +389,31 @@ void main() {
   );
 
   test(
-    'photo album uses the first message ID and captions only the first photo',
+    'photo album retains all message IDs and captions only the first photo',
     () async {
+      List<String>? confirmed;
       final result = await publisher.publish(
         _job(photos: files(3)),
         CancelToken(),
+        onProgress:
+            (
+              status, {
+              detail,
+              remotePostId,
+              destinationId,
+              remotePostIds,
+              remoteUrl,
+              commentStatus,
+            }) {
+              if (status == PublishTargetStatus.postActions) {
+                expect(destinationId, channel);
+                confirmed = remotePostIds;
+              }
+            },
       );
+      expect(result.remotePostIds, ['42', '43', '44']);
+      expect(confirmed, result.remotePostIds);
+      expect(result.destinationId, channel);
       expect(result.remotePostId, '42');
       expect(result.status, PublishTargetStatus.published);
       expect(calls, ['sendMediaGroup']);
@@ -407,14 +449,25 @@ void main() {
       final result = await adapter(group: '').publish(
         _job(photos: files(1), originals: true),
         CancelToken(),
-        onProgress: (status, {detail, remotePostId, remoteUrl, commentStatus}) {
-          progress.add((status, detail));
-          if (detail == 'tg_waiting_forward') {
-            expect(calls, ['sendPhoto']);
-            expect(remotePostId, '42');
-            expect(remoteUrl, _url);
-          }
-        },
+        onProgress:
+            (
+              status, {
+              detail,
+              remotePostId,
+              destinationId,
+              remotePostIds,
+              remoteUrl,
+              commentStatus,
+            }) {
+              progress.add((status, detail));
+              if (detail == 'tg_waiting_forward') {
+                expect(calls, ['sendPhoto']);
+                expect(remotePostId, '42');
+                expect(destinationId, channel);
+                expect(remotePostIds, ['42']);
+                expect(remoteUrl, _url);
+              }
+            },
       );
       expect(progress, [
         (PublishTargetStatus.preparingMedia, 'preparing_media'),
@@ -684,12 +737,39 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  test(
+    'an interrupted send retains the attempted channel for reconciliation',
+    () async {
+      final cancel = CancelToken();
+      holdSend = cancel.cancel;
+      final result = await publisher.publish(_job(), cancel);
+      expect(result.errorCode, 'outcome_unknown');
+      expect(result.remotePostId, isNull);
+      expect(result.destinationId, channel);
+    },
+  );
+
   test('missing confirmation IDs fail safely even on HTTP success', () async {
     message = {'message_id': _token};
+    final destinations = <String?>[];
     final result = await publisher.publish(
       _job(photos: files(1)),
       CancelToken(),
+      onProgress:
+          (
+            status, {
+            detail,
+            remotePostId,
+            destinationId,
+            remotePostIds,
+            remoteUrl,
+            commentStatus,
+          }) {
+            destinations.add(destinationId);
+          },
     );
+    expect(destinations, [null, null]);
+    expect(result.destinationId, isNull);
     expect(result.status, PublishTargetStatus.failed);
     expect(result.remotePostId, isNull);
     expect(result.errorMessageSafe, isNot(contains(_token)));

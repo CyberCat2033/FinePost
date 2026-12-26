@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:finepost_desktop/src/app.dart';
 import 'package:finepost_desktop/src/state/studio_view_model.dart';
 import 'package:finepost_storage/finepost_storage.dart';
@@ -413,6 +414,10 @@ void main() {
     () async {
       final repo = SqliteWorkspaceRepository.inMemory();
       addTearDown(repo.close);
+      final dir = await Directory.systemTemp.createTemp('finepost_retry_');
+      addTearDown(() => dir.delete(recursive: true));
+      final a = await File(p.join(dir.path, 'a.jpg')).writeAsBytes([1]);
+      final b = await File(p.join(dir.path, 'b.jpg')).writeAsBytes([2]);
       const board = PinterestBoard(id: 'cached', name: 'Cached');
       await repo.saveCachedBoards([board]);
       final group = PostGroup(
@@ -431,13 +436,13 @@ void main() {
         mediaItems: [
           MediaItem(
             id: 'm_19',
-            sourcePath: 'a.jpg',
+            sourcePath: a.path,
             fileName: 'a.jpg',
-            sha256: 'abc',
+            sha256: sha256.convert([1]).toString(),
           ),
           MediaItem(
             id: 'm_73',
-            sourcePath: 'b.jpg',
+            sourcePath: b.path,
             fileName: 'b.jpg',
             pHash: '1234567890abcdef',
           ),

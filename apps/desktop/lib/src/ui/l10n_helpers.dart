@@ -157,6 +157,10 @@ String deliveryDetailText(
 
 String formatNoticeMessage(AppLocalizations l10n, StudioNotice notice) {
   return switch (notice.kind) {
+    StudioNoticeKind.historyDuplicated => l10n.historyDuplicated,
+    StudioNoticeKind.historyMissingMedia => l10n.historyMissingMedia,
+    StudioNoticeKind.historyUnavailable => l10n.historyUnavailable,
+    StudioNoticeKind.historyRetryUnsafe => l10n.historyRetryUnsafe,
     StudioNoticeKind.secretSaved => l10n.noticeSecretSaved,
     StudioNoticeKind.secretCleared => l10n.noticeSecretCleared,
     StudioNoticeKind.connectionOk => l10n.noticeConnectionOk,
@@ -232,6 +236,40 @@ String formatNoticeMessage(AppLocalizations l10n, StudioNotice notice) {
       int.tryParse(notice.arg1 ?? '') ?? 0,
     ),
   };
+}
+
+String historyAnalyticsMessage(AppLocalizations l, String code) =>
+    switch (code) {
+      'tg_embed_and_subscribers' => l.historyTgEmbedAndSubscribers,
+      'tg_private_views_unavailable' => l.historyTgPrivateViewsUnavailable,
+      'tg_embed_views_unavailable' => l.historyTgEmbedViewsUnavailable,
+      'tg_legacy_channel_unknown' => l.historyTgLegacyChannelUnknown,
+      'ig_insights_permission_missing' => l.historyIgInsightsPermissionMissing,
+      'ig_permission_denied' => l.historyIgPermissionDenied,
+      'pin_sandbox_no_analytics' => l.historyPinSandboxNoAnalytics,
+      'pin_partial_metrics' => l.historyPinPartialMetrics,
+      'pin_permission_denied' => l.historyPinPermissionDenied,
+      'analytics_provider_unavailable' => l.historyAnalyticsProviderUnavailable,
+      'analytics_config_missing' => l.historyAnalyticsConfigMissing,
+      'analytics_refresh_failed' => l.historyAnalyticsRefreshFailed,
+      'analytics_cancelled' => l.historyAnalyticsCancelled,
+      _ => l.historyAnalyticsRefreshFailed,
+    };
+
+String historyDate(AppLocalizations l, DateTime date) =>
+    DateFormat.yMMMd(l.localeName).add_Hm().format(date.toLocal());
+
+FpStatusBadge historyStatus(AppLocalizations l, PublishRun run) {
+  final (label, tone) = switch (run.overallStatus) {
+    PublishRunStatus.published => (l.statusPublished, FpStatusTone.ok),
+    PublishRunStatus.partiallyPublished => (
+      l.historyPartial,
+      FpStatusTone.warning,
+    ),
+    PublishRunStatus.failed => (l.statusFailed, FpStatusTone.error),
+    _ => (l.statusSending, FpStatusTone.neutral),
+  };
+  return FpStatusBadge(label: label, tone: tone);
 }
 
 String formatHistorySummary(AppLocalizations l10n, PublishHistoryEntry entry) {

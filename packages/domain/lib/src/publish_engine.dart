@@ -57,10 +57,11 @@ final class PublishEngine {
       PublishTargetState initialTarget,
     ) async {
       final publisher = _publishers[platform];
+      final hasRemote = initialTarget.effectiveRemotePostIds.isNotEmpty;
       if (publisher == null) {
         apply(
           initialTarget.copyWith(
-            status: initialTarget.remotePostId != null
+            status: hasRemote
                 ? PublishTargetStatus.partialFailed
                 : PublishTargetStatus.failed,
             errorCode: 'publisher_unavailable',
@@ -73,7 +74,7 @@ final class PublishEngine {
       if (cancelToken.isCancelled) {
         apply(
           initialTarget.copyWith(
-            status: initialTarget.remotePostId != null
+            status: hasRemote
                 ? PublishTargetStatus.partialFailed
                 : PublishTargetStatus.failed,
             commentStatus:
@@ -99,6 +100,8 @@ final class PublishEngine {
         PublishTargetStatus status, {
         String? detail,
         String? remotePostId,
+        String? destinationId,
+        List<String>? remotePostIds,
         String? remoteUrl,
         CommentDeliveryStatus? commentStatus,
       }) {
@@ -110,7 +113,8 @@ final class PublishEngine {
           return;
         }
         final effectiveStatus =
-            latest.remotePostId != null &&
+            platform != PlatformKind.pinterest &&
+                latest.effectiveRemotePostIds.isNotEmpty &&
                 status == PublishTargetStatus.publishing
             ? PublishTargetStatus.postActions
             : status;
@@ -118,9 +122,9 @@ final class PublishEngine {
           latest.copyWith(
             status: effectiveStatus,
             detail: detail == null ? latest.detail : _safe(detail),
-            remotePostId: remotePostId == null
-                ? latest.remotePostId
-                : _safe(remotePostId),
+            remotePostId: _safeNullable(remotePostId),
+            destinationId: _safeNullable(destinationId),
+            remotePostIds: remotePostIds?.map(_safe).toList() ?? const [],
             remoteUrl: remoteUrl == null ? latest.remoteUrl : _safe(remoteUrl),
             commentStatus: commentStatus ?? latest.commentStatus,
           ),
@@ -139,21 +143,18 @@ final class PublishEngine {
           return;
         }
 
-        final terminalStatus = switch (result.status) {
+        final confirmed =
+            latest.effectiveRemotePostIds.isNotEmpty ||
+            result.remotePostIds.any((id) => id.trim().isNotEmpty) ||
+            (result.remotePostId?.trim().isNotEmpty ?? false);
+        final effectiveStatus = switch (result.status) {
           PublishTargetStatus.published ||
-          PublishTargetStatus.partialFailed ||
-          PublishTargetStatus.failed => result.status,
+          PublishTargetStatus.partialFailed => result.status,
           _ =>
-            (latest.remotePostId ?? result.remotePostId) != null
+            confirmed
                 ? PublishTargetStatus.partialFailed
                 : PublishTargetStatus.failed,
         };
-
-        final effectiveStatus =
-            terminalStatus == PublishTargetStatus.failed &&
-                (latest.remotePostId ?? result.remotePostId) != null
-            ? PublishTargetStatus.partialFailed
-            : terminalStatus;
 
         final commentStatus =
             result.commentStatus != CommentDeliveryStatus.notApplicable
@@ -168,6 +169,9 @@ final class PublishEngine {
           latest.copyWith(
             status: effectiveStatus,
             remotePostId: _safeNullable(result.remotePostId),
+            destinationId: _safeNullable(result.destinationId),
+            isSandbox: result.isSandbox,
+            remotePostIds: result.remotePostIds.map(_safe).toList(),
             remoteUrl: _safeNullable(result.remoteUrl),
             commentStatus: commentStatus,
             detail: effectiveStatus == PublishTargetStatus.published
@@ -187,7 +191,7 @@ final class PublishEngine {
             latest.attemptCount != initialTarget.attemptCount) {
           return;
         }
-        final confirmed = latest.remotePostId != null;
+        final confirmed = latest.effectiveRemotePostIds.isNotEmpty;
         apply(
           latest.copyWith(
             status: confirmed

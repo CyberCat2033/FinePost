@@ -854,6 +854,426 @@ abstract class AppLocalizations {
   /// **'{size} MB'**
   String fileSizeMb(String size);
 
+  /// No description provided for @historyTextSample.
+  ///
+  /// In en, this message translates to:
+  /// **'Aa'**
+  String get historyTextSample;
+
+  /// No description provided for @historyPosts.
+  ///
+  /// In en, this message translates to:
+  /// **'Posts'**
+  String get historyPosts;
+
+  /// No description provided for @historySearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search posts'**
+  String get historySearch;
+
+  /// No description provided for @historyAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get historyAll;
+
+  /// No description provided for @historyIssues.
+  ///
+  /// In en, this message translates to:
+  /// **'Partial / Failed'**
+  String get historyIssues;
+
+  /// No description provided for @historyPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Partial'**
+  String get historyPartial;
+
+  /// No description provided for @historyPublic.
+  ///
+  /// In en, this message translates to:
+  /// **'Public @channel'**
+  String get historyPublic;
+
+  /// No description provided for @historyPrivate.
+  ///
+  /// In en, this message translates to:
+  /// **'Private -100…'**
+  String get historyPrivate;
+
+  /// No description provided for @historyEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching posts'**
+  String get historyEmpty;
+
+  /// No description provided for @historyClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get historyClear;
+
+  /// No description provided for @historyPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 photo} other{{count} photos}}'**
+  String historyPhotos(int count);
+
+  /// No description provided for @historyText.
+  ///
+  /// In en, this message translates to:
+  /// **'Text only'**
+  String get historyText;
+
+  /// No description provided for @historyPin.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN'**
+  String get historyPin;
+
+  /// No description provided for @historyExposure.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} views'**
+  String historyExposure(String count);
+
+  /// No description provided for @historyRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh stats'**
+  String get historyRefresh;
+
+  /// No description provided for @historyDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate to Studio'**
+  String get historyDuplicate;
+
+  /// No description provided for @historyRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry failed'**
+  String get historyRetry;
+
+  /// No description provided for @historyDuplicated.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft duplicated to Studio'**
+  String get historyDuplicated;
+
+  /// No description provided for @historyMissingMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft copied to Studio. Missing or changed originals were skipped.'**
+  String get historyMissingMedia;
+
+  /// No description provided for @historyRetryUnsafe.
+  ///
+  /// In en, this message translates to:
+  /// **'The original files or their order could not be verified. Use Duplicate to Studio and review the draft.'**
+  String get historyRetryUnsafe;
+
+  /// No description provided for @historyTgEmbedAndSubscribers.
+  ///
+  /// In en, this message translates to:
+  /// **'Views from the public Telegram post and channel subscriber count.'**
+  String get historyTgEmbedAndSubscribers;
+
+  /// No description provided for @historyTgPrivateViewsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Views unavailable via Bot API'**
+  String get historyTgPrivateViewsUnavailable;
+
+  /// No description provided for @historyTgEmbedViewsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram did not return public post views.'**
+  String get historyTgEmbedViewsUnavailable;
+
+  /// No description provided for @historyTgLegacyChannelUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'This older post has no saved channel ID.'**
+  String get historyTgLegacyChannelUnknown;
+
+  /// No description provided for @historyIgInsightsPermissionMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Additional permissions are required for Instagram Insights.'**
+  String get historyIgInsightsPermissionMissing;
+
+  /// No description provided for @historyIgPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram denied access to post metrics.'**
+  String get historyIgPermissionDenied;
+
+  /// No description provided for @historyPinSandboxNoAnalytics.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinterest analytics are unavailable in the sandbox.'**
+  String get historyPinSandboxNoAnalytics;
+
+  /// No description provided for @historyPinPartialMetrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinterest returned only some metrics.'**
+  String get historyPinPartialMetrics;
+
+  /// No description provided for @historyPinPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinterest denied access to pin metrics.'**
+  String get historyPinPermissionDenied;
+
+  /// No description provided for @historyAnalyticsProviderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The analytics provider is unavailable.'**
+  String get historyAnalyticsProviderUnavailable;
+
+  /// No description provided for @historyAnalyticsConfigMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up the platform connection to refresh statistics.'**
+  String get historyAnalyticsConfigMissing;
+
+  /// No description provided for @historyAnalyticsRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not refresh statistics.'**
+  String get historyAnalyticsRefreshFailed;
+
+  /// No description provided for @historyAnalyticsCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Statistics refresh cancelled.'**
+  String get historyAnalyticsCancelled;
+
+  /// No description provided for @historyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The original post or its files are no longer available.'**
+  String get historyUnavailable;
+
+  /// No description provided for @historyViews.
+  ///
+  /// In en, this message translates to:
+  /// **'Views'**
+  String get historyViews;
+
+  /// No description provided for @historyLikes.
+  ///
+  /// In en, this message translates to:
+  /// **'Likes'**
+  String get historyLikes;
+
+  /// No description provided for @historySaves.
+  ///
+  /// In en, this message translates to:
+  /// **'Saves'**
+  String get historySaves;
+
+  /// No description provided for @historyInteractions.
+  ///
+  /// In en, this message translates to:
+  /// **'Comments & Shares'**
+  String get historyInteractions;
+
+  /// No description provided for @historyLastSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Last synced'**
+  String get historyLastSynced;
+
+  /// No description provided for @historyEmptyChart.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh stats to record trend snapshots'**
+  String get historyEmptyChart;
+
+  /// No description provided for @historySnapshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Published post'**
+  String get historySnapshot;
+
+  /// No description provided for @historyAttempt.
+  ///
+  /// In en, this message translates to:
+  /// **'Attempted post'**
+  String get historyAttempt;
+
+  /// No description provided for @historyLegacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary only (published before snapshot history)'**
+  String get historyLegacy;
+
+  /// No description provided for @historyRemote.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote ID'**
+  String get historyRemote;
+
+  /// No description provided for @historyCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get historyCopy;
+
+  /// No description provided for @historyCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied'**
+  String get historyCopied;
+
+  /// No description provided for @historyOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open on platform'**
+  String get historyOpen;
+
+  /// No description provided for @historyLinkError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open link'**
+  String get historyLinkError;
+
+  /// No description provided for @historyMetrics.
+  ///
+  /// In en, this message translates to:
+  /// **'{platform} metrics'**
+  String historyMetrics(String platform);
+
+  /// No description provided for @historyPostViews.
+  ///
+  /// In en, this message translates to:
+  /// **'Post views'**
+  String get historyPostViews;
+
+  /// No description provided for @historyNoViews.
+  ///
+  /// In en, this message translates to:
+  /// **'Views unavailable via Bot API'**
+  String get historyNoViews;
+
+  /// No description provided for @historySubscribers.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel subscribers'**
+  String get historySubscribers;
+
+  /// No description provided for @historyOriginals.
+  ///
+  /// In en, this message translates to:
+  /// **'Originals in comments'**
+  String get historyOriginals;
+
+  /// No description provided for @historyDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered'**
+  String get historyDelivered;
+
+  /// No description provided for @historyPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get historyPending;
+
+  /// No description provided for @historyReach.
+  ///
+  /// In en, this message translates to:
+  /// **'Reach'**
+  String get historyReach;
+
+  /// No description provided for @historyComments.
+  ///
+  /// In en, this message translates to:
+  /// **'Comments'**
+  String get historyComments;
+
+  /// No description provided for @historyShares.
+  ///
+  /// In en, this message translates to:
+  /// **'Shares'**
+  String get historyShares;
+
+  /// No description provided for @historyPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Some insights require additional permissions.'**
+  String get historyPermission;
+
+  /// No description provided for @historyImpressions.
+  ///
+  /// In en, this message translates to:
+  /// **'Impressions'**
+  String get historyImpressions;
+
+  /// No description provided for @historyClicks.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin clicks'**
+  String get historyClicks;
+
+  /// No description provided for @historyOutbound.
+  ///
+  /// In en, this message translates to:
+  /// **'Outbound clicks'**
+  String get historyOutbound;
+
+  /// No description provided for @historySandbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Trial / Sandbox'**
+  String get historySandbox;
+
+  /// No description provided for @historyUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Statistics unavailable'**
+  String get historyUnsupported;
+
+  /// No description provided for @historyNotSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Not synced'**
+  String get historyNotSynced;
+
+  /// No description provided for @historyShortcutOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'History · Inspect selected post'**
+  String get historyShortcutOpen;
+
+  /// No description provided for @historyShortcutTab.
+  ///
+  /// In en, this message translates to:
+  /// **'History · Switch platform'**
+  String get historyShortcutTab;
+
+  /// No description provided for @historyShortcutRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'History · Refresh stats'**
+  String get historyShortcutRefresh;
+
+  /// No description provided for @historyShortcutClose.
+  ///
+  /// In en, this message translates to:
+  /// **'History · Close photo or inspector'**
+  String get historyShortcutClose;
+
+  /// No description provided for @historyShortcutMove.
+  ///
+  /// In en, this message translates to:
+  /// **'History · Select next or previous post'**
+  String get historyShortcutMove;
+
   /// No description provided for @historyTitle.
   ///
   /// In en, this message translates to:
@@ -1495,6 +1915,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Next / prev photo'**
   String get shortcutNextPrevPhoto;
+
+  /// No description provided for @shortcutNavigateBackForward.
+  ///
+  /// In en, this message translates to:
+  /// **'Navigate back / forward'**
+  String get shortcutNavigateBackForward;
 
   /// No description provided for @shortcutFocusTraverse.
   ///

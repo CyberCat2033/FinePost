@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:file_selector/file_selector.dart';
 import 'package:finepost_design_system/finepost_design_system.dart';
 import 'package:finepost_domain/finepost_domain.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -12,6 +13,7 @@ import '../l10n_helpers.dart';
 import '../pages/history_page.dart';
 import '../pages/settings_page.dart';
 import '../studio/platform_lab_view.dart';
+import 'desktop_navigation_gesture.dart';
 
 class DesktopShell extends StatefulWidget {
   const DesktopShell({
@@ -30,6 +32,8 @@ class DesktopShell extends StatefulWidget {
 }
 
 class _DesktopShellState extends State<DesktopShell> {
+  late AppSection _lastSection;
+  GlobalKey<HistoryPageState> _historyKey = GlobalKey<HistoryPageState>();
   final FocusNode _shellFocusNode = FocusNode(debugLabel: 'desktop_shell');
   final FocusNode _searchFocusNode = FocusNode(debugLabel: 'search_input');
   final MenuController _importMenuController = MenuController();
@@ -39,12 +43,66 @@ class _DesktopShellState extends State<DesktopShell> {
   bool _shortcutsDialogOpen = false;
   final Set<MenuController> _openChildMenus = <MenuController>{};
 
+  bool _menuClosedInCurrentTurn = false;
+
+  // TapRegion can close a menu before the same pointer down reaches us.
+  void _markMenuClosedInCurrentTurn() {
+    _menuClosedInCurrentTurn = true;
+    scheduleMicrotask(() => _menuClosedInCurrentTurn = false);
+  }
+
   void _handleChildMenuStateChanged(MenuController controller, bool open) {
     if (open) {
       _openChildMenus.add(controller);
     } else {
       _openChildMenus.remove(controller);
+      _markMenuClosedInCurrentTurn();
     }
+  }
+
+  bool _closeOpenMenus() {
+    final menus = [
+      if (_importMenuController.isOpen) _importMenuController,
+      ..._openChildMenus.where((menu) => menu.isOpen),
+    ];
+    for (final menu in menus) {
+      menu.close();
+    }
+    _openChildMenus.clear();
+    return menus.isNotEmpty;
+  }
+
+  bool _isHistoryDrawerOpen() =>
+      widget.viewModel.section == AppSection.history &&
+      widget.viewModel.historyController.isDrawerOpen;
+
+  bool _closeHistoryDrawerIfOpen() {
+    if (!_isHistoryDrawerOpen()) return false;
+    if (_historyKey.currentState?.handleKey(
+          LogicalKeyboardKey.escape,
+          repeat: false,
+          shellFocused: false,
+        ) !=
+        true) {
+      widget.viewModel.historyController.closeDrawer();
+    }
+    return true;
+  }
+
+  bool _handleBackNavigation() {
+    if (_closeOpenMenus() || _menuClosedInCurrentTurn) return true;
+    if (_closeHistoryDrawerIfOpen()) return true;
+    return widget.viewModel.navigateBack();
+  }
+
+  bool _handleForwardNavigation() {
+    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    if (_isAnyMenuOpen() ||
+        _menuClosedInCurrentTurn ||
+        _isHistoryDrawerOpen()) {
+      return false;
+    }
+    return widget.viewModel.navigateForward();
   }
 
   bool _isAnyMenuOpen() {
@@ -60,6 +118,7 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   void initState() {
     super.initState();
+    _lastSection = widget.viewModel.section;
     _searchController = TextEditingController(
       text: widget.viewModel.searchQuery,
     );
@@ -72,6 +131,7 @@ class _DesktopShellState extends State<DesktopShell> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.viewModel != widget.viewModel) {
       oldWidget.viewModel.removeListener(_onViewModelChanged);
+      _syncHistoryKey();
       _lastHandledNoticeSeq = widget.viewModel.latestNotice?.seq ?? 0;
       widget.viewModel.addListener(_onViewModelChanged);
     }
@@ -86,7 +146,18 @@ class _DesktopShellState extends State<DesktopShell> {
     super.dispose();
   }
 
+  void _syncHistoryKey() {
+    final section = widget.viewModel.section;
+    if (section == _lastSection) return;
+    // The fade-through may still be displaying the previous History page.
+    if (section == AppSection.history) {
+      _historyKey = GlobalKey<HistoryPageState>();
+    }
+    _lastSection = section;
+  }
+
   void _onViewModelChanged() {
+    _syncHistoryKey();
     final query = widget.viewModel.searchQuery;
     if (_searchController.text != query) {
       _searchController.value = TextEditingValue(
@@ -190,21 +261,45 @@ class _DesktopShellState extends State<DesktopShell> {
         keyboard.isMetaPressed ||
         keyboard.isAltPressed;
 
+    if (!isRepeat) {
+      final altOnly =
+          keyboard.isAltPressed &&
+          !keyboard.isControlPressed &&
+          !keyboard.isMetaPressed &&
+          !keyboard.isShiftPressed;
+      if (key == LogicalKeyboardKey.browserBack ||
+          (altOnly &&
+              key == LogicalKeyboardKey.arrowLeft &&
+              !_isEditingText())) {
+        if (!isCurrentRoute) return KeyEventResult.ignored;
+        return _handleBackNavigation()
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored;
+      }
+      if (key == LogicalKeyboardKey.browserForward ||
+          (altOnly &&
+              key == LogicalKeyboardKey.arrowRight &&
+              !_isEditingText())) {
+        if (!isCurrentRoute) return KeyEventResult.ignored;
+        return _handleForwardNavigation()
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored;
+      }
+    }
+
     if (key == LogicalKeyboardKey.escape) {
-      if (_importMenuController.isOpen) {
-        _importMenuController.close();
-        return KeyEventResult.handled;
-      }
-      _openChildMenus.removeWhere((menu) => !menu.isOpen);
-      if (_openChildMenus.isNotEmpty) {
-        for (final menu in _openChildMenus.toList(growable: false)) {
-          menu.close();
-        }
-        _openChildMenus.clear();
-        return KeyEventResult.handled;
-      }
+      if (_closeOpenMenus()) return KeyEventResult.handled;
       if (!isCurrentRoute) {
         return KeyEventResult.ignored;
+      }
+      if (widget.viewModel.section == AppSection.history &&
+          _historyKey.currentState?.handleKey(
+                key,
+                repeat: isRepeat,
+                shellFocused: node.hasPrimaryFocus,
+              ) ==
+              true) {
+        return KeyEventResult.handled;
       }
       if (_searchFocusNode.hasFocus) {
         widget.viewModel.setSearchQuery('');
@@ -247,7 +342,9 @@ class _DesktopShellState extends State<DesktopShell> {
     if (hasModifier) return KeyEventResult.ignored;
 
     // Never intercept single-character shortcuts while typing inside an input.
-    if (_isEditingText()) {
+    if (_isEditingText() &&
+        !(widget.viewModel.section == AppSection.history &&
+            widget.viewModel.historyController.isDrawerOpen)) {
       return KeyEventResult.ignored;
     }
 
@@ -261,6 +358,15 @@ class _DesktopShellState extends State<DesktopShell> {
       return KeyEventResult.handled;
     }
 
+    if (widget.viewModel.section == AppSection.history &&
+        _historyKey.currentState?.handleKey(
+              key,
+              repeat: isRepeat,
+              shellFocused: node.hasPrimaryFocus,
+            ) ==
+            true) {
+      return KeyEventResult.handled;
+    }
     if ((key == LogicalKeyboardKey.slash || event.character == '/') &&
         !isRepeat) {
       _searchFocusNode.requestFocus();
@@ -342,17 +448,44 @@ class _DesktopShellState extends State<DesktopShell> {
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBackNavigation();
+      },
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (event) {
+          if ((event.buttons & kForwardMouseButton) != 0 &&
+              (event.buttons & kBackMouseButton) == 0) {
+            _handleForwardNavigation();
+          }
+        },
+        child: Focus(
+          focusNode: _shellFocusNode,
+          autofocus: true,
+          onKeyEvent: _handleKeyEvent,
+          child: _buildScaffold(context),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     final l10n = context.l10n;
     final scheme = context.colorScheme;
     final textTheme = context.textTheme;
     final vm = widget.viewModel;
 
-    return Focus(
-      focusNode: _shellFocusNode,
-      autofocus: true,
-      onKeyEvent: _handleKeyEvent,
-      child: Scaffold(
-        body: ListenableBuilder(
+    return Scaffold(
+      body: DesktopNavigationGesture(
+        canGoBack: () => _isHistoryDrawerOpen() || vm.canGoBack,
+        onBack: () => Navigator.of(context).maybePop(),
+        canGoForward: () => !_isHistoryDrawerOpen() && vm.canGoForward,
+        onForward: _handleForwardNavigation,
+        shouldIgnoreGesture: _isAnyMenuOpen,
+        gestureScope: () => (vm.section, _isHistoryDrawerOpen()),
+        child: ListenableBuilder(
           listenable: vm,
           builder: (context, _) {
             final isDynamic =
@@ -537,6 +670,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
                         final importMenu = MenuAnchor(
                           controller: _importMenuController,
+                          onClose: _markMenuClosedInCurrentTurn,
                           menuChildren: <Widget>[
                             MenuItemButton(
                               key: const Key('menu_import_files'),
@@ -615,6 +749,26 @@ class _DesktopShellState extends State<DesktopShell> {
                           icon: const Icon(Icons.help_outline_rounded),
                         );
 
+                        if (vm.section == AppSection.history) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: brandWidget,
+                                  ),
+                                ),
+                                quickCanvasBtn,
+                                shortcutsBtn,
+                              ],
+                            ),
+                          );
+                        }
                         if (wrapTopBar) {
                           return Padding(
                             padding: const EdgeInsets.symmetric(
@@ -852,9 +1006,7 @@ class _DesktopShellState extends State<DesktopShell> {
                               onMenuStateChanged: _handleChildMenuStateChanged,
                             ),
                             AppSection.history => HistoryPage(
-                              key: const ValueKey<AppSection>(
-                                AppSection.history,
-                              ),
+                              key: _historyKey,
                               viewModel: vm,
                             ),
                             AppSection.settings => SettingsPage(

@@ -3,29 +3,114 @@ import 'dart:io';
 
 import 'package:finepost_domain/finepost_domain.dart';
 
+import 'analytics.dart';
 import 'media_preparer.dart';
 import 'platform_http.dart';
+
+part 'instagram_analytics_provider.dart';
 
 final class InstagramPublisherConfig {
   const InstagramPublisherConfig({
     required this.accessToken,
     this.userId = '',
     this.tokenExpiresAt,
+    this.credentialGeneration = 0,
+    this.onTokenRefreshed,
   });
 
   final String accessToken;
   final String userId;
   final DateTime? tokenExpiresAt;
+  final int credentialGeneration;
+  final InstagramTokenRefreshCallback? onTokenRefreshed;
 }
 
 typedef InstagramTokenRefreshCallback =
     Future<void> Function(String accessToken, DateTime? expiresAt);
 
-final class InstagramPublisher implements PlatformPublisher {
+/// Share between publishing and analytics for the same credential store.
+final class InstagramRefreshCoordinator {
+  final Map<int, Future<({String accessToken, DateTime? expiresAt})>>
+  _inFlight = {};
+}
+
+mixin _InstagramApi {
+  InstagramRefreshCoordinator get refreshCoordinator;
+  PlatformHttpClient get httpClient;
+  Duration get requestTimeout;
+  DateTime Function() get clock;
+  InstagramTokenRefreshCallback? get onTokenRefreshed;
+  Uri get apiBase;
+  Uri get refreshApiBase;
+  Duration get tokenRefreshWindow => const Duration(days: 7);
+
+  Future<({String accessToken, DateTime? expiresAt})> refreshAccessToken(
+    InstagramPublisherConfig config, {
+    CancelToken? cancelToken,
+  }) {
+    final generation = config.credentialGeneration;
+    final inFlight = refreshCoordinator._inFlight;
+    return inFlight.putIfAbsent(
+      generation,
+      () => _refreshAccessTokenImpl(config, cancelToken: cancelToken)
+          .whenComplete(() {
+            inFlight.remove(generation);
+          }),
+    );
+  }
+
+  Future<({String accessToken, DateTime? expiresAt})> _refreshAccessTokenImpl(
+    InstagramPublisherConfig config, {
+    CancelToken? cancelToken,
+  }) async {
+    try {
+      if (config.accessToken.trim().isEmpty) throw const FormatException();
+      final response = await httpClient.send(
+        method: 'GET',
+        uri: appendUriSegments(
+          refreshApiBase,
+          ['refresh_access_token'],
+          {
+            'grant_type': 'ig_refresh_token',
+            'access_token': config.accessToken.trim(),
+          },
+        ),
+        cancelToken: cancelToken,
+        timeout: requestTimeout,
+      );
+      if (!response.isSuccess) throw const FormatException();
+      final data = response.decodeJsonObject();
+      final token = data['access_token'];
+      final seconds = int.tryParse('${data['expires_in']}');
+      if (token is! String ||
+          token.trim().isEmpty ||
+          (data['expires_in'] != null && (seconds == null || seconds <= 0))) {
+        throw const FormatException();
+      }
+      final expiresAt = seconds == null
+          ? null
+          : clock().toUtc().add(Duration(seconds: seconds));
+      await (config.onTokenRefreshed ?? onTokenRefreshed)?.call(
+        token,
+        expiresAt,
+      );
+      return (accessToken: token, expiresAt: expiresAt);
+    } catch (_) {
+      if (cancelToken?.isCancelled ?? false) throw _cancelled;
+      throw const _Failure(
+        'ig_refresh_failed',
+        'Instagram token refresh failed',
+      );
+    }
+  }
+}
+
+final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
   InstagramPublisher({
     required InstagramPublisherConfig config,
     required this.stagingProviderFactory,
     this.onTokenRefreshed,
+    InstagramRefreshCoordinator? refreshCoordinator,
     Uri? apiBase,
     Uri? refreshApiBase,
     this.httpClient = const PlatformHttpClient(),
@@ -35,6 +120,7 @@ final class InstagramPublisher implements PlatformPublisher {
     this.requestTimeout = PlatformHttpClient.defaultTimeout,
     this.clock = DateTime.now,
   }) : _configProvider = (() => config),
+       refreshCoordinator = refreshCoordinator ?? InstagramRefreshCoordinator(),
        apiBase = apiBase ?? Uri.parse('https://graph.instagram.com/v22.0'),
        refreshApiBase =
            refreshApiBase ?? Uri.parse('https://graph.instagram.com');
@@ -43,6 +129,7 @@ final class InstagramPublisher implements PlatformPublisher {
     required FutureOr<InstagramPublisherConfig> Function() configProvider,
     required this.stagingProviderFactory,
     this.onTokenRefreshed,
+    InstagramRefreshCoordinator? refreshCoordinator,
     Uri? apiBase,
     Uri? refreshApiBase,
     this.httpClient = const PlatformHttpClient(),
@@ -52,23 +139,30 @@ final class InstagramPublisher implements PlatformPublisher {
     this.requestTimeout = PlatformHttpClient.defaultTimeout,
     this.clock = DateTime.now,
   }) : _configProvider = configProvider,
+       refreshCoordinator = refreshCoordinator ?? InstagramRefreshCoordinator(),
        apiBase = apiBase ?? Uri.parse('https://graph.instagram.com/v22.0'),
        refreshApiBase =
            refreshApiBase ?? Uri.parse('https://graph.instagram.com');
 
   final FutureOr<InstagramPublisherConfig> Function() _configProvider;
   final MediaStagingProvider Function() stagingProviderFactory;
+  @override
   final InstagramTokenRefreshCallback? onTokenRefreshed;
+  @override
+  final InstagramRefreshCoordinator refreshCoordinator;
+  @override
   final Uri apiBase;
+  @override
   final Uri refreshApiBase;
+  @override
   final PlatformHttpClient httpClient;
   final PublishMediaPreparer mediaPreparer;
   final Duration pollInterval;
   final Duration containerTimeout;
+  @override
   final Duration requestTimeout;
+  @override
   final DateTime Function() clock;
-  Future<({String accessToken, DateTime? expiresAt})>? _refreshInFlight;
-
   @override
   PlatformKind get kind => PlatformKind.instagram;
 
@@ -93,61 +187,6 @@ final class InstagramPublisher implements PlatformPublisher {
       return ConnectionCheckResult(
         ok: false,
         messageSafe: _failure(error).message,
-      );
-    }
-  }
-
-  Future<({String accessToken, DateTime? expiresAt})> refreshAccessToken(
-    String currentToken, {
-    CancelToken? cancelToken,
-  }) {
-    final existing = _refreshInFlight;
-    if (existing != null) return existing;
-    final run = _refreshAccessTokenImpl(currentToken, cancelToken: cancelToken);
-    _refreshInFlight = run;
-    return run.whenComplete(() {
-      if (identical(_refreshInFlight, run)) _refreshInFlight = null;
-    });
-  }
-
-  Future<({String accessToken, DateTime? expiresAt})> _refreshAccessTokenImpl(
-    String currentToken, {
-    CancelToken? cancelToken,
-  }) async {
-    try {
-      if (currentToken.trim().isEmpty) throw const FormatException();
-      final response = await httpClient.send(
-        method: 'GET',
-        uri: appendUriSegments(
-          refreshApiBase,
-          ['refresh_access_token'],
-          {
-            'grant_type': 'ig_refresh_token',
-            'access_token': currentToken.trim(),
-          },
-        ),
-        cancelToken: cancelToken,
-        timeout: requestTimeout,
-      );
-      if (!response.isSuccess) throw const FormatException();
-      final data = response.decodeJsonObject();
-      final token = data['access_token'];
-      final seconds = int.tryParse('${data['expires_in']}');
-      if (token is! String ||
-          token.trim().isEmpty ||
-          (data['expires_in'] != null && (seconds == null || seconds <= 0))) {
-        throw const FormatException();
-      }
-      final expiresAt = seconds == null
-          ? null
-          : clock().toUtc().add(Duration(seconds: seconds));
-      await onTokenRefreshed?.call(token, expiresAt);
-      return (accessToken: token, expiresAt: expiresAt);
-    } catch (_) {
-      if (cancelToken?.isCancelled ?? false) throw _cancelled;
-      throw const _Failure(
-        'ig_refresh_failed',
-        'Instagram token refresh failed',
       );
     }
   }
@@ -195,12 +234,24 @@ final class InstagramPublisher implements PlatformPublisher {
       final config = await _configProvider();
       knownSecrets.add(config.accessToken);
       final graph = _Graph(this, config, cancelToken);
-      final confirmed = job.targets[kind]?.remotePostId;
+      final target = job.targets[kind];
+      final confirmed = target?.effectiveRemotePostIds.firstOrNull;
       if (confirmed != null && confirmed.isNotEmpty) {
+        final id = graph.id(confirmed);
+        final user = target?.destinationId ?? config.userId.trim();
+        final destination = user.isEmpty ? null : graph.redact(user);
+        onProgress?.call(
+          PublishTargetStatus.postActions,
+          destinationId: destination,
+          remotePostId: id,
+          remotePostIds: [id],
+        );
         return PlatformPublishResult(
           platform: kind,
           status: PublishTargetStatus.published,
-          remotePostId: graph.id(confirmed),
+          remotePostId: id,
+          destinationId: destination,
+          remotePostIds: [id],
         );
       }
       await graph.refreshIfNeeded(config.tokenExpiresAt);
@@ -226,7 +277,7 @@ final class InstagramPublisher implements PlatformPublisher {
       if (cancelToken.isCancelled) throw _cancelled;
       onProgress?.call(PublishTargetStatus.publishing);
       final userId = config.userId.trim().isNotEmpty
-          ? config.userId.trim()
+          ? graph.id(config.userId)
           : graph.id((await graph.request(['me'], fields: 'id'))['id']);
       final draft = job.group.drafts[kind];
       final caption = [
@@ -245,7 +296,7 @@ final class InstagramPublisher implements PlatformPublisher {
           );
         }
         for (final id in children) {
-          await graph.waitUntilReady(id);
+          await graph.waitUntilReady(id, this);
         }
       }
       final container = await graph.createContainer(userId, {
@@ -257,7 +308,7 @@ final class InstagramPublisher implements PlatformPublisher {
         },
         if (caption.isNotEmpty) 'caption': caption,
       });
-      await graph.waitUntilReady(container);
+      await graph.waitUntilReady(container, this);
       final JsonMap published;
       try {
         published = await graph.request(
@@ -276,6 +327,12 @@ final class InstagramPublisher implements PlatformPublisher {
         rethrow;
       }
       final publishedId = graph.id(published['id']);
+      onProgress?.call(
+        PublishTargetStatus.postActions,
+        destinationId: userId,
+        remotePostId: publishedId,
+        remotePostIds: [publishedId],
+      );
       String? url;
       try {
         final post = await graph.request([publishedId], fields: 'permalink');
@@ -308,6 +365,8 @@ final class InstagramPublisher implements PlatformPublisher {
         platform: kind,
         status: PublishTargetStatus.published,
         remotePostId: publishedId,
+        destinationId: userId,
+        remotePostIds: [publishedId],
         remoteUrl: url,
         detail: detail,
       );
@@ -368,7 +427,7 @@ _Failure _failure(Object error) => switch (error) {
 
 // Credentials and the single refresh attempt belong to one operation.
 final class _Graph {
-  _Graph(this.publisher, InstagramPublisherConfig config, this.cancel)
+  _Graph(this.publisher, this.config, this.cancel)
     : _tokens = [config.accessToken.trim()] {
     if (_tokens.last.isEmpty) {
       throw const _Failure(
@@ -378,7 +437,8 @@ final class _Graph {
     }
   }
 
-  final InstagramPublisher publisher;
+  final _InstagramApi publisher;
+  final InstagramPublisherConfig config;
   final CancelToken cancel;
   final List<String> _tokens;
   bool _refreshTried = false;
@@ -398,7 +458,7 @@ final class _Graph {
   Future<void> refreshIfNeeded(DateTime? expiry) async {
     if (expiry == null ||
         expiry.difference(publisher.clock().toUtc()) >
-            const Duration(days: 7)) {
+            publisher.tokenRefreshWindow) {
       return;
     }
     try {
@@ -413,7 +473,7 @@ final class _Graph {
   Future<void> _refresh(CancelToken token) async {
     _refreshTried = true;
     final refreshed = await publisher.refreshAccessToken(
-      _tokens.last,
+      config,
       cancelToken: token,
     );
     _tokens.add(refreshed.accessToken);
@@ -422,6 +482,8 @@ final class _Graph {
   Future<JsonMap> request(
     List<String> path, {
     String? fields,
+    String? metric,
+    bool retryAuth = true,
     Map<String, String>? form,
     CancelToken? pollCancel,
   }) async {
@@ -429,7 +491,9 @@ final class _Graph {
     final uri = appendUriSegments(
       publisher.apiBase,
       path,
-      fields == null ? null : {'fields': fields},
+      fields == null && metric == null
+          ? null
+          : {'fields': ?fields, 'metric': ?metric},
     );
     while (true) {
       final headers = {
@@ -462,7 +526,7 @@ final class _Graph {
       final unauthorized =
           response.statusCode == HttpStatus.unauthorized ||
           (error is JsonMap && '${error['code']}' == '190');
-      if (unauthorized && !_refreshTried) {
+      if (unauthorized && retryAuth && !_refreshTried) {
         await _refresh(token);
         continue;
       }
@@ -487,11 +551,11 @@ final class _Graph {
     Map<String, String> form,
   ) async => id((await request([userId, 'media'], form: form))['id']);
 
-  Future<void> waitUntilReady(String id) async {
+  Future<void> waitUntilReady(String id, InstagramPublisher options) async {
     // Limit both the HTTP calls and the delays without cancelling other targets.
     final poll = CancelToken();
     unawaited(cancel.onCancel.then((_) => poll.cancel()));
-    final timer = Timer(publisher.containerTimeout, poll.cancel);
+    final timer = Timer(options.containerTimeout, poll.cancel);
     try {
       while (!poll.isCancelled) {
         final data = await request(
@@ -508,7 +572,7 @@ final class _Graph {
               'Instagram media container failed',
             );
           case 'IN_PROGRESS':
-            await cancellableDelay(publisher.pollInterval, poll);
+            await cancellableDelay(options.pollInterval, poll);
           default:
             throw const FormatException();
         }

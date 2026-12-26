@@ -12,7 +12,7 @@ part 'schema.dart';
 part 'settings.dart';
 
 final class SqliteWorkspaceRepository implements WorkspaceRepository {
-  static const schemaVersion = 1;
+  static const schemaVersion = _schemaVersion;
 
   factory SqliteWorkspaceRepository.open({String? databasePath}) {
     final path = databasePath ?? defaultDatabasePath();
@@ -28,12 +28,18 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
       _db.execute('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
       if (file) _db.execute('PRAGMA journal_mode = WAL');
       _transaction(() {
-        if (_db.userVersion == 0) {
+        final version = _db.userVersion;
+        if (version == schemaVersion) return;
+        if (version == 0) {
           _db.execute(_schema);
-          _db.userVersion = schemaVersion;
-        } else if (_db.userVersion != schemaVersion) {
-          throw StateError('Unsupported FinePost database version.');
+        } else if (version == 1) {
+          _db.execute(_upgradeV1);
+        } else {
+          throw StateError(
+            'Unsupported FinePost database version $version (expected $schemaVersion).',
+          );
         }
+        _db.userVersion = schemaVersion;
       });
     } catch (_) {
       _db.dispose();
@@ -330,6 +336,11 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
         platform: platform,
         status: PublishTargetStatus.values.byName(r['status'] as String),
         remotePostId: r['remote_post_id'] as String?,
+        destinationId: r['destination_id'] as String?,
+        isSandbox: r['is_sandbox'] == null ? null : r['is_sandbox'] == 1,
+        remotePostIds:
+            (jsonDecode(r['remote_post_ids_json'] as String) as List<dynamic>)
+                .cast<String>(),
         remoteUrl: r['remote_url'] as String?,
         commentStatus: CommentDeliveryStatus.values.byName(
           r['comment_status'] as String,
@@ -352,6 +363,9 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
             groupId: r['group_id'] as String,
             groupTitle: r['group_title'] as String,
             photoCount: r['photo_count'] as int,
+            coverPreviewPath: r['cover_preview_path'] as String?,
+            coverArtAssetPath: r['cover_art_asset_path'] as String?,
+            paletteSeed: r['palette_seed'] as String?,
             tgAttachOriginals: r['tg_attach_originals'] == 1,
             targets: targets[id] ?? const {},
             createdAt: _date(r['created_at'])!,
@@ -362,32 +376,67 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
   }, readOnly: true);
 
   @override
-  Future<void> savePublishRun(PublishRun run) async => _transaction(() {
-    _db.execute(
-      '''
-      INSERT OR REPLACE INTO publish_runs (
+  Future<void> createPublishRun(
+    PublishRun run, {
+    PublishedPostSnapshot? snapshot,
+  }) async => _transaction(() {
+    if (snapshot != null && snapshot.runId != run.id) {
+      throw ArgumentError('Snapshot belongs to another run');
+    }
+    _writePublishRun(run, insertOnly: true);
+    if (snapshot != null) _insertSnapshot(snapshot);
+  });
+
+  @override
+  Future<void> savePublishRun(PublishRun run) async =>
+      _transaction(() => _writePublishRun(run, insertOnly: false));
+
+  void _writePublishRun(PublishRun run, {required bool insertOnly}) {
+    const insertRun = '''
+      INSERT INTO publish_runs (
         id, group_id, group_title, photo_count, tg_attach_originals, status,
-        created_at, completed_at
-      ) VALUES (?,?,?,?,?,?,?,?)
-    ''',
-      [
-        run.id,
-        run.groupId,
-        run.groupTitle,
-        run.photoCount,
-        run.tgAttachOriginals,
-        run.overallStatus.name,
-        run.createdAt.microsecondsSinceEpoch,
-        run.completedAt?.microsecondsSinceEpoch,
-      ],
-    );
-    _batch(
-      '''
+        created_at, completed_at, cover_preview_path, cover_art_asset_path, palette_seed
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+    ''';
+    const updateRun = '''
+      ON CONFLICT(id) DO UPDATE SET
+        group_id=excluded.group_id, group_title=excluded.group_title,
+        photo_count=excluded.photo_count, tg_attach_originals=excluded.tg_attach_originals,
+        status=excluded.status, created_at=excluded.created_at, completed_at=excluded.completed_at,
+        cover_preview_path=excluded.cover_preview_path,
+        cover_art_asset_path=excluded.cover_art_asset_path, palette_seed=excluded.palette_seed
+    ''';
+    _db.execute(insertOnly ? insertRun : insertRun + updateRun, [
+      run.id,
+      run.groupId,
+      run.groupTitle,
+      run.photoCount,
+      run.tgAttachOriginals,
+      run.overallStatus.name,
+      run.createdAt.microsecondsSinceEpoch,
+      run.completedAt?.microsecondsSinceEpoch,
+      run.coverPreviewPath,
+      run.coverArtAssetPath,
+      run.paletteSeed,
+    ]);
+    const insertTarget = '''
       INSERT INTO publish_targets (
         id, run_id, platform, status, remote_post_id, remote_url, comment_status,
-        error_code, error_message_safe, attempt_count, detail, updated_at
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-    ''',
+        error_code, error_message_safe, attempt_count, detail, updated_at,
+        destination_id, remote_post_ids_json, is_sandbox
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    ''';
+    const updateTarget = '''
+      ON CONFLICT(id) DO UPDATE SET
+        status=excluded.status, remote_post_id=excluded.remote_post_id,
+        remote_url=excluded.remote_url, comment_status=excluded.comment_status,
+        error_code=excluded.error_code, error_message_safe=excluded.error_message_safe,
+        attempt_count=excluded.attempt_count, detail=excluded.detail, updated_at=excluded.updated_at,
+        destination_id=excluded.destination_id, remote_post_ids_json=excluded.remote_post_ids_json,
+        is_sandbox=excluded.is_sandbox
+    ''';
+    _batch(
+      insertOnly ? insertTarget : insertTarget + updateTarget,
       run.targets.values.map(
         (t) => [
           '${run.id}:${t.platform.name}',
@@ -402,10 +451,211 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
           t.attemptCount,
           _redact(t.detail),
           t.updatedAt.microsecondsSinceEpoch,
+          _redact(t.destinationId),
+          jsonEncode(t.remotePostIds.map(SecretSanitizer.redact).toList()),
+          t.isSandbox,
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<Map<String, String>> loadPublishSearchIndex() async {
+    final index = <String, String>{};
+    for (final row in _db.select(
+      'SELECT run_id, group_title, targets_json FROM publish_snapshots',
+    )) {
+      final targets =
+          jsonDecode(row['targets_json'] as String) as Map<String, dynamic>;
+      index[row['run_id'] as String] = <String?>[
+        row['group_title'] as String,
+        for (final t in targets.values.cast<Map<String, dynamic>>()) ...[
+          t['title'] as String,
+          t['caption'] as String,
+          ...(t['hashtags'] as List<dynamic>).cast<String>(),
+          t['boardName'] as String?,
+          t['boardId'] as String?,
+        ],
+      ].whereType<String>().where((s) => s.isNotEmpty).join(' ').toLowerCase();
+    }
+    return index;
+  }
+
+  @override
+  Future<PublishedPostSnapshot?> loadPublishSnapshot(String runId) async {
+    final rows = _db.select('SELECT * FROM publish_snapshots WHERE run_id=?', [
+      runId,
+    ]);
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    final media = jsonDecode(row['media_json'] as String) as List<dynamic>;
+    final targets =
+        jsonDecode(row['targets_json'] as String) as Map<String, dynamic>;
+    return PublishedPostSnapshot(
+      runId: runId,
+      groupTitle: row['group_title'] as String,
+      paletteSeed: row['palette_seed'] as String?,
+      capturedAt: _date(row['captured_at'])!,
+      media: [
+        for (final m in media.cast<Map<String, dynamic>>())
+          PublishedMediaSnapshot(
+            mediaId: m['mediaId'] as String,
+            fileName: m['fileName'] as String,
+            sourcePath: m['sourcePath'] as String,
+            previewPath: m['previewPath'] as String?,
+            artAssetPath: m['artAssetPath'] as String?,
+            width: m['width'] as int,
+            height: m['height'] as int,
+            sha256: m['sha256'] as String?,
+            position: m['position'] as int,
+          ),
+      ],
+      targets: targets.cast<String, Map<String, dynamic>>().map((key, t) {
+        final platform = PlatformKind.values.byName(key);
+        return MapEntry(
+          platform,
+          PublishedTargetSnapshot(
+            platform: platform,
+            caption: t['caption'] as String,
+            title: t['title'] as String,
+            hashtags: (t['hashtags'] as List<dynamic>).cast<String>(),
+            boardId: t['boardId'] as String?,
+            boardName: t['boardName'] as String?,
+            pinterestAllPhotos: t['pinterestAllPhotos'] as bool,
+            tgAttachOriginals: t['tgAttachOriginals'] as bool,
+            igCropMode: InstagramCropMode.values.byName(
+              t['igCropMode'] as String,
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  @override
+  Future<void> savePublishSnapshot(
+    PublishedPostSnapshot snapshot,
+  ) async => _transaction(() {
+    final rows = _db.select(
+      'SELECT targets_json FROM publish_snapshots WHERE run_id=?',
+      [snapshot.runId],
+    );
+    if (rows.isEmpty) return _insertSnapshot(snapshot);
+
+    // Keep the first capture for each platform, including unknown JSON fields.
+    final targets =
+        jsonDecode(rows.single['targets_json'] as String)
+            as Map<String, dynamic>;
+    final count = targets.length;
+    for (final entry in snapshot.targets.entries) {
+      targets.putIfAbsent(entry.key.name, () => _encodeTarget(entry.value));
+    }
+    if (targets.length == count) return;
+    _db.execute('UPDATE publish_snapshots SET targets_json=? WHERE run_id=?', [
+      jsonEncode(targets),
+      snapshot.runId,
+    ]);
+  });
+
+  void _insertSnapshot(PublishedPostSnapshot snapshot) {
+    _db.execute(
+      '''
+      INSERT INTO publish_snapshots (
+        run_id, group_title, palette_seed, captured_at, media_json, targets_json, created_at
+      ) VALUES (?,?,?,?,?,?,?)
+      ''',
+      [
+        snapshot.runId,
+        snapshot.groupTitle,
+        snapshot.paletteSeed,
+        snapshot.capturedAt.microsecondsSinceEpoch,
+        jsonEncode([
+          for (final m in snapshot.media)
+            {
+              'mediaId': m.mediaId,
+              'fileName': m.fileName,
+              'sourcePath': m.sourcePath,
+              'previewPath': m.previewPath,
+              'artAssetPath': m.artAssetPath,
+              'width': m.width,
+              'height': m.height,
+              'sha256': m.sha256,
+              'position': m.position,
+            },
+        ]),
+        jsonEncode({
+          for (final entry in snapshot.targets.entries)
+            entry.key.name: _encodeTarget(entry.value),
+        }),
+        DateTime.now().microsecondsSinceEpoch,
+      ],
+    );
+  }
+
+  @override
+  Future<void> saveMetricSnapshots(
+    String runId,
+    List<PlatformMetricsSnapshot> snapshots,
+  ) async => _transaction(() {
+    _batch(
+      '''
+      INSERT INTO publish_metric_snapshots (
+        run_id, platform, availability, captured_at, metrics_json, note_safe, error_code
+      ) VALUES (?,?,?,?,?,?,?)
+      ''',
+      snapshots.map(
+        (m) => [
+          runId,
+          m.platform.name,
+          m.availability.name,
+          m.capturedAt.microsecondsSinceEpoch,
+          jsonEncode({
+            'batchId': _redact(m.batchId),
+            'views': m.views,
+            'reach': m.reach,
+            'likes': m.likes,
+            'comments': m.comments,
+            'saves': m.saves,
+            'shares': m.shares,
+            'clicks': m.clicks,
+            'outboundClicks': m.outboundClicks,
+            'subscribers': m.subscribers,
+          }),
+          _metricText(m.noteSafe, 512),
+          _metricText(m.errorCode, 128),
         ],
       ),
     );
   });
+
+  @override
+  Future<List<PlatformMetricsSnapshot>> loadMetricSnapshots(
+    String runId,
+  ) async => _db
+      .select(
+        'SELECT * FROM publish_metric_snapshots WHERE run_id=? ORDER BY captured_at ASC, id ASC',
+        [runId],
+      )
+      .map(_decodeMetrics)
+      .toList();
+
+  @override
+  Future<Map<String, List<PlatformMetricsSnapshot>>>
+  loadLatestMetricsByRun() async {
+    final latest = <String, List<PlatformMetricsSnapshot>>{};
+    for (final row in _db.select('''
+      SELECT * FROM publish_metric_snapshots WHERE id IN (
+        SELECT id FROM (
+          SELECT id, ROW_NUMBER() OVER (
+            PARTITION BY run_id, platform ORDER BY captured_at DESC, id DESC
+          ) AS rank FROM publish_metric_snapshots
+        ) WHERE rank = 1
+      ) ORDER BY run_id, platform
+    ''')) {
+      (latest[row['run_id'] as String] ??= []).add(_decodeMetrics(row));
+    }
+    return latest;
+  }
 
   @override
   Future<List<PublishedHashRecord>> loadPublishedHashes() async =>
@@ -471,6 +721,48 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
       VALUES ('pinterest',?,?,?,?,?)
     ''', boards.map((b) => [b.id, b.name, b.description, b.privacy, now]));
       });
+}
+
+Map<String, Object?> _encodeTarget(PublishedTargetSnapshot t) => {
+  'caption': t.caption,
+  'title': t.title,
+  'hashtags': t.hashtags,
+  'boardId': t.boardId,
+  'boardName': t.boardName,
+  'pinterestAllPhotos': t.pinterestAllPhotos,
+  'tgAttachOriginals': t.tgAttachOriginals,
+  'igCropMode': t.igCropMode.name,
+};
+
+String? _metricText(String? value, int limit) {
+  if (value == null) return null;
+  final safe = SecretSanitizer.redact(
+    value,
+  ).replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ').trim();
+  return safe.length > limit ? safe.substring(0, limit) : safe;
+}
+
+PlatformMetricsSnapshot _decodeMetrics(Row row) {
+  final m = jsonDecode(row['metrics_json'] as String) as Map<String, dynamic>;
+  return PlatformMetricsSnapshot(
+    platform: PlatformKind.values.byName(row['platform'] as String),
+    availability: MetricAvailability.values.byName(
+      row['availability'] as String,
+    ),
+    capturedAt: _date(row['captured_at'])!,
+    batchId: m['batchId'] as String?,
+    views: m['views'] as int?,
+    reach: m['reach'] as int?,
+    likes: m['likes'] as int?,
+    comments: m['comments'] as int?,
+    saves: m['saves'] as int?,
+    shares: m['shares'] as int?,
+    clicks: m['clicks'] as int?,
+    outboundClicks: m['outboundClicks'] as int?,
+    subscribers: m['subscribers'] as int?,
+    noteSafe: row['note_safe'] as String?,
+    errorCode: row['error_code'] as String?,
+  );
 }
 
 String? _redact(String? value) =>

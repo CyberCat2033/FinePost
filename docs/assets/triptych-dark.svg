@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-label="One photo adapted to Telegram with original comment replies, Instagram 4:5 carousel, and Pinterest board pin">
+  <defs>
+    <linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#223152"/>
+      <stop offset="46%" stop-color="#A14E43"/>
+      <stop offset="80%" stop-color="#EA964F"/>
+      <stop offset="100%" stop-color="#F9D58F"/>
+    </linearGradient>
+    <clipPath id="tgClip"><rect x="34" y="72" width="320" height="148" rx="12"/></clipPath>
+    <clipPath id="igClip"><rect x="440" y="72" width="320" height="218" rx="12"/></clipPath>
+    <clipPath id="pinClip"><rect x="846" y="72" width="320" height="202" rx="12"/></clipPath>
+  </defs>
+
+  <!-- Card 1: Telegram -->
+  <rect x="14" y="12" width="360" height="396" rx="18" fill="#151820" stroke="#283548" stroke-width="1.4"/>
+  <circle cx="40" cy="42" r="5.5" fill="#38BDF8"/>
+  <text x="55" y="47" font-family="'Adwaita Sans', 'Open Sans', sans-serif" font-size="15.5" font-weight="800" fill="#F8FAFC">Telegram</text>
+  <rect x="230" y="30" width="124" height="22" rx="7" fill="#16293D"/>
+  <text x="292" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" fill="#7DD3FC">ALBUM + ORIGINALS</text>
+
+  <!-- TG Photo -->
+  <g clip-path="url(#tgClip)">
+    <rect x="34" y="72" width="320" height="148" fill="url(#sky)"/>
+    <circle cx="194" cy="138" r="24" fill="#FFF3C4" opacity="0.93"/>
+    <circle cx="194" cy="138" r="44" fill="#FBBF24" opacity="0.22"/>
+    <path d="M 34 182 L 106 138 L 172 164 L 246 130 L 354 176 L 354 220 L 34 220 Z" fill="#4D2F2D" opacity="0.86"/>
+    <path d="M 34 198 L 122 170 L 214 194 L 354 166 L 354 220 L 34 220 Z" fill="#1A1214"/>
+  </g>
+  <rect x="34" y="72" width="320" height="148" rx="12" fill="none" stroke="#2C3E55"/>
+  <rect x="34" y="228" width="320" height="44" rx="10" fill="#1B2431"/>
+  <text x="46" y="247" font-family="'Adwaita Sans', sans-serif" font-size="11.5" fill="#DCE8F8">Golden hour over the ridge. Originals in comments.</text>
+  <text x="342" y="264" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#7FA2C9">19:04 · ✓✓</text>
+
+  <!-- TG Comment Thread -->
+  <line x1="50" y1="282" x2="50" y2="346" stroke="#38BDF8" stroke-width="2" opacity="0.55"/>
+  <text x="62" y="294" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" fill="#7DD3FC">↳ COMMENT REPLY · ORIGINAL FILE</text>
+  <rect x="62" y="302" width="292" height="44" rx="10" fill="#121A24" stroke="#273D57"/>
+  <rect x="72" y="310" width="28" height="28" rx="7" fill="#0284C7"/>
+  <text x="86" y="328" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="800" fill="#FFFFFF">JPG</text>
+  <text x="110" y="322" font-family="'Adwaita Sans', sans-serif" font-size="11.5" font-weight="700" fill="#E5EEF9">DSC_0482_original.jpg</text>
+  <text x="110" y="337" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#8CB2D8">18.4 MB · Full-res · GPS stripped</text>
+
+  <rect x="34" y="362" width="320" height="30" rx="9" fill="#10131A" stroke="#232936"/>
+  <text x="46" y="381" font-family="'JetBrains Mono', monospace" font-size="10" fill="#9AA3B5">Bot API 50 MB guard</text>
+  <text x="342" y="381" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="700" fill="#34D399">PASSED ✓</text>
+
+  <!-- Card 2: Instagram -->
+  <rect x="420" y="12" width="360" height="396" rx="18" fill="#151820" stroke="#3E2837" stroke-width="1.4"/>
+  <circle cx="446" cy="42" r="5.5" fill="#F472B6"/>
+  <text x="461" y="47" font-family="'Adwaita Sans', 'Open Sans', sans-serif" font-size="15.5" font-weight="800" fill="#F8FAFC">Instagram</text>
+  <rect x="656" y="30" width="104" height="22" rx="7" fill="#321B29"/>
+  <text x="708" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" fill="#FBCFE8">4:5 CAROUSEL</text>
+
+  <g clip-path="url(#igClip)">
+    <rect x="440" y="72" width="320" height="218" fill="url(#sky)"/>
+    <circle cx="600" cy="166" r="28" fill="#FFF3C4" opacity="0.93"/>
+    <circle cx="600" cy="166" r="50" fill="#FBBF24" opacity="0.22"/>
+    <path d="M 440 232 L 516 178 L 584 210 L 660 166 L 760 222 L 760 290 L 440 290 Z" fill="#4D2F2D" opacity="0.86"/>
+    <path d="M 440 254 L 538 218 L 630 248 L 760 212 L 760 290 L 440 290 Z" fill="#1A1214"/>
+    <g stroke="#FFFFFF" stroke-width="0.8" opacity="0.28">
+      <line x1="546" y1="72" x2="546" y2="290"/>
+      <line x1="654" y1="72" x2="654" y2="290"/>
+      <line x1="440" y1="145" x2="760" y2="145"/>
+      <line x1="440" y1="217" x2="760" y2="217"/>
+    </g>
+  </g>
+  <rect x="440" y="72" width="320" height="218" rx="12" fill="none" stroke="#533247"/>
+  <rect x="450" y="82" width="122" height="21" rx="10.5" fill="#111216" opacity="0.82"/>
+  <text x="511" y="96" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" fill="#FBCFE8">4:5 · OR FIT BLUR</text>
+  <rect x="716" y="82" width="34" height="21" rx="10.5" fill="#111216" opacity="0.82"/>
+  <text x="733" y="96" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" fill="#F8FAFC">1/3</text>
+
+  <!-- Carousel dots + caption -->
+  <rect x="585" y="300" width="16" height="5" rx="2.5" fill="#F4A261"/>
+  <circle cx="608" cy="302.5" r="2.5" fill="#475569"/>
+  <circle cx="618" cy="302.5" r="2.5" fill="#475569"/>
+
+  <text x="444" y="326" font-family="'Adwaita Sans', sans-serif" font-size="11.5" fill="#E2E8F0">Last copper light slipping behind the ridge.</text>
+  <text x="444" y="344" font-family="'JetBrains Mono', monospace" font-size="10" fill="#F9A8D4">#goldenhour #35mm #afterglow</text>
+
+  <rect x="440" y="362" width="320" height="30" rx="9" fill="#10131A" stroke="#232936"/>
+  <text x="452" y="381" font-family="'JetBrains Mono', monospace" font-size="10" fill="#9AA3B5">R2 staging deleted in finally</text>
+  <text x="748" y="381" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="700" fill="#34D399">CLEAN ✓</text>
+
+  <!-- Card 3: Pinterest -->
+  <rect x="826" y="12" width="360" height="396" rx="18" fill="#151820" stroke="#45272C" stroke-width="1.4"/>
+  <circle cx="852" cy="42" r="5.5" fill="#FB7185"/>
+  <text x="867" y="47" font-family="'Adwaita Sans', 'Open Sans', sans-serif" font-size="15.5" font-weight="800" fill="#F8FAFC">Pinterest</text>
+  <rect x="1062" y="30" width="104" height="22" rx="7" fill="#361A20"/>
+  <text x="1114" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" fill="#FECDD3">PIN + BOARD AI</text>
+
+  <g clip-path="url(#pinClip)">
+    <rect x="846" y="72" width="320" height="202" fill="url(#sky)"/>
+    <circle cx="1006" cy="158" r="26" fill="#FFF3C4" opacity="0.93"/>
+    <circle cx="1006" cy="158" r="46" fill="#FBBF24" opacity="0.22"/>
+    <path d="M 846 220 L 920 170 L 990 198 L 1068 158 L 1166 208 L 1166 274 L 846 274 Z" fill="#4D2F2D" opacity="0.86"/>
+    <path d="M 846 240 L 942 206 L 1036 234 L 1166 200 L 1166 274 L 846 274 Z" fill="#1A1214"/>
+  </g>
+  <rect x="846" y="72" width="320" height="202" rx="12" fill="none" stroke="#592F36"/>
+  <rect x="856" y="82" width="132" height="22" rx="11" fill="#140E11" opacity="0.84"/>
+  <text x="922" y="96" text-anchor="middle" font-family="'Adwaita Sans', sans-serif" font-size="10.5" font-weight="700" fill="#FFE4E6">Board: Alpine Light</text>
+  <rect x="1110" y="82" width="46" height="22" rx="11" fill="#E11D48"/>
+  <text x="1133" y="96" text-anchor="middle" font-family="'Adwaita Sans', sans-serif" font-size="10.5" font-weight="800" fill="#FFFFFF">Save</text>
+
+  <text x="850" y="302" font-family="'Adwaita Sans', sans-serif" font-size="13" font-weight="800" fill="#FFF1F2">Golden Hour Ridge — 35mm Copper Light</text>
+  <text x="850" y="322" font-family="'Adwaita Sans', sans-serif" font-size="11.5" fill="#C7B8BF">Atmospheric dusk tones, warm peaks &amp; mist.</text>
+  <text x="850" y="342" font-family="'JetBrains Mono', monospace" font-size="10" fill="#FDA4AF">#photography #goldenhour #35mm</text>
+
+  <rect x="846" y="362" width="320" height="30" rx="9" fill="#10131A" stroke="#232936"/>
+  <text x="858" y="381" font-family="'JetBrains Mono', monospace" font-size="10" fill="#9AA3B5">API v5 · Direct image_base64</text>
+  <text x="1154" y="381" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="700" fill="#34D399">NO HOSTING ✓</text>
+</svg>

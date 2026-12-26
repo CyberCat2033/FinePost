@@ -6,6 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 int _channelByte(double component) => (component * 255).round();
 
+double _contrastRatio(Color fg, Color bg) {
+  final effectiveFg = fg.a < 1.0 ? Color.alphaBlend(fg, bg) : fg;
+  final l1 = effectiveFg.computeLuminance();
+  final l2 = bg.computeLuminance();
+  final hi = math.max(l1, l2);
+  final lo = math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 void _expectAchromatic(Color color, String label, {int maxChannelDelta = 6}) {
   final r = _channelByte(color.r);
   final g = _channelByte(color.g);
@@ -138,6 +147,45 @@ void main() {
       expect(modified.ok, const Color(0xFF00FF00));
       expect(modified.warning, dark.warning);
     });
+
+    test('Neutral Dark & Light meet WCAG AA text & 3:1 outline contrast', () {
+      for (final brightness in Brightness.values) {
+        final theme = AppTheme.create(
+          brightness: brightness,
+          canvasMode: ThemeCanvasMode.neutral,
+        );
+        final scheme = theme.colorScheme;
+        final semantic = theme.extension<AppSemanticColors>()!;
+        final okBg = Color.alphaBlend(
+          semantic.okContainer,
+          scheme.surfaceContainer,
+        );
+        final warnBg = Color.alphaBlend(
+          semantic.warningContainer,
+          scheme.surfaceContainer,
+        );
+        expect(
+          _contrastRatio(semantic.ok, okBg),
+          greaterThanOrEqualTo(4.5),
+          reason: '$brightness ok on okContainer',
+        );
+        expect(
+          _contrastRatio(semantic.warning, warnBg),
+          greaterThanOrEqualTo(4.5),
+          reason: '$brightness warning on warningContainer',
+        );
+        expect(
+          _contrastRatio(semantic.onWarning, semantic.warning),
+          greaterThanOrEqualTo(4.5),
+          reason: '$brightness onWarning on warning',
+        );
+        expect(
+          _contrastRatio(scheme.outline, scheme.surfaceContainer),
+          greaterThanOrEqualTo(3.0),
+          reason: '$brightness outline on surfaceContainer',
+        );
+      }
+    });
   });
 
   group('AppMotion', () {
@@ -173,6 +221,45 @@ void main() {
       );
       expect(resolvedEnabled, AppMotion.medium);
     });
+
+    testWidgets(
+      'FpLinearProgress and FpCircularProgress stay static without fake percentages when animations are disabled',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            _wrapWithTheme(
+              disableAnimations: true,
+              const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  FpLinearProgress(semanticsLabel: 'Loading'),
+                  FpCircularProgress(semanticsLabel: 'Busy'),
+                ],
+              ),
+            ),
+          );
+          final linear = tester.widget<LinearProgressIndicator>(
+            find.byType(LinearProgressIndicator),
+          );
+          final circular = tester.widget<CircularProgressIndicator>(
+            find.byType(CircularProgressIndicator),
+          );
+          expect(linear.value, isNotNull);
+          expect(circular.value, isNotNull);
+          expect(
+            tester.getSemantics(find.byType(FpLinearProgress)).value,
+            isEmpty,
+          );
+          expect(
+            tester.getSemantics(find.byType(FpCircularProgress)).value,
+            isEmpty,
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
 
     testWidgets(
       'FpFadeThroughSwitcher and FpSharedAxisSwitcher swap children',

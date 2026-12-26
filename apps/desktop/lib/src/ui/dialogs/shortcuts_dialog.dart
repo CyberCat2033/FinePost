@@ -12,8 +12,42 @@ Future<void> showShortcutsDialog(BuildContext context) {
   );
 }
 
-class ShortcutsDialog extends StatelessWidget {
+class ShortcutsDialog extends StatefulWidget {
   const ShortcutsDialog({super.key});
+
+  @override
+  State<ShortcutsDialog> createState() => _ShortcutsDialogState();
+}
+
+class _ShortcutsDialogState extends State<ShortcutsDialog> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  bool _scrollBy(BuildContext context, double delta) {
+    if (!_scrollController.hasClients) return false;
+    final pos = _scrollController.position;
+    final target = (pos.pixels + delta).clamp(
+      pos.minScrollExtent,
+      pos.maxScrollExtent,
+    );
+    if (target == pos.pixels) return false;
+    final duration = AppMotion.duration(context, AppMotion.fast);
+    if (duration == Duration.zero) {
+      _scrollController.jumpTo(target);
+    } else {
+      _scrollController.animateTo(
+        target,
+        duration: duration,
+        curve: AppMotion.standard,
+      );
+    }
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,8 +79,23 @@ class ShortcutsDialog extends StatelessWidget {
         ],
       ),
       _ShortcutEntry(
+        description: l10n.shortcutFocusTraverse,
+        keys: <Widget>[
+          const FpKbdBadge('Tab'),
+          Text('/', style: textTheme.labelSmall),
+          const FpKbdBadge('Shift+Tab'),
+        ],
+      ),
+      _ShortcutEntry(
         description: l10n.shortcutCycleChannel,
-        keys: const <Widget>[FpKbdBadge('Tab')],
+        keys: <Widget>[
+          const FpKbdBadge('1–3'),
+          Text('/', style: textTheme.labelSmall),
+          const FpKbdBadge('['),
+          const FpKbdBadge(']'),
+          Text(l10n.shortcutOr, style: textTheme.labelSmall),
+          const FpKbdBadge('Ctrl+Tab'),
+        ],
       ),
       _ShortcutEntry(
         description: l10n.shortcutFocusSearch,
@@ -78,25 +127,59 @@ class ShortcutsDialog extends StatelessWidget {
       ),
     ];
 
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final maxDialogHeight = (MediaQuery.sizeOf(context).height * 0.85).clamp(
+      320.0,
+      680.0,
+    );
+
     return Focus(
       autofocus: true,
       onKeyEvent: (node, event) {
-        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+          return KeyEventResult.ignored;
+        }
         final isQuestion =
             event.character == '?' ||
             event.logicalKey == LogicalKeyboardKey.question ||
             (event.logicalKey == LogicalKeyboardKey.slash &&
                 HardwareKeyboard.instance.isShiftPressed);
-        if (event.logicalKey == LogicalKeyboardKey.escape || isQuestion) {
+        if (event is KeyDownEvent &&
+            (event.logicalKey == LogicalKeyboardKey.escape || isQuestion)) {
           Navigator.of(context).pop();
           return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowDown ||
+            event.logicalKey == LogicalKeyboardKey.keyJ) {
+          return _scrollBy(context, 72)
+              ? KeyEventResult.handled
+              : KeyEventResult.ignored;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowUp ||
+            event.logicalKey == LogicalKeyboardKey.keyK) {
+          return _scrollBy(context, -72)
+              ? KeyEventResult.handled
+              : KeyEventResult.ignored;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.pageDown) {
+          return _scrollBy(context, 240)
+              ? KeyEventResult.handled
+              : KeyEventResult.ignored;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.pageUp) {
+          return _scrollBy(context, -240)
+              ? KeyEventResult.handled
+              : KeyEventResult.ignored;
         }
         return KeyEventResult.ignored;
       },
       child: Dialog(
         key: const Key('shortcuts_dialog'),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 580, maxHeight: 540),
+          constraints: BoxConstraints(
+            maxWidth: 620,
+            maxHeight: maxDialogHeight,
+          ),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -110,11 +193,14 @@ class ShortcutsDialog extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Text(
-                            l10n.shortcutsTitle,
-                            style: textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: scheme.onSurface,
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              l10n.shortcutsTitle,
+                              style: textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onSurface,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -137,25 +223,35 @@ class ShortcutsDialog extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Flexible(
-                  child: SingleChildScrollView(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final twoColumns = constraints.maxWidth >= 460;
-                        final itemWidth = twoColumns
-                            ? (constraints.maxWidth - 12) / 2
-                            : constraints.maxWidth;
-                        return Wrap(
-                          spacing: 12,
-                          runSpacing: 8,
-                          children: <Widget>[
-                            for (final entry in entries)
-                              SizedBox(
-                                width: itemWidth,
-                                child: _ShortcutRow(entry: entry),
-                              ),
-                          ],
-                        );
-                      },
+                  child: Scrollbar(
+                    controller: _scrollController,
+                    thumbVisibility: true,
+                    child: SingleChildScrollView(
+                      key: const Key('shortcuts_scroll_view'),
+                      controller: _scrollController,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final twoColumns =
+                              constraints.maxWidth >= 480 && textScale <= 1.35;
+                          final itemWidth = twoColumns
+                              ? (constraints.maxWidth - 12) / 2
+                              : constraints.maxWidth;
+                          return Wrap(
+                            spacing: 12,
+                            runSpacing: 8,
+                            children: <Widget>[
+                              for (final entry in entries)
+                                SizedBox(
+                                  width: itemWidth,
+                                  child: _ShortcutRow(
+                                    entry: entry,
+                                    stacked: textScale > 1.35,
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -176,14 +272,21 @@ class _ShortcutEntry {
 }
 
 class _ShortcutRow extends StatelessWidget {
-  const _ShortcutRow({required this.entry});
+  const _ShortcutRow({required this.entry, required this.stacked});
 
   final _ShortcutEntry entry;
+  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final textTheme = context.textTheme;
+    final keyWrap = Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: entry.keys,
+    );
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -193,22 +296,34 @@ class _ShortcutRow extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                entry.description,
-                style: textTheme.bodySmall?.copyWith(color: scheme.onSurface),
+        child: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    entry.description,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  keyWrap,
+                ],
+              )
+            : Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      entry.description,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(child: keyWrap),
+                ],
               ),
-            ),
-            const SizedBox(width: 8),
-            Wrap(
-              spacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: entry.keys,
-            ),
-          ],
-        ),
       ),
     );
   }

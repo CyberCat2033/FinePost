@@ -783,6 +783,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortcutNextPrevPhoto => 'Next / prev photo';
 
   @override
+  String get shortcutFocusTraverse => 'Move focus between controls';
+
+  @override
   String get shortcutCycleChannel => 'Switch preview channel';
 
   @override
@@ -1041,4 +1044,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String noticeBoardsSyncFailed(String reason) {
     return 'Could not sync Pinterest boards: $reason';
   }
+
+  @override
+  String get previewChannelSwitcherSemantics => 'Preview platform';
+
+  @override
+  String get previewDeviceSwitcherSemantics => 'Preview layout';
+
+  @override
+  String get settingsCanvasSemantics => 'Canvas color mode';
+
+  @override
+  String get settingsBrightnessSemantics => 'Theme brightness';
 }

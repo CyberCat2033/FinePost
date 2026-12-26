@@ -164,30 +164,32 @@ class _SegmentButtonState<T> extends State<_SegmentButton<T>> {
           focusColor: Colors.transparent,
           child: Opacity(
             opacity: enabled ? 1.0 : 0.45,
-            child: Padding(
-              padding: padding,
-              child: Row(
-                mainAxisSize: widget.expand
-                    ? MainAxisSize.max
-                    : MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  if (widget.item.icon != null) ...<Widget>[
-                    Icon(widget.item.icon, size: 15, color: fg),
-                    const SizedBox(width: 6),
-                  ],
-                  Flexible(
-                    child: Text(
-                      widget.item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.labelMedium?.copyWith(
-                        color: fg,
-                        fontWeight: FontWeight.w600,
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: padding,
+                child: Row(
+                  mainAxisSize: widget.expand
+                      ? MainAxisSize.max
+                      : MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    if (widget.item.icon != null) ...<Widget>[
+                      Icon(widget.item.icon, size: 15, color: fg),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        widget.item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.labelMedium?.copyWith(
+                          color: fg,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -196,14 +198,20 @@ class _SegmentButtonState<T> extends State<_SegmentButton<T>> {
     );
 
     if (widget.item.tooltip != null) {
-      button = Tooltip(message: widget.item.tooltip!, child: button);
+      button = Tooltip(
+        message: widget.item.tooltip!,
+        excludeFromSemantics: true,
+        child: button,
+      );
     }
 
     return Semantics(
+      container: true,
       button: true,
       selected: selected,
       enabled: enabled,
       label: widget.item.label,
+      hint: !enabled ? widget.item.tooltip : null,
       child: button,
     );
   }

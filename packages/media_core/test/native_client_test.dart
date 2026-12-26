@@ -42,20 +42,26 @@ void main() {
     },
   );
 
-  final built = [
-    for (final root in ['.', '../..'])
-      for (final profile in ['release', 'debug'])
-        File(
-          p.join(
-            root,
-            'native',
-            'media_core',
-            'target',
-            profile,
-            'libfinepost_media_core.so',
-          ),
-        ),
-  ].any((file) => file.existsSync());
+  final envLib = Platform.environment['FINEPOST_MEDIA_CORE_LIB'];
+  final requireNative =
+      Platform.environment['FINEPOST_REQUIRE_NATIVE_CORE'] == '1';
+  final names = Platform.isWindows
+      ? ['finepost_media_core.dll', 'libfinepost_media_core.dll']
+      : [
+          Platform.isMacOS
+              ? 'libfinepost_media_core.dylib'
+              : 'libfinepost_media_core.so',
+        ];
+  final built =
+      (envLib != null && envLib.isNotEmpty && File(envLib).existsSync()) ||
+      [
+        for (final root in ['.', '../..'])
+          for (final profile in ['release', 'debug'])
+            for (final name in names)
+              File(
+                p.join(root, 'native', 'media_core', 'target', profile, name),
+              ),
+      ].any((file) => file.existsSync());
 
   group(
     'Rust FFI',
@@ -164,8 +170,8 @@ void main() {
         },
       );
     },
-    skip: built
+    skip: (built || requireNative)
         ? false
-        : 'Build native/media_core in debug or release to run Linux FFI tests.',
+        : 'Build native/media_core in debug or release to run native FFI tests.',
   );
 }

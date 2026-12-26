@@ -87,3 +87,74 @@ class FpSharedAxisSwitcher extends StatelessWidget {
     );
   }
 }
+
+/// Linear progress bar that renders statically when reduced motion is enabled.
+class FpLinearProgress extends StatelessWidget {
+  const FpLinearProgress({
+    super.key,
+    this.value,
+    this.minHeight,
+    this.semanticsLabel,
+  });
+
+  final double? value;
+  final double? minHeight;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    if (value == null && reducedMotion) {
+      return Semantics(
+        label: semanticsLabel,
+        child: ExcludeSemantics(
+          child: LinearProgressIndicator(value: 0.35, minHeight: minHeight),
+        ),
+      );
+    }
+    return LinearProgressIndicator(
+      value: value,
+      minHeight: minHeight,
+      semanticsLabel: semanticsLabel,
+    );
+  }
+}
+
+/// Circular progress indicator that stays static when reduced motion is enabled.
+class FpCircularProgress extends StatelessWidget {
+  const FpCircularProgress({
+    super.key,
+    this.value,
+    this.strokeWidth = 2,
+    this.color,
+    this.semanticsLabel,
+  });
+
+  final double? value;
+  final double strokeWidth;
+  final Color? color;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    if (value == null && reducedMotion) {
+      return Semantics(
+        label: semanticsLabel,
+        child: ExcludeSemantics(
+          child: CircularProgressIndicator(
+            value: 0.75,
+            strokeWidth: strokeWidth,
+            color: color,
+          ),
+        ),
+      );
+    }
+    return CircularProgressIndicator(
+      value: value,
+      strokeWidth: strokeWidth,
+      color: color,
+      semanticsLabel: semanticsLabel,
+    );
+  }
+}

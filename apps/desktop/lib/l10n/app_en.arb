@@ -438,6 +438,7 @@
   "actionClose": "Close",
   "shortcutNextPrevGroup": "Next / prev group",
   "shortcutNextPrevPhoto": "Next / prev photo",
+  "shortcutFocusTraverse": "Move focus between controls",
   "shortcutCycleChannel": "Switch preview channel",
   "shortcutFocusSearch": "Focus filter search",
   "shortcutGenerateAi": "Generate AI captions",
@@ -661,5 +662,9 @@
         "type": "String"
       }
     }
-  }
+  },
+  "previewChannelSwitcherSemantics": "Preview platform",
+  "previewDeviceSwitcherSemantics": "Preview layout",
+  "settingsCanvasSemantics": "Canvas color mode",
+  "settingsBrightnessSemantics": "Theme brightness"
 }

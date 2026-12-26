@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="132" viewBox="0 0 1200 132" role="img" aria-label="FinePost engineering vows: 0 dGPU wakeups, under 5 ms RAM clustering, 100 percent GPS stripped, 0 telemetry">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F8F9FC"/>
+      <stop offset="50%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#FBF7F2"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D97706" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#D97706" stop-opacity="0.75"/>
+      <stop offset="55%" stop-color="#2563EB" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#2563EB" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="barClip">
+      <rect x="1" y="1" width="1198" height="130" rx="18"/>
+    </clipPath>
+    <style>
+      .shimmer { animation: slide 6s ease-in-out infinite; }
+      @keyframes slide {
+        0% { transform: translateX(-340px); opacity: 0; }
+        15% { opacity: 1; }
+        85% { opacity: 1; }
+        100% { transform: translateX(1240px); opacity: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .shimmer { animation: none; opacity: 0.4; transform: translateX(420px); }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#barClip)">
+    <rect x="1" y="1" width="1198" height="130" rx="18" fill="url(#bg)"/>
+    <rect class="shimmer" x="0" y="1" width="320" height="2.5" fill="url(#beam)"/>
+  </g>
+  <rect x="1" y="1" width="1198" height="130" rx="18" fill="none" stroke="#DCE2EC" stroke-width="1.4"/>
+
+  <line x1="300" y1="24" x2="300" y2="108" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="600" y1="24" x2="600" y2="108" stroke="#E2E8F0" stroke-width="1"/>
+  <line x1="900" y1="24" x2="900" y2="108" stroke="#E2E8F0" stroke-width="1"/>
+
+  <text x="150" y="58" text-anchor="middle" font-family="'Adwaita Sans', 'Open Sans', -apple-system, BlinkMacSystemFont, sans-serif" font-size="36" font-weight="800" fill="#0F172A" letter-spacing="-1">0</text>
+  <text x="150" y="84" text-anchor="middle" font-family="'Adwaita Sans', 'Open Sans', sans-serif" font-size="13" font-weight="600" fill="#334155">dGPU wakeups</text>
+  <text x="150" y="103" text-anchor="middle" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" fill="#64748B">CPU-ONLY RUST CORE</text>
+
+  <text x="450" y="58" text-anchor="middle" font-family="'Adwaita Sans', 'Open Sans', -apple-system, BlinkMacSystemFont, sans-serif" font-size="36" font-weight="800" fill="#C2410C" letter-spacing="-1">&lt; 5 ms</text>
+  <text x="450" y="84" text-anchor="middle" font-family="'Adwaita Sans', 'Open Sans', sans-serif" font-size="13" font-weight="600" fill="#334155">RAM re-clustering</text>
+  <text x="450" y="103" text-anchor="middle" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" fill="#64748B">SIGLIP ONNX + EXIF</text>
+
+  <text x="750" y="58" text-anchor="middle" font-family="'Adwaita Sans', 'Open Sans', -apple-system, BlinkMacSystemFont, sans-serif" font-size="36" font-weight="800" fill="#059669" letter-spacing="-1">100%</text>
+  <text x="750" y="84" text-anchor="middle" font-family="'Adwaita Sans', 'Open Sans', sans-serif" font-size="13" font-weight="600" fill="#334155">GPS stripped by default</text>
+  <text x="750" y="103" text-anchor="middle" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" fill="#64748B">ORIGINALS UNTOUCHED</text>
+
+  <text x="1050" y="58" text-anchor="middle" font-family="'Adwaita Sans', 'Open Sans', -apple-system, BlinkMacSystemFont, sans-serif" font-size="36" font-weight="800" fill="#1D4ED8" letter-spacing="-1">0</text>
+  <text x="1050" y="84" text-anchor="middle" font-family="'Adwaita Sans', 'Open Sans', sans-serif" font-size="13" font-weight="600" fill="#334155">clouds &amp; telemetry</text>
+  <text x="1050" y="103" text-anchor="middle" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" fill="#64748B">SQLITE + OS KEYRING</text>
+</svg>

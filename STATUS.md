@@ -4,6 +4,63 @@
 
 ---
 
+## Стадия 6 — Кроссплатформенная полировка, доступность, клавиатурный аудит и сборки (`done`)
+
+**Дата**: 2026-12-26
+
+### Сделано
+- **Аудит и завершение применения иконки Afterglow (`06 · Afterglow`) и метаданных на всех ОС**:
+  - проверено побайтовое/попиксельное совпадение всех бренд-ассетов (`docs/assets/app-icon.{svg,png}`, `apps/desktop/assets/branding/app_icon.png`, `apps/desktop/linux/runner/resources/app_icon.png`, Windows 7-кадровый `app_icon.ico` с отличием `0.00` от PNG, macOS `AppIcon.appiconset` `16..1024`);
+  - в карточках живого предпросмотра (`PlatformPreviewStage` / `_ProofAuthorRow`) круглая заглушка `FP` заменена на круглую иконку Afterglow (с фоллбэком на `FP`);
+  - **Linux**: добавлены `dev.finepost.finepost_desktop.desktop` (проверен `desktop-file-validate` без замечаний) и масштабируемый `app_icon.svg` в `apps/desktop/linux/runner/resources/`, установка `.desktop` и иконок `hicolor` (`256×256` PNG + `scalable` SVG) в `apps/desktop/linux/CMakeLists.txt`, а также `gtk_window_set_default_icon_from_file` в `my_application.cc`;
+  - **Windows**: обновлены заголовок/размер окна (`"FinePost"`, `1200×720`) в `apps/desktop/windows/runner/main.cpp` и метаданные `FileDescription`/`ProductName` в `Runner.rc`, добавлена упаковка `finepost_media_core.dll` и `FINEPOST_SQLITE3_DLL` в `windows/CMakeLists.txt`;
+  - **macOS**: добавлен `CFBundleDisplayName = FinePost` в `Info.plist`, заменены плейсхолдеры `APP_NAME` и размер окна (`1380×840`) в `MainMenu.xib`, добавлены `network.client`, `network.server` (для локального loopback-фоллбэка `cloudflared`) и `files.user-selected.read-only` в `Release.entitlements`, а `NativeMediaCoreClient` ищет `../Frameworks/libfinepost_media_core.dylib`.
+- **Скрипты сборки и кроссплатформенный CI/CD**:
+  - создан `tool/build_linux.sh` (с поддержкой `--no-pub`, `--no-package`, `--out-dir`, `--version`: сборка Rust `media_core`, `ldd`-аудит, `flutter gen-l10n`, `flutter build linux --release`, валидация `.desktop`, упаковка и smoke-проверка `.tar.gz`);
+  - настроены `.github/workflows/ci.yml` (3-OS матрица Linux/Windows/macOS, исправлено условие `inputs.use_cache != false` для чистых релизных прогонов), `.github/workflows/release.yml` (проверка тега/коммита/changelog, очистка старых ассетов при переиспользовании draft-релиза, `SHA256SUMS.txt` и build provenance attestation) и `tool/package_release.py` (+ 9 unit-тестов; для Linux теперь проверяются `data/app_icon.png`, `.desktop` и иконки `hicolor`).
+- **Доступность (WCAG AA), клавиатурный аудит, масштаб 2.0×, ширины 900–2560 и `disableAnimations`**:
+  - по согласованию с владельцем (`DECISIONS.md`): возвращён стандартный обход фокуса `Tab` / `Shift+Tab` во всех экранах (включая Studio), а переключение канала предпросмотра перенесено на `1` / `2` / `3`, `[` / `]` и `Ctrl+Tab` / `Ctrl+Shift+Tab`; защищены оба `MenuAnchor` (Import и Merge) от перехвата глобальных хоткеев и закрываются по `Esc`; восстановление фокуса на триггер при закрытии `ShortcutsDialog` и клавиатурная прокрутка (`↑`/`↓`/`PgUp`/`PgDn`) внутри него;
+  - `packages/design_system`: подтянут контраст Light `ok` (`#146C36`), `warning` (`#7D4E00`), Light `onSurfaceVariant` (`#494954`) и Neutral `outline` (`#6A6A76` / `#767684`) под WCAG AA 4.5:1 и 1.4.11 3:1; добавлен токен `onWarning`; добавлены `FpLinearProgress` / `FpCircularProgress` (статический рендер без фейковых процентов при `disableAnimations: true`); `FpStatusBadge` с `Flexible`; сохранение `SemanticsAction.tap` при исключении дублирования текста в `FpSelectableTile`, `FpSegmentedPill`, `FpFilterChip`;
+  - `apps/desktop`: адаптивная вёрстка без переполнений при масштабе `2.0×` на `900×700`, `1280×800`, `1600×900`, `2560×1440` (EN и RU) — адаптивный перенос верхней панели, `NavigationRail`, заголовка/слайдера/AI-карточки/панели публикации, превью-хедера и `SettingsPage`; одинарный фокус-стоп `_InlineCheckbox`; видимые фокус-рамки и `Semantics` на плитках Telegram-альбома и точках пагинатора (`28×28`); `liveRegion: true` на баннерах прогресса/ошибок и `header: true` на заголовках;
+  - обновлены пользовательские `README.md` и `README.en.md` (актуальный честный статус MVP, таблица хоткеев и сборка через `tool/build_linux.sh`).
+- Проведено код-ревью всех изменений Стадии 6 через Codex (`gpt-6.3-astra`, `--effort high`) — исправлены все 8 практических замечаний P1–P2 (сохранение `SemanticsAction.tap`, защита меню `Merge…` + `Esc`, очистка старых draft-ассетов в `release.yml`, `inputs.use_cache != false` в `ci.yml`, прокрутка `ShortcutsDialog` с клавиатуры, отсутствие фейковых процентов при `disableAnimations`, `--no-pub` в `build_linux.sh`, начальный размер окна Windows `1200×720`) и покрыты регрессионными тестами.
+
+### Проверено
+- `dart format --output=none --set-exit-if-changed apps packages` — 0 расхождений (91 файл).
+- `flutter analyze --no-pub` по всему workspace — 0 замечаний.
+- `python3 tool/check_workspace.py` — 0 нарушений; `python3 tool/package_release.py check-version` — `0.1.0`; `python3 -m unittest tool/test_check_workspace.py tool/test_package_release.py` — **20/20 passed**.
+- `desktop-file-validate apps/desktop/linux/runner/resources/dev.finepost.finepost_desktop.desktop` — 0 ошибок и 0 подсказок.
+- Rust `native/media_core`: `cargo fmt --check`, `cargo clippy --offline --locked --all-targets -- -D warnings`, `cargo test --offline --locked` — **14/14 passed**.
+- Единый полный прогон всех 7 Dart/Flutter-пакетов workspace (лог `stage6_full_suite.log`) + точечный перезапуск `packages/design_system` и `stage6_accessibility_test.dart` после фиксов ревью Codex — **278/278 passed**:
+  - `packages/domain`: 49/49 passed;
+  - `packages/media_core`: 18/18 passed (с живым `libfinepost_media_core.so`);
+  - `packages/storage`: 18/18 passed;
+  - `packages/ai_client`: 14/14 passed;
+  - `packages/platforms`: 69/69 passed;
+  - `packages/design_system`: 11/11 passed (включая WCAG-контраст и reduced-motion progress);
+  - `apps/desktop`: 99/99 passed (84 прежних + 15 новых в `stage6_accessibility_test.dart`: `900×700`/`1280×800`/`1600×900`/`2560×1440` × EN/RU × `2.0×`, `textContrastGuideline` + `labeledTapTargetGuideline` в Dark/Light, `Tab` / `1–3` / `[` `]` / `Ctrl+Tab` / меню / прокрутка `ShortcutsDialog` / `SemanticsAction.tap` / иконка Afterglow).
+- Релизная сборка `./tool/build_linux.sh --no-pub --out-dir <scratch>/dist`:
+  - `libfinepost_media_core.so`: `ldd` — 6 записей, 0 пропавших, 0 GPU-зависимостей;
+  - архив `finepost-0.1.0-linux-x64.tar.gz` + `.sha256` собран и проверен (`verify-archive`, `Smoke OK (linux-x64): fp_version=0.1.0`), внутри подтверждены `data/app_icon.png`, `share/applications/dev.finepost.finepost_desktop.desktop` и иконки `hicolor` PNG/SVG.
+- Живой запуск Linux release-бинарника на Lenovo Legion (Hyprland, изолированный `XDG_DATA_HOME`):
+  - окно `class=dev.finepost.finepost_desktop`, `title=FinePost` (`940×1002`), визуально проверен скриншот `stage6_live_window.png` — иконка Afterglow чётко отображается и в шапке, и в превью;
+  - **простой CPU за 5.0 с: `0.00%` (0 ticks @ 100 Hz)**, RSS `240.8 MB`, `finepost.sqlite` (WAL) в `0700`;
+  - **dGPU NVIDIA RTX 3060 (`0000:01:00.0`)**: `suspended` до запуска → `suspended` во время живой работы → `suspended` после выхода (0 пробуждений dGPU).
+
+### Не проверено
+- Второй ПК владельца (**AMD Cezanne** ноутбук без dGPU) и реальный инференс **Ollama** (`gemma4:e4b`/`e2b`, `qwen3-vl`) — на текущем хосте `ollama` / `llama-server` не установлены.
+- Живые внешние API Telegram / Instagram / Cloudflare R2 / `cloudflared` / Pinterest (чек-лист живого теста из Стадии 5 остаётся открытым до первого реального прогона с владельцем).
+- Сборка и живой запуск на реальных машинах **Windows x64** и **macOS arm64** (пайплайн автоматизирован в GitHub Actions `ci.yml`/`release.yml`, но на реальном железе Windows/macOS не прогонялся).
+
+### Риски
+- На **macOS** при включённом App Sandbox (`Release.entitlements`) сохранённые в SQLite пути к внешним фото после перезапуска приложения потребуют macOS Security-Scoped Bookmarks (либо переимпорта файла); реализация нативных bookmarks оставлена на проверку на реальном macOS.
+- Архив `macos-arm64` в CI подписывается ad-hoc (`-`) без Developer ID и notarization (Gatekeeper потребует явного разрешения пользователя до настройки сертификатов Apple).
+
+### Следующий шаг
+- MVP (Стадии 0–6) полностью завершён локально. Следующие опциональные шаги по решению владельца: живой прогон чек-листа реальных API + Ollama, проверка на ноутбуке AMD Cezanne, публикация в удалённый репозиторий / тестовый прогон CI, либо переход к **Стадии 7** (пост-MVP: расписание, видео/Reels, мультиязык, водяные знаки, профили).
+
+---
+
 ## Стадия 5 — Платформенные адаптеры (TG, IG + R2/`cloudflared`, Pinterest) и движок публикации (`done`)
 
 **Дата**: 2026-12-26

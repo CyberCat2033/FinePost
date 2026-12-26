@@ -1,0 +1,258 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="430" viewBox="0 0 1200 430" role="img" aria-label="FinePost — Local-first desktop photo and post publishing studio">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111215"/>
+      <stop offset="55%" stop-color="#15171C"/>
+      <stop offset="100%" stop-color="#1A1817"/>
+    </linearGradient>
+    <radialGradient id="glowWarm" cx="76%" cy="32%" r="44%">
+      <stop offset="0%" stop-color="#E58B4B" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#E58B4B" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#E58B4B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCool" cx="18%" cy="82%" r="40%">
+      <stop offset="0%" stop-color="#4A90E2" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#4A90E2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sunsetSky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#223152"/>
+      <stop offset="48%" stop-color="#9A5344"/>
+      <stop offset="82%" stop-color="#E89A58"/>
+      <stop offset="100%" stop-color="#F6CE8B"/>
+    </linearGradient>
+    <linearGradient id="alpineGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1F3B63"/>
+      <stop offset="55%" stop-color="#4C7CA8"/>
+      <stop offset="100%" stop-color="#C8DCF0"/>
+    </linearGradient>
+    <linearGradient id="neonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1D1236"/>
+      <stop offset="52%" stop-color="#7B2CBF"/>
+      <stop offset="100%" stop-color="#FF5E7E"/>
+    </linearGradient>
+    <radialGradient id="agCase" cx=".24" cy=".08" r=".96">
+      <stop offset="0" stop-color="#474956"/>
+      <stop offset=".48" stop-color="#1b1d26"/>
+      <stop offset="1" stop-color="#08090c"/>
+    </radialGradient>
+    <linearGradient id="agSteel" x2="1" y2="1">
+      <stop offset="0" stop-color="#676974"/>
+      <stop offset=".15" stop-color="#f5f4ed"/>
+      <stop offset=".33" stop-color="#3d404c"/>
+      <stop offset=".55" stop-color="#11131d"/>
+      <stop offset=".85" stop-color="#9e9fa8"/>
+      <stop offset="1" stop-color="#3e3a44"/>
+    </linearGradient>
+    <linearGradient id="agOptic" x2="1" y2="1">
+      <stop offset="0" stop-color="#11121a"/>
+      <stop offset=".47" stop-color="#4a4b59"/>
+      <stop offset=".52" stop-color="#12131b"/>
+      <stop offset="1" stop-color="#333540"/>
+    </linearGradient>
+    <linearGradient id="agDusk" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a234a"/>
+      <stop offset=".34" stop-color="#a44456"/>
+      <stop offset=".55" stop-color="#ff8227"/>
+      <stop offset=".68" stop-color="#ffe785"/>
+      <stop offset=".74" stop-color="#e85e26"/>
+      <stop offset="1" stop-color="#4a2650"/>
+    </linearGradient>
+    <linearGradient id="agGlare" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff3e1" stop-opacity=".58"/>
+      <stop offset="1" stop-color="#f6eaea" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="agMask">
+      <path d="M128 0C232 0 256 24 256 128S232 256 128 256 0 232 0 128 24 0 128 0Z"/>
+    </clipPath>
+    <clipPath id="photoClip">
+      <rect x="930" y="102" width="188" height="202" rx="12"/>
+    </clipPath>
+    <clipPath id="thumb1">
+      <rect x="615" y="106" width="52" height="52" rx="8"/>
+    </clipPath>
+    <clipPath id="thumb2">
+      <rect x="615" y="172" width="52" height="52" rx="8"/>
+    </clipPath>
+    <clipPath id="thumb3">
+      <rect x="615" y="238" width="52" height="52" rx="8"/>
+    </clipPath>
+    <style>
+      .sun-halo { animation: breathe 5s ease-in-out infinite; transform-origin: 1024px 190px; }
+      .live-dot { animation: pulse 3s ease-in-out infinite; }
+      @keyframes breathe { 0%, 100% { opacity: 0.20; transform: scale(1); } 50% { opacity: 0.36; transform: scale(1.08); } }
+      @keyframes pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .sun-halo, .live-dot { animation: none; } }
+    </style>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="428" rx="22" fill="url(#bg)" stroke="#2A2D35" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1198" height="428" rx="22" fill="url(#glowWarm)"/>
+  <rect x="1" y="1" width="1198" height="428" rx="22" fill="url(#glowCool)"/>
+
+  <!-- Viewfinder corners -->
+  <g stroke="#3A3F4B" stroke-width="1.5" fill="none" opacity="0.85">
+    <path d="M 28 48 L 28 28 L 48 28"/>
+    <path d="M 1152 28 L 1172 28 L 1172 48"/>
+    <path d="M 28 382 L 28 402 L 48 402"/>
+    <path d="M 1152 402 L 1172 402 L 1172 382"/>
+  </g>
+
+  <!-- Brand mark (Afterglow) -->
+  <g transform="translate(58 60) scale(0.234375)">
+    <g clip-path="url(#agMask)">
+      <rect width="256" height="256" fill="url(#agCase)"/>
+      <circle cx="128" cy="128" r="103" fill="#080a0f" stroke="url(#agSteel)" stroke-width="5"/>
+      <circle cx="128" cy="128" r="94" fill="url(#agOptic)"/>
+      <circle cx="128" cy="128" r="85" fill="#090912" stroke="#090913" stroke-width="3"/>
+      <circle cx="128" cy="128" r="76" fill="url(#agDusk)"/>
+      <circle cx="135" cy="131" r="32" fill="#fff5bd"/>
+      <path d="M56 152L78 132 90 137 103 131 127 151 161 141 202 150A77 77 0 0 1 56 152Z" fill="#853546"/>
+      <path d="M57 157L92 146 117 160 148 149 183 124 204 130A76 76 0 0 1 57 157Z" fill="#301c36"/>
+      <path d="M65 170Q111 149 151 171L188 174A76 76 0 0 1 65 170Z" fill="#161322"/>
+      <circle cx="128" cy="128" r="79" fill="none" stroke="#0a0b11" stroke-width="7"/>
+      <path d="M64 115A67 67 0 0 1 148 65Q86 82 64 115Z" fill="url(#agGlare)"/>
+      <path d="M68 67A85 85 0 0 1 127 43" fill="none" stroke="#ffe0bf" stroke-width="2" opacity=".75"/>
+      <g fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="4">
+        <path d="M128 0C232 0 256 24 256 128S232 256 128 256 0 232 0 128 24 0 128 0Z"/>
+      </g>
+    </g>
+  </g>
+
+  <rect x="134" y="75" width="278" height="30" rx="15" fill="#1D2028" stroke="#2F3440" stroke-width="1"/>
+  <circle class="live-dot" cx="151" cy="90" r="4" fill="#34D399"/>
+  <text x="164" y="94" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#B8C0CE" letter-spacing="0.6">LOCAL STUDIO · ZERO TELEMETRY</text>
+
+  <text x="58" y="182" font-family="'Adwaita Sans', 'Open Sans', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="60" font-weight="800" fill="#F8FAFC" letter-spacing="-2">FinePost</text>
+
+  <text x="60" y="222" font-family="'Adwaita Sans', 'Open Sans', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="19" font-weight="500" fill="#D5DAE4">Sort shoots on CPU. Preview every crop live.</text>
+  <text x="60" y="249" font-family="'Adwaita Sans', 'Open Sans', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="19" font-weight="500" fill="#9AA3B5">Draft with local AI. Ship to three channels in one rhythm.</text>
+
+  <g font-family="'Adwaita Sans', 'Open Sans', -apple-system, sans-serif" font-size="13" font-weight="600">
+    <rect x="60" y="282" width="128" height="36" rx="18" fill="#172433" stroke="#2B4B72" stroke-width="1"/>
+    <circle cx="80" cy="300" r="5" fill="#38BDF8"/>
+    <text x="95" y="305" fill="#D8EEFF">Telegram</text>
+
+    <rect x="200" y="282" width="132" height="36" rx="18" fill="#2B1C24" stroke="#6B3552" stroke-width="1"/>
+    <circle cx="220" cy="300" r="5" fill="#F472B6"/>
+    <text x="235" y="305" fill="#FFDDF0">Instagram</text>
+
+    <rect x="344" y="282" width="128" height="36" rx="18" fill="#2D191B" stroke="#6F2D33" stroke-width="1"/>
+    <circle cx="364" cy="300" r="5" fill="#FB7185"/>
+    <text x="379" y="305" fill="#FFE0E5">Pinterest</text>
+  </g>
+
+  <line x1="60" y1="346" x2="520" y2="346" stroke="#262A34" stroke-width="1"/>
+  <text x="60" y="372" font-family="'JetBrains Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.2" fill="#7D879A" letter-spacing="0.25">FLUTTER 3.41 · RUST CPU CORE · SIGLIP ONNX · OLLAMA VLM · GPS STRIPPED</text>
+
+  <!-- Right Studio Mockup (Platform Lab) -->
+  <g>
+    <rect x="582" y="48" width="566" height="334" rx="18" fill="#181A1F" stroke="#303542" stroke-width="1.4"/>
+    <rect x="582" y="48" width="566" height="38" rx="18" fill="#1E2128"/>
+    <rect x="582" y="70" width="566" height="16" fill="#1E2128"/>
+    <line x1="582" y1="86" x2="1148" y2="86" stroke="#2B303B" stroke-width="1"/>
+
+    <circle cx="604" cy="67" r="4.5" fill="#464D5D"/>
+    <circle cx="619" cy="67" r="4.5" fill="#464D5D"/>
+    <circle cx="634" cy="67" r="4.5" fill="#464D5D"/>
+
+    <text x="656" y="71" font-family="'Adwaita Sans', 'Open Sans', sans-serif" font-size="12" font-weight="600" fill="#B6BFCE">Platform Lab · Golden Hour Shoot</text>
+    <rect x="976" y="57" width="154" height="20" rx="10" fill="#262B36" stroke="#384052" stroke-width="1"/>
+    <circle cx="990" cy="67" r="3.5" fill="#E59855"/>
+    <text x="1001" y="71" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="600" fill="#D4DCE8">NEUTRAL / M3</text>
+
+    <!-- Zone 1: Group Filmstrip -->
+    <rect x="598" y="96" width="86" height="272" rx="12" fill="#14161A" stroke="#252932" stroke-width="1"/>
+
+    <rect x="607" y="102" width="68" height="60" rx="10" fill="#23201E" stroke="#E59855" stroke-width="1.6"/>
+    <g clip-path="url(#thumb1)">
+      <rect x="615" y="106" width="52" height="52" fill="url(#sunsetSky)"/>
+      <path d="M 615 144 L 633 128 L 647 139 L 659 124 L 667 136 L 667 158 L 615 158 Z" fill="#281D1B"/>
+    </g>
+    <rect x="647" y="142" width="18" height="14" rx="5" fill="#111215" opacity="0.88"/>
+    <text x="656" y="152" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" fill="#F8FAFC">3</text>
+
+    <rect x="607" y="168" width="68" height="60" rx="10" fill="#1B1E24" stroke="#2B303C" stroke-width="1"/>
+    <g clip-path="url(#thumb2)">
+      <rect x="615" y="172" width="52" height="52" fill="url(#alpineGrad)"/>
+      <path d="M 615 212 L 635 191 L 652 204 L 667 195 L 667 224 L 615 224 Z" fill="#1B2A3E"/>
+    </g>
+    <rect x="647" y="208" width="18" height="14" rx="5" fill="#111215" opacity="0.88"/>
+    <text x="656" y="218" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" fill="#CBD5E1">2</text>
+
+    <rect x="607" y="234" width="68" height="60" rx="10" fill="#1B1E24" stroke="#2B303C" stroke-width="1"/>
+    <g clip-path="url(#thumb3)">
+      <rect x="615" y="238" width="52" height="52" fill="url(#neonGrad)"/>
+      <circle cx="648" cy="256" r="9" fill="#FF9F68" opacity="0.75"/>
+      <rect x="621" y="268" width="14" height="22" fill="#130D24"/>
+      <rect x="640" y="261" width="18" height="29" fill="#1B1233"/>
+    </g>
+    <rect x="647" y="274" width="18" height="14" rx="5" fill="#111215" opacity="0.88"/>
+    <text x="656" y="284" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" fill="#CBD5E1">2</text>
+
+    <rect x="610" y="334" width="62" height="22" rx="6" fill="#1F232B" stroke="#303644" stroke-width="1"/>
+    <text x="641" y="349" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="10" fill="#9AA3B5">j / k · ?</text>
+
+    <!-- Zone 2: Editor -->
+    <rect x="696" y="96" width="214" height="272" rx="12" fill="#14161A" stroke="#252932" stroke-width="1"/>
+
+    <text x="710" y="116" font-family="'Adwaita Sans', sans-serif" font-size="11" font-weight="600" fill="#C4CCD9">SigLIP Auto-Group</text>
+    <text x="894" y="116" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="10.5" fill="#E59855">0.72</text>
+    <rect x="710" y="126" width="184" height="5" rx="2.5" fill="#272C37"/>
+    <rect x="710" y="126" width="132" height="5" rx="2.5" fill="#E59855"/>
+    <circle cx="842" cy="128.5" r="6" fill="#F8FAFC" stroke="#E59855" stroke-width="2"/>
+
+    <text x="710" y="156" font-family="'Adwaita Sans', sans-serif" font-size="11" font-weight="600" fill="#C4CCD9">Instagram Crop</text>
+    <rect x="710" y="164" width="46" height="22" rx="6" fill="#E59855"/>
+    <text x="733" y="179" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700" fill="#161210">4:5</text>
+    <rect x="762" y="164" width="44" height="22" rx="6" fill="#1F232C" stroke="#2F3543" stroke-width="1"/>
+    <text x="784" y="179" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="10.5" fill="#9AA3B5">1:1</text>
+    <rect x="812" y="164" width="82" height="22" rx="6" fill="#1F232C" stroke="#2F3543" stroke-width="1"/>
+    <text x="853" y="179" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="10.5" fill="#9AA3B5">Fit Blur</text>
+
+    <rect x="710" y="198" width="184" height="94" rx="9" fill="#1B1E25" stroke="#2D3340" stroke-width="1"/>
+    <circle cx="724" cy="214" r="4" fill="#A78BFA"/>
+    <text x="734" y="218" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="600" fill="#C4B5FD">Ollama · gemma4:e4b</text>
+    <rect x="720" y="230" width="160" height="7" rx="3.5" fill="#3B4252"/>
+    <rect x="720" y="244" width="144" height="7" rx="3.5" fill="#323846"/>
+    <rect x="720" y="258" width="118" height="7" rx="3.5" fill="#323846"/>
+    <text x="720" y="281" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#7DD3FC">#goldenhour  #35mm  #autumn</text>
+
+    <rect x="710" y="302" width="184" height="22" rx="6" fill="#14231E" stroke="#224438" stroke-width="1"/>
+    <circle cx="722" cy="313" r="3" fill="#34D399"/>
+    <text x="731" y="317" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#6EE7B7">GPS stripped · 35mm f/1.8</text>
+
+    <rect x="710" y="332" width="184" height="26" rx="8" fill="#3B82F6"/>
+    <text x="802" y="349" text-anchor="middle" font-family="'Adwaita Sans', sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">Publish to 3 channels</text>
+
+    <!-- Zone 3: Phone Stage -->
+    <rect x="920" y="96" width="212" height="272" rx="16" fill="#101216" stroke="#363C4A" stroke-width="1.4"/>
+
+    <g clip-path="url(#photoClip)">
+      <rect x="930" y="102" width="188" height="202" fill="url(#sunsetSky)"/>
+      <circle class="sun-halo" cx="1024" cy="190" r="44" fill="#FBBF24" opacity="0.24"/>
+      <circle cx="1024" cy="190" r="24" fill="#FFF3C4" opacity="0.93"/>
+      <path d="M 930 242 L 972 198 L 1014 224 L 1064 186 L 1118 228 L 1118 304 L 930 304 Z" fill="#4E3130" opacity="0.82"/>
+      <path d="M 930 262 L 986 232 L 1044 256 L 1118 222 L 1118 304 L 930 304 Z" fill="#1C1416"/>
+      <g stroke="#FFFFFF" stroke-width="0.7" opacity="0.32">
+        <line x1="992" y1="102" x2="992" y2="304"/>
+        <line x1="1056" y1="102" x2="1056" y2="304"/>
+        <line x1="930" y1="169" x2="1118" y2="169"/>
+        <line x1="930" y1="236" x2="1118" y2="236"/>
+      </g>
+    </g>
+
+    <rect x="938" y="110" width="54" height="19" rx="9.5" fill="#111215" opacity="0.78"/>
+    <text x="965" y="123" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" fill="#F8FAFC">4:5 IG</text>
+
+    <circle cx="1014" cy="316" r="3" fill="#E59855"/>
+    <circle cx="1024" cy="316" r="2.5" fill="#4B5563"/>
+    <circle cx="1034" cy="316" r="2.5" fill="#4B5563"/>
+
+    <rect x="934" y="328" width="144" height="6" rx="3" fill="#475063"/>
+    <rect x="934" y="340" width="112" height="6" rx="3" fill="#323846"/>
+    <text x="934" y="360" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#9AA3B5">TG · </text>
+    <text x="965" y="360" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="700" fill="#F472B6">IG</text>
+    <text x="980" y="360" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#9AA3B5"> · PIN</text>
+    <text x="1114" y="360" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#6EE7B7">PHONE</text>
+  </g>
+</svg>

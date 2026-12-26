@@ -87,6 +87,26 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     COMPONENT Runtime)
 endif()
 
+# Bundle FinePost Rust media_core library and optional SQLite DLL when present.
+set(FINEPOST_MEDIA_CORE_RELEASE
+  "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/media_core/target/release/finepost_media_core.dll")
+set(FINEPOST_MEDIA_CORE_DEBUG
+  "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/media_core/target/debug/finepost_media_core.dll")
+install(CODE "
+  if(EXISTS \"${FINEPOST_MEDIA_CORE_RELEASE}\")
+    file(INSTALL DESTINATION \"${INSTALL_BUNDLE_LIB_DIR}\" TYPE FILE FILES \"${FINEPOST_MEDIA_CORE_RELEASE}\")
+  elseif(EXISTS \"${FINEPOST_MEDIA_CORE_DEBUG}\")
+    file(INSTALL DESTINATION \"${INSTALL_BUNDLE_LIB_DIR}\" TYPE FILE FILES \"${FINEPOST_MEDIA_CORE_DEBUG}\")
+  endif()
+" COMPONENT Runtime)
+
+file(TO_CMAKE_PATH "$ENV{FINEPOST_SQLITE3_DLL}" FINEPOST_SQLITE3_DLL)
+if(FINEPOST_SQLITE3_DLL AND EXISTS "${FINEPOST_SQLITE3_DLL}")
+  install(FILES "${FINEPOST_SQLITE3_DLL}"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+endif()
+
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"

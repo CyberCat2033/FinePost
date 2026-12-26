@@ -1,0 +1,311 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      package_version:
+        description: Optional semantic version for packaged release archives (defaults to workspace version + short SHA).
+        required: false
+        type: string
+        default: ''
+      artifact_retention_days:
+        description: Retention period in days for uploaded build archives.
+        required: false
+        type: number
+        default: 7
+      use_cache:
+        description: Enable Rust, ONNX Runtime, and Flutter caches (set false for clean release builds).
+        required: false
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FLUTTER_VERSION: '3.41.2'
+  RUST_VERSION: '1.101.0'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  workspace-guards:
+    name: Workspace guards & static analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Check workspace boundaries, versions, and Python tooling tests
+        run: |
+          python3 tool/check_workspace.py
+          python3 tool/package_release.py check-version
+          python3 -m unittest -v tool/test_check_workspace.py tool/test_package_release.py
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: ${{ inputs.use_cache != false }}
+
+      - name: Resolve Dart workspace dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Verify Dart formatting
+        run: dart format --output=none --set-exit-if-changed apps packages
+
+      - name: Verify generated localizations are up to date
+        run: |
+          (cd apps/desktop && flutter gen-l10n)
+          git diff --exit-code -- apps/desktop/lib/l10n
+          test -z "$(git status --porcelain -- apps/desktop/lib/l10n)"
+
+      - name: Run static analysis across workspace
+        run: flutter analyze --no-pub
+
+  build-and-test:
+    name: Build, test & package (${{ matrix.target }})
+    needs: [workspace-guards]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            os: ubuntu-24.04
+            native_lib: native/media_core/target/release/libfinepost_media_core.so
+          - target: windows-x64
+            os: windows-2022
+            native_lib: native/media_core/target/release/finepost_media_core.dll
+          - target: macos-arm64
+            os: macos-15
+            native_lib: native/media_core/target/release/libfinepost_media_core.dylib
+    runs-on: ${{ matrix.os }}
+    env:
+      FINEPOST_REQUIRE_NATIVE_CORE: '1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Configure ONNX Runtime cache directory
+        shell: bash
+        run: echo "ORT_CACHE_DIR=${RUNNER_TEMP}/ort-cache" >> "$GITHUB_ENV"
+
+      - name: Install Linux desktop and SQLite build dependencies
+        if: matrix.target == 'linux-x64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang \
+            cmake \
+            g++ \
+            libgtk-3-dev \
+            liblzma-dev \
+            libsqlite3-dev \
+            ninja-build \
+            pkg-config
+
+      - name: Fetch and verify pinned Windows sqlite3.dll
+        if: matrix.target == 'windows-x64'
+        shell: pwsh
+        run: |
+          python tool/package_release.py fetch-windows-sqlite `
+            --out-dir "$env:RUNNER_TEMP\sqlite3" `
+            --github-env "$env:GITHUB_ENV" `
+            --github-path "$env:GITHUB_PATH"
+
+      - name: Locate Windows MSVC x64 runtime redistributables
+        if: matrix.target == 'windows-x64'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) {
+            throw "vswhere.exe not found at $vswhere"
+          }
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) {
+            throw "Visual Studio C++ x64 build tools not found"
+          }
+          $crtDir = Get-ChildItem -Path "$vsPath\VC\Redist\MSVC" -Directory -Recurse -ErrorAction SilentlyContinue |
+            Where-Object {
+              $_.FullName -match '\\x64\\Microsoft\.VC14\d\.CRT$' -and
+              (Test-Path (Join-Path $_.FullName 'msvcp140.dll')) -and
+              (Test-Path (Join-Path $_.FullName 'vcruntime140.dll')) -and
+              (Test-Path (Join-Path $_.FullName 'vcruntime140_1.dll'))
+            } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $crtDir) {
+            throw "Could not locate x64 MSVC CRT redistributable directory under $vsPath"
+          }
+          "FINEPOST_VC_REDIST_DIR=$crtDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Using MSVC CRT redist dir: $crtDir"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        if: inputs.use_cache != false
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: native/media_core
+          key: ${{ matrix.target }}-${{ env.RUST_VERSION }}
+
+      - name: Cache ONNX Runtime prebuilt binaries
+        if: inputs.use_cache != false
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ env.ORT_CACHE_DIR }}
+          key: ort-${{ matrix.target }}-${{ hashFiles('native/media_core/Cargo.lock') }}
+          restore-keys: |
+            ort-${{ matrix.target }}-
+
+      - name: Lint, test, and build Rust native/media_core
+        working-directory: native/media_core
+        shell: bash
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          cargo build --release --locked
+
+      - name: Audit Linux native shared library (no missing or GPU deps)
+        if: matrix.target == 'linux-x64'
+        run: python3 tool/package_release.py check-linux-deps --binary "${{ matrix.native_lib }}"
+
+      - name: Inspect Windows native DLL dependencies
+        if: matrix.target == 'windows-x64'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = $null
+          if (Test-Path $vswhere) {
+            $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            if ($vsPath) {
+              $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Filter dumpbin.exe -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match 'Hostx64\\x64\\dumpbin\.exe$' } |
+                Select-Object -First 1 -ExpandProperty FullName
+            }
+          }
+          if ($dumpbin) {
+            & $dumpbin /DEPENDENTS "${{ matrix.native_lib }}"
+          } else {
+            Write-Host "dumpbin.exe not found; skipping informational dependency printout."
+          }
+
+      - name: Inspect macOS native dylib dependencies
+        if: matrix.target == 'macos-arm64'
+        run: otool -L "${{ matrix.native_lib }}"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: ${{ inputs.use_cache != false }}
+
+      - name: Resolve Dart workspace dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Run pure-Dart and FFI package tests
+        shell: bash
+        env:
+          FINEPOST_MEDIA_CORE_LIB: ${{ github.workspace }}/${{ matrix.native_lib }}
+        run: |
+          for pkg in packages/domain packages/media_core packages/storage packages/ai_client packages/platforms; do
+            echo "::group::dart test ($pkg)"
+            (cd "$pkg" && dart test -r compact)
+            echo "::endgroup::"
+          done
+
+      - name: Run Flutter widget and desktop app tests
+        shell: bash
+        env:
+          FINEPOST_MEDIA_CORE_LIB: ${{ github.workspace }}/${{ matrix.native_lib }}
+        run: |
+          for pkg in packages/design_system apps/desktop; do
+            echo "::group::flutter test ($pkg)"
+            (cd "$pkg" && flutter test --no-pub -r failures-only)
+            echo "::endgroup::"
+          done
+
+      - name: Build Linux desktop release bundle
+        if: matrix.target == 'linux-x64'
+        working-directory: apps/desktop
+        run: flutter build linux --release
+
+      - name: Build Windows desktop release bundle
+        if: matrix.target == 'windows-x64'
+        working-directory: apps/desktop
+        shell: pwsh
+        run: flutter build windows --release
+
+      - name: Build macOS arm64 release bundle
+        if: matrix.target == 'macos-arm64'
+        working-directory: apps/desktop
+        env:
+          FLUTTER_XCODE_EXCLUDED_ARCHS: x86_64
+        run: flutter build macos --release
+
+      - name: Package and verify portable desktop archive
+        shell: bash
+        env:
+          INPUT_PACKAGE_VERSION: ${{ inputs.package_version }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          PY=python3
+          command -v python3 >/dev/null 2>&1 || PY=python
+
+          if [ -n "$INPUT_PACKAGE_VERSION" ]; then
+            VERSION="$INPUT_PACKAGE_VERSION"
+          else
+            BASE_VERSION="$("$PY" tool/package_release.py check-version --print-version)"
+            VERSION="${BASE_VERSION}-ci.${SHORT_SHA:0:7}"
+          fi
+
+          EXTRA_ARGS=()
+          if [ "${{ matrix.target }}" = "windows-x64" ]; then
+            EXTRA_ARGS+=(--sqlite-dll "$FINEPOST_SQLITE3_DLL" --vc-redist-dir "$FINEPOST_VC_REDIST_DIR")
+          fi
+
+          "$PY" tool/package_release.py package \
+            --target "${{ matrix.target }}" \
+            --version "$VERSION" \
+            --out-dir dist \
+            "${EXTRA_ARGS[@]}"
+
+          EXT=".tar.gz"
+          if [ "${{ matrix.target }}" = "windows-x64" ]; then
+            EXT=".zip"
+          fi
+
+          "$PY" tool/package_release.py verify-archive \
+            --target "${{ matrix.target }}" \
+            --archive "dist/finepost-${VERSION}-${{ matrix.target }}${EXT}"
+
+      - name: Upload packaged build artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: finepost-${{ matrix.target }}
+          path: dist/*
+          retention-days: ${{ inputs.artifact_retention_days || 7 }}
+          if-no-files-found: error

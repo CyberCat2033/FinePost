@@ -11,15 +11,21 @@ import 'media_thumbnail_image.dart';
 import 'platform_preview_stage.dart';
 
 class PlatformLabView extends StatefulWidget {
-  const PlatformLabView({super.key, required this.viewModel});
+  const PlatformLabView({
+    super.key,
+    required this.viewModel,
+    this.onMenuStateChanged,
+  });
 
   final StudioViewModel viewModel;
+  final void Function(MenuController controller, bool open)? onMenuStateChanged;
 
   @override
   State<PlatformLabView> createState() => _PlatformLabViewState();
 }
 
 class _PlatformLabViewState extends State<PlatformLabView> {
+  final MenuController _mergeMenuController = MenuController();
   final TextEditingController _contextHintController = TextEditingController();
   final TextEditingController _tgCaptionController = TextEditingController();
   final TextEditingController _igCaptionController = TextEditingController();
@@ -36,6 +42,7 @@ class _PlatformLabViewState extends State<PlatformLabView> {
 
   @override
   void dispose() {
+    widget.onMenuStateChanged?.call(_mergeMenuController, false);
     _contextHintController.dispose();
     _tgCaptionController.dispose();
     _igCaptionController.dispose();
@@ -96,12 +103,13 @@ class _PlatformLabViewState extends State<PlatformLabView> {
 
         return LayoutBuilder(
           builder: (context, constraints) {
-            final reelWidth = constraints.maxWidth < 1050 ? 88.0 : 96.0;
-            final maxEditor = (constraints.maxWidth - reelWidth - 280).clamp(
-              280.0,
-              520.0,
-            );
-            final minEditor = maxEditor < 360.0 ? maxEditor : 360.0;
+            final reelWidth = constraints.maxWidth < 900
+                ? 84.0
+                : (constraints.maxWidth < 1050 ? 88.0 : 96.0);
+            final minStage = constraints.maxWidth < 900 ? 250.0 : 280.0;
+            final maxEditor = (constraints.maxWidth - reelWidth - minStage)
+                .clamp(280.0, 560.0);
+            final minEditor = maxEditor < 340.0 ? maxEditor : 340.0;
             final editorWidth = (constraints.maxWidth * 0.42).clamp(
               minEditor,
               maxEditor,
@@ -149,6 +157,8 @@ class _PlatformLabViewState extends State<PlatformLabView> {
                       : _CenterEditorColumn(
                           viewModel: vm,
                           group: activeGroup,
+                          mergeMenuController: _mergeMenuController,
+                          onMenuStateChanged: widget.onMenuStateChanged,
                           contextHintController: _contextHintController,
                           tgCaptionController: _tgCaptionController,
                           igCaptionController: _igCaptionController,
@@ -194,9 +204,11 @@ class _GroupReel extends StatelessWidget {
       child: Column(
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 10),
+            padding: const EdgeInsets.fromLTRB(6, 16, 6, 10),
             child: Text(
               l10n.groupsLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: textTheme.labelSmall?.copyWith(
                 color: scheme.onSurfaceVariant,
                 fontWeight: FontWeight.w700,
@@ -230,6 +242,9 @@ class _GroupReel extends StatelessWidget {
                               group.title,
                               group.mediaIds.length,
                             );
+                      final semanticLabel = hasDup
+                          ? '$tooltip · ${l10n.duplicatePhotoTooltip}'
+                          : tooltip;
 
                       return DragTarget<String>(
                         onWillAcceptWithDetails: (details) =>
@@ -245,7 +260,7 @@ class _GroupReel extends StatelessWidget {
                               borderRadius: AppRadii.mdBorder,
                               padding: const EdgeInsets.all(5),
                               tooltip: tooltip,
-                              semanticLabel: tooltip,
+                              semanticLabel: semanticLabel,
                               onTap: () => viewModel.selectGroup(group.id),
                               child: SizedBox(
                                 width: 62,
@@ -266,13 +281,15 @@ class _GroupReel extends StatelessWidget {
                                               color:
                                                   scheme.surfaceContainerHigh,
                                               child: Center(
-                                                child: Text(
-                                                  '¶',
-                                                  style: textTheme.titleMedium
-                                                      ?.copyWith(
-                                                        color: scheme
-                                                            .onSurfaceVariant,
-                                                      ),
+                                                child: ExcludeSemantics(
+                                                  child: Text(
+                                                    '¶',
+                                                    style: textTheme.titleMedium
+                                                        ?.copyWith(
+                                                          color: scheme
+                                                              .onSurfaceVariant,
+                                                        ),
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -283,7 +300,7 @@ class _GroupReel extends StatelessWidget {
                                       child: DecoratedBox(
                                         decoration: BoxDecoration(
                                           color: scheme.scrim.withValues(
-                                            alpha: 0.72,
+                                            alpha: 0.76,
                                           ),
                                           borderRadius: AppRadii.pillBorder,
                                         ),
@@ -296,6 +313,8 @@ class _GroupReel extends StatelessWidget {
                                             group.mediaIds.isEmpty
                                                 ? l10n.groupTextShort
                                                 : '${group.mediaIds.length}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                             style: textTheme.labelSmall
                                                 ?.copyWith(
                                                   color: semantic.photoPaper,
@@ -309,25 +328,33 @@ class _GroupReel extends StatelessWidget {
                                       Positioned(
                                         top: 3,
                                         right: 3,
-                                        child: Tooltip(
-                                          message: l10n.duplicatePhotoTooltip,
+                                        child: ExcludeSemantics(
                                           child: DecoratedBox(
                                             decoration: BoxDecoration(
                                               color: semantic.warning,
-                                              shape: BoxShape.circle,
+                                              borderRadius: AppRadii.pillBorder,
                                             ),
-                                            child: SizedBox(
-                                              width: 16,
-                                              height: 16,
-                                              child: Center(
-                                                child: Text(
-                                                  '!',
-                                                  style: textTheme.labelSmall
-                                                      ?.copyWith(
-                                                        color: scheme.onPrimary,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                      ),
+                                            child: ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                minWidth: 16,
+                                                minHeight: 16,
+                                              ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 4,
+                                                    ),
+                                                child: Center(
+                                                  child: Text(
+                                                    '!',
+                                                    style: textTheme.labelSmall
+                                                        ?.copyWith(
+                                                          color: semantic
+                                                              .onWarning,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                        ),
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -354,6 +381,8 @@ class _CenterEditorColumn extends StatelessWidget {
   const _CenterEditorColumn({
     required this.viewModel,
     required this.group,
+    required this.mergeMenuController,
+    this.onMenuStateChanged,
     required this.contextHintController,
     required this.tgCaptionController,
     required this.igCaptionController,
@@ -365,6 +394,8 @@ class _CenterEditorColumn extends StatelessWidget {
 
   final StudioViewModel viewModel;
   final PostGroup group;
+  final MenuController mergeMenuController;
+  final void Function(MenuController controller, bool open)? onMenuStateChanged;
   final TextEditingController contextHintController;
   final TextEditingController tgCaptionController;
   final TextEditingController igCaptionController;
@@ -398,6 +429,57 @@ class _CenterEditorColumn extends StatelessWidget {
         (exifText.isNotEmpty ||
             activePhoto.exif.hasGps ||
             (activePhoto.isDuplicate && activePhoto.duplicateNote != null));
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final highScale = textScale > 1.3;
+    final filmstripHeight = 82.0 + ((textScale - 1.0).clamp(0.0, 1.0) * 18.0);
+
+    final lockedBadge = (group.isManualLocked && hasMedia)
+        ? FpSelectableTile(
+            key: const Key('btn_unlock_groups'),
+            borderRadius: AppRadii.pillBorder,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            tooltip: l10n.tooltipUnlockGroups,
+            semanticLabel: l10n.tooltipUnlockGroups,
+            onTap: viewModel.unlockManualGroupsAndRecluster,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  Icons.lock_outline_rounded,
+                  size: 13,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    l10n.groupLockedBadge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        : null;
+
+    final statusBadge = FpStatusBadge(label: statusText, tone: statusTone);
+    final sensitivitySlider = Semantics(
+      label: l10n.autoGroupSliderSemantics,
+      child: Slider(
+        key: const Key('sensitivity_slider'),
+        min: 0.50,
+        max: 0.95,
+        divisions: 45,
+        value: viewModel.settings.clusteringSensitivity,
+        semanticFormatterCallback: (value) =>
+            l10n.autoGroupPercent((value * 100).round()),
+        onChanged: viewModel.setSensitivity,
+      ),
+    );
 
     return ColoredBox(
       color: scheme.surfaceContainerLow,
@@ -406,11 +488,8 @@ class _CenterEditorColumn extends StatelessWidget {
           // Header: timestamp + group title + locked/status badges
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: <Widget>[
-                Expanded(
-                  child: Column(
+            child: highScale
+                ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
@@ -420,54 +499,64 @@ class _CenterEditorColumn extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        group.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (group.isManualLocked && hasMedia) ...<Widget>[
-                  const SizedBox(width: 6),
-                  FpSelectableTile(
-                    key: const Key('btn_unlock_groups'),
-                    borderRadius: AppRadii.pillBorder,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    tooltip: l10n.tooltipUnlockGroups,
-                    semanticLabel: l10n.tooltipUnlockGroups,
-                    onTap: viewModel.unlockManualGroupsAndRecluster,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(
-                          Icons.lock_outline_rounded,
-                          size: 13,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          l10n.groupLockedBadge,
-                          style: textTheme.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          group.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurface,
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[?lockedBadge, statusBadge],
+                      ),
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              formatGroupTime(l10n, group),
+                              style: textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                group.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (lockedBadge != null) ...<Widget>[
+                        const SizedBox(width: 6),
+                        Flexible(flex: 0, child: lockedBadge),
                       ],
-                    ),
+                      const SizedBox(width: 8),
+                      Flexible(flex: 0, child: statusBadge),
+                    ],
                   ),
-                ],
-                const SizedBox(width: 8),
-                FpStatusBadge(label: statusText, tone: statusTone),
-              ],
-            ),
           ),
 
           // Scrollable editor body
@@ -478,45 +567,62 @@ class _CenterEditorColumn extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   // Sensitivity slider row
-                  Row(
-                    children: <Widget>[
-                      Text(
-                        l10n.autoGroupLabel,
-                        style: textTheme.labelMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
+                  if (highScale)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: <Widget>[
+                            Text(
+                              l10n.autoGroupLabel,
+                              style: textTheme.labelMedium?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            FpStatusBadge(
+                              label: l10n.autoGroupPercent(
+                                (viewModel.settings.clusteringSensitivity * 100)
+                                    .round(),
+                              ),
+                              showDot: false,
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      FpStatusBadge(
-                        label: l10n.autoGroupPercent(
-                          (viewModel.settings.clusteringSensitivity * 100)
-                              .round(),
-                        ),
-                        showDot: false,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Semantics(
-                          label: l10n.autoGroupSliderSemantics,
-                          child: Slider(
-                            key: const Key('sensitivity_slider'),
-                            min: 0.50,
-                            max: 0.95,
-                            divisions: 45,
-                            value: viewModel.settings.clusteringSensitivity,
-                            onChanged: viewModel.setSensitivity,
+                        sensitivitySlider,
+                      ],
+                    )
+                  else
+                    Row(
+                      children: <Widget>[
+                        Text(
+                          l10n.autoGroupLabel,
+                          style: textTheme.labelMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
+                        const SizedBox(width: 8),
+                        FpStatusBadge(
+                          label: l10n.autoGroupPercent(
+                            (viewModel.settings.clusteringSensitivity * 100)
+                                .round(),
+                          ),
+                          showDot: false,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: sensitivitySlider),
+                      ],
+                    ),
 
                   // Filmstrip + photo tools + IG frame controls (when group has media)
                   if (hasMedia && activePhoto != null) ...<Widget>[
                     const SizedBox(height: 8),
                     SizedBox(
-                      height: 82,
+                      height: filmstripHeight,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: photos.length,
@@ -527,11 +633,16 @@ class _CenterEditorColumn extends StatelessWidget {
                           final isSelected = photo.id == activePhoto.id;
                           final isCover =
                               photo.id == viewModel.coverPhotoOf(group)?.id;
+                          final thumbLabel = <String>[
+                            photo.fileName,
+                            if (isCover) l10n.actionCover,
+                            if (photo.isDuplicate) l10n.duplicateBadge,
+                          ].join(' · ');
 
                           Widget buildThumb({required bool isFeedback}) {
                             return SizedBox(
                               width: 102,
-                              height: 74,
+                              height: filmstripHeight - 8,
                               child: ClipRRect(
                                 borderRadius: AppRadii.smBorder,
                                 child: Stack(
@@ -547,24 +658,28 @@ class _CenterEditorColumn extends StatelessWidget {
                                       Positioned(
                                         top: 4,
                                         left: 4,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: scheme.scrim.withValues(
-                                              alpha: 0.72,
+                                        child: ExcludeSemantics(
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: scheme.scrim.withValues(
+                                                alpha: 0.76,
+                                              ),
+                                              borderRadius: AppRadii.pillBorder,
                                             ),
-                                            borderRadius: AppRadii.pillBorder,
-                                          ),
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 5,
-                                              vertical: 1,
-                                            ),
-                                            child: Text(
-                                              '★',
-                                              style: textTheme.labelSmall
-                                                  ?.copyWith(
-                                                    color: semantic.photoPaper,
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 5,
+                                                    vertical: 1,
                                                   ),
+                                              child: Text(
+                                                '★',
+                                                style: textTheme.labelSmall
+                                                    ?.copyWith(
+                                                      color:
+                                                          semantic.photoPaper,
+                                                    ),
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -573,23 +688,27 @@ class _CenterEditorColumn extends StatelessWidget {
                                       Positioned(
                                         left: 4,
                                         bottom: 4,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: semantic.warning,
-                                            borderRadius: AppRadii.xsBorder,
-                                          ),
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 5,
-                                              vertical: 1,
+                                        child: ExcludeSemantics(
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: semantic.warning,
+                                              borderRadius: AppRadii.xsBorder,
                                             ),
-                                            child: Text(
-                                              l10n.duplicateBadgeShort,
-                                              style: textTheme.labelSmall
-                                                  ?.copyWith(
-                                                    color: scheme.onPrimary,
-                                                    fontWeight: FontWeight.w700,
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 5,
+                                                    vertical: 1,
                                                   ),
+                                              child: Text(
+                                                l10n.duplicateBadgeShort,
+                                                style: textTheme.labelSmall
+                                                    ?.copyWith(
+                                                      color: semantic.onWarning,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -614,7 +733,7 @@ class _CenterEditorColumn extends StatelessWidget {
                                 borderRadius: AppRadii.smBorder,
                                 padding: const EdgeInsets.all(2),
                                 tooltip: l10n.photoDragTooltip(photo.fileName),
-                                semanticLabel: photo.fileName,
+                                semanticLabel: thumbLabel,
                                 onTap: () =>
                                     viewModel.selectPhoto(group.id, photo.id),
                                 child: buildThumb(isFeedback: false),
@@ -748,6 +867,15 @@ class _CenterEditorColumn extends StatelessWidget {
                           Tooltip(
                             message: l10n.tooltipMergeGroup,
                             child: MenuAnchor(
+                              controller: mergeMenuController,
+                              onOpen: () => onMenuStateChanged?.call(
+                                mergeMenuController,
+                                true,
+                              ),
+                              onClose: () => onMenuStateChanged?.call(
+                                mergeMenuController,
+                                false,
+                              ),
                               menuChildren: <Widget>[
                                 for (final target in otherGroups)
                                   MenuItemButton(
@@ -946,15 +1074,17 @@ class _CenterEditorColumn extends StatelessWidget {
 
                   // Publish to section
                   const SizedBox(height: 14),
-                  Row(
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          l10n.publishToLabel,
-                          style: textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onSurface,
-                          ),
+                      Text(
+                        l10n.publishToLabel,
+                        style: textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
                         ),
                       ),
                       if (!viewModel.isLivePublishEnabled)
@@ -1051,59 +1181,51 @@ class _CenterEditorColumn extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: Semantics(
-                                label: l10n.aiStyleSemantics,
-                                child: InputDecorator(
-                                  decoration: const InputDecoration(
-                                    contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
+                        Builder(
+                          builder: (context) {
+                            final styleDropdown = Semantics(
+                              label: l10n.aiStyleSemantics,
+                              child: InputDecorator(
+                                decoration: const InputDecoration(
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
                                   ),
-                                  child: DropdownButtonHideUnderline(
-                                    child: DropdownButton<CaptionStylePreset>(
-                                      key: const Key('dropdown_ai_style'),
-                                      value: group.stylePreset,
-                                      isDense: true,
-                                      isExpanded: true,
-                                      style: textTheme.bodyMedium?.copyWith(
-                                        color: scheme.onSurface,
-                                      ),
-                                      onChanged: (preset) {
-                                        if (preset != null) {
-                                          viewModel.setStylePreset(preset);
-                                        }
-                                      },
-                                      items:
-                                          <
-                                            DropdownMenuItem<CaptionStylePreset>
-                                          >[
-                                            for (final preset
-                                                in CaptionStylePreset.values)
-                                              DropdownMenuItem<
-                                                CaptionStylePreset
-                                              >(
-                                                value: preset,
-                                                child: Text(
-                                                  stylePresetLabel(
-                                                    l10n,
-                                                    preset,
-                                                  ),
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              ),
-                                          ],
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<CaptionStylePreset>(
+                                    key: const Key('dropdown_ai_style'),
+                                    value: group.stylePreset,
+                                    isDense: true,
+                                    isExpanded: true,
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: scheme.onSurface,
                                     ),
+                                    onChanged: (preset) {
+                                      if (preset != null) {
+                                        viewModel.setStylePreset(preset);
+                                      }
+                                    },
+                                    items:
+                                        <DropdownMenuItem<CaptionStylePreset>>[
+                                          for (final preset
+                                              in CaptionStylePreset.values)
+                                            DropdownMenuItem<
+                                              CaptionStylePreset
+                                            >(
+                                              value: preset,
+                                              child: Text(
+                                                stylePresetLabel(l10n, preset),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                        ],
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            FilledButton.tonalIcon(
+                            );
+
+                            final generateBtn = FilledButton.tonalIcon(
                               key: const Key('btn_generate_ai'),
                               onPressed: viewModel.aiLoading
                                   ? null
@@ -1114,7 +1236,7 @@ class _CenterEditorColumn extends StatelessWidget {
                                   ? SizedBox(
                                       width: 14,
                                       height: 14,
-                                      child: CircularProgressIndicator(
+                                      child: FpCircularProgress(
                                         strokeWidth: 2,
                                         color: scheme.onSecondaryContainer,
                                       ),
@@ -1128,8 +1250,27 @@ class _CenterEditorColumn extends StatelessWidget {
                                     ? l10n.actionGeneratingAi
                                     : l10n.actionGenerateAi,
                               ),
-                            ),
-                          ],
+                            );
+
+                            if (highScale) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  styleDropdown,
+                                  const SizedBox(height: 8),
+                                  generateBtn,
+                                ],
+                              );
+                            }
+
+                            return Row(
+                              children: <Widget>[
+                                Expanded(child: styleDropdown),
+                                const SizedBox(width: 8),
+                                generateBtn,
+                              ],
+                            );
+                          },
                         ),
                         const SizedBox(height: 8),
                         TextField(
@@ -1167,6 +1308,7 @@ class _CenterEditorColumn extends StatelessWidget {
                   const SizedBox(height: 14),
                   FpSegmentedPill<PlatformKind>(
                     key: const Key('channel_switcher_editor'),
+                    semanticLabel: l10n.previewChannelSwitcherSemantics,
                     expand: true,
                     compact: true,
                     selected: channel,
@@ -1350,46 +1492,43 @@ class _CenterEditorColumn extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: <Widget>[
                             Expanded(
-                              child: Semantics(
-                                label: l10n.pinBoardSemantics,
-                                child: InputDecorator(
-                                  decoration: InputDecoration(
-                                    labelText: l10n.pinBoardSemantics,
-                                  ),
-                                  child: DropdownButtonHideUnderline(
-                                    child: DropdownButton<String>(
-                                      key: const Key('dropdown_pin_board'),
-                                      value:
-                                          viewModel.hasValidBoard(
-                                            pinDraft?.boardId,
-                                          )
-                                          ? pinDraft!.boardId
-                                          : null,
-                                      hint: Text(
-                                        l10n.pinBoardSemantics,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      isDense: true,
-                                      isExpanded: true,
-                                      style: textTheme.bodyMedium?.copyWith(
-                                        color: scheme.onSurface,
-                                      ),
-                                      onChanged: (boardId) {
-                                        if (boardId != null) {
-                                          viewModel.updateDraftBoard(boardId);
-                                        }
-                                      },
-                                      items: <DropdownMenuItem<String>>[
-                                        for (final board in viewModel.boards)
-                                          DropdownMenuItem<String>(
-                                            value: board.id,
-                                            child: Text(
-                                              board.name,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                      ],
+                              child: InputDecorator(
+                                decoration: InputDecoration(
+                                  labelText: l10n.pinBoardSemantics,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    key: const Key('dropdown_pin_board'),
+                                    value:
+                                        viewModel.hasValidBoard(
+                                          pinDraft?.boardId,
+                                        )
+                                        ? pinDraft!.boardId
+                                        : null,
+                                    hint: Text(
+                                      l10n.pinBoardSemantics,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
+                                    isDense: true,
+                                    isExpanded: true,
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: scheme.onSurface,
+                                    ),
+                                    onChanged: (boardId) {
+                                      if (boardId != null) {
+                                        viewModel.updateDraftBoard(boardId);
+                                      }
+                                    },
+                                    items: <DropdownMenuItem<String>>[
+                                      for (final board in viewModel.boards)
+                                        DropdownMenuItem<String>(
+                                          value: board.id,
+                                          child: Text(
+                                            board.name,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -1410,7 +1549,7 @@ class _CenterEditorColumn extends StatelessWidget {
                                     ? SizedBox(
                                         width: 16,
                                         height: 16,
-                                        child: CircularProgressIndicator(
+                                        child: FpCircularProgress(
                                           strokeWidth: 2,
                                           color: scheme.primary,
                                         ),
@@ -1513,55 +1652,59 @@ class _AiProgressStrip extends StatelessWidget {
         ? baseLabel
         : '$otherGroupTitle · $baseLabel';
 
-    return DecoratedBox(
-      key: const Key('ai_progress_banner'),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: AppRadii.smBorder,
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurface,
-                      fontWeight: FontWeight.w600,
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        key: const Key('ai_progress_banner'),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainer,
+          borderRadius: AppRadii.smBorder,
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                TextButton(
-                  key: const Key('btn_cancel_ai'),
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(0, 28),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  const SizedBox(width: 6),
+                  TextButton(
+                    key: const Key('btn_cancel_ai'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      minimumSize: const Size(0, 28),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: viewModel.cancelAiGeneration,
+                    child: Text(l10n.actionCancel),
                   ),
-                  onPressed: viewModel.cancelAiGeneration,
-                  child: Text(l10n.actionCancel),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: AppRadii.pillBorder,
-              child: LinearProgressIndicator(
-                minHeight: 4,
-                value: value,
-                semanticsLabel: label,
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: AppRadii.pillBorder,
+                child: FpLinearProgress(
+                  minHeight: 4,
+                  value: value,
+                  semanticsLabel: label,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1580,44 +1723,48 @@ class _AiErrorStrip extends StatelessWidget {
     final scheme = context.colorScheme;
     final textTheme = context.textTheme;
 
-    return DecoratedBox(
-      key: const Key('ai_error_banner'),
-      decoration: BoxDecoration(
-        color: scheme.errorContainer,
-        borderRadius: AppRadii.smBorder,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-        child: Row(
-          children: <Widget>[
-            Icon(
-              Icons.error_outline_rounded,
-              size: 16,
-              color: scheme.onErrorContainer,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                message,
-                style: textTheme.bodySmall?.copyWith(
-                  color: scheme.onErrorContainer,
-                ),
-              ),
-            ),
-            IconButton(
-              key: const Key('btn_dismiss_ai_error'),
-              tooltip: l10n.actionDismiss,
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              onPressed: onDismiss,
-              icon: Icon(
-                Icons.close_rounded,
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        key: const Key('ai_error_banner'),
+        decoration: BoxDecoration(
+          color: scheme.errorContainer,
+          borderRadius: AppRadii.smBorder,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+          child: Row(
+            children: <Widget>[
+              Icon(
+                Icons.error_outline_rounded,
                 size: 16,
                 color: scheme.onErrorContainer,
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  message,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: scheme.onErrorContainer,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: const Key('btn_dismiss_ai_error'),
+                tooltip: l10n.actionDismiss,
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                onPressed: onDismiss,
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: scheme.onErrorContainer,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1689,6 +1836,111 @@ class _PublishSendBar extends StatelessWidget {
             '${platformLabel(l10n, platform)}: ${deliveryDetailText(l10n, viewModel, group, platform, target)}',
     ];
 
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final deliveryPills = Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        for (final platform in eligible)
+          Builder(
+            builder: (context) {
+              final targetState = run?.targets[platform];
+              final targetStatus = targetState?.status;
+              final detail = deliveryDetailText(
+                l10n,
+                viewModel,
+                group,
+                platform,
+                targetState,
+              );
+              final Color iconColor;
+              Widget? trailing;
+              if (targetStatus == PublishTargetStatus.published) {
+                iconColor = semantic.ok;
+                trailing = Icon(
+                  Icons.check_rounded,
+                  size: 13,
+                  color: semantic.ok,
+                );
+              } else if (targetStatus == PublishTargetStatus.partialFailed) {
+                iconColor = semantic.warning;
+                trailing = Icon(
+                  Icons.warning_amber_rounded,
+                  size: 13,
+                  color: semantic.warning,
+                );
+              } else if (targetStatus != null && targetStatus.canRetry) {
+                iconColor = scheme.error;
+                trailing = Icon(
+                  Icons.error_outline_rounded,
+                  size: 13,
+                  color: scheme.error,
+                );
+              } else if (targetStatus != null && targetStatus.isInFlight) {
+                iconColor = scheme.primary;
+                trailing = SizedBox(
+                  width: 11,
+                  height: 11,
+                  child: FpCircularProgress(
+                    strokeWidth: 1.8,
+                    color: scheme.primary,
+                  ),
+                );
+              } else {
+                iconColor = scheme.onSurfaceVariant;
+              }
+
+              return Semantics(
+                label: detail,
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: detail,
+                  excludeFromSemantics: true,
+                  child: DecoratedBox(
+                    key: Key('delivery_status_${platform.name}'),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainer,
+                      borderRadius: AppRadii.pillBorder,
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            platformIcon(platform),
+                            size: 15,
+                            color: iconColor,
+                          ),
+                          if (trailing != null) ...<Widget>[
+                            const SizedBox(width: 4),
+                            trailing,
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
+    );
+
+    final cancelPublishBtn =
+        (status == GroupStatusKind.sending && viewModel.isPublishingActiveGroup)
+        ? TextButton(
+            key: const Key('btn_cancel_publish'),
+            onPressed: viewModel.cancelActivePublish,
+            child: Text(l10n.actionCancel),
+          )
+        : null;
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
@@ -1703,25 +1955,29 @@ class _PublishSendBar extends StatelessWidget {
             if (failedDetails.isNotEmpty) ...<Widget>[
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Tooltip(
-                  message: failedDetails.join('\n'),
-                  child: DecoratedBox(
-                    key: const Key('publish_error_strip'),
-                    decoration: BoxDecoration(
-                      color: scheme.errorContainer,
-                      borderRadius: AppRadii.smBorder,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
+                child: Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Tooltip(
+                    message: failedDetails.join('\n'),
+                    child: DecoratedBox(
+                      key: const Key('publish_error_strip'),
+                      decoration: BoxDecoration(
+                        color: scheme.errorContainer,
+                        borderRadius: AppRadii.smBorder,
                       ),
-                      child: Text(
-                        failedDetails.join(' · '),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.textTheme.bodySmall?.copyWith(
-                          color: scheme.onErrorContainer,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        child: Text(
+                          failedDetails.join(' · '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textTheme.bodySmall?.copyWith(
+                            color: scheme.onErrorContainer,
+                          ),
                         ),
                       ),
                     ),
@@ -1729,117 +1985,34 @@ class _PublishSendBar extends StatelessWidget {
                 ),
               ),
             ],
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
+            if (textScale > 1.3)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  deliveryPills,
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
-                    children: <Widget>[
-                      for (final platform in eligible)
-                        Builder(
-                          builder: (context) {
-                            final targetState = run?.targets[platform];
-                            final targetStatus = targetState?.status;
-                            final detail = deliveryDetailText(
-                              l10n,
-                              viewModel,
-                              group,
-                              platform,
-                              targetState,
-                            );
-                            final Color iconColor;
-                            Widget? trailing;
-                            if (targetStatus == PublishTargetStatus.published) {
-                              iconColor = semantic.ok;
-                              trailing = Icon(
-                                Icons.check_rounded,
-                                size: 13,
-                                color: semantic.ok,
-                              );
-                            } else if (targetStatus ==
-                                PublishTargetStatus.partialFailed) {
-                              iconColor = semantic.warning;
-                              trailing = Icon(
-                                Icons.warning_amber_rounded,
-                                size: 13,
-                                color: semantic.warning,
-                              );
-                            } else if (targetStatus != null &&
-                                targetStatus.canRetry) {
-                              iconColor = scheme.error;
-                              trailing = Icon(
-                                Icons.error_outline_rounded,
-                                size: 13,
-                                color: scheme.error,
-                              );
-                            } else if (targetStatus != null &&
-                                targetStatus.isInFlight) {
-                              iconColor = scheme.primary;
-                              trailing = SizedBox(
-                                width: 11,
-                                height: 11,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 1.8,
-                                  color: scheme.primary,
-                                ),
-                              );
-                            } else {
-                              iconColor = scheme.onSurfaceVariant;
-                            }
-
-                            return Tooltip(
-                              message: detail,
-                              child: DecoratedBox(
-                                key: Key('delivery_status_${platform.name}'),
-                                decoration: BoxDecoration(
-                                  color: scheme.surfaceContainer,
-                                  borderRadius: AppRadii.pillBorder,
-                                  border: Border.all(
-                                    color: scheme.outlineVariant,
-                                  ),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 5,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      Icon(
-                                        platformIcon(platform),
-                                        size: 15,
-                                        color: iconColor,
-                                      ),
-                                      if (trailing != null) ...<Widget>[
-                                        const SizedBox(width: 4),
-                                        trailing,
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                    ],
+                    children: <Widget>[?cancelPublishBtn, actionButton],
                   ),
-                ),
-                const SizedBox(width: 10),
-                if (status == GroupStatusKind.sending &&
-                    viewModel.isPublishingActiveGroup) ...<Widget>[
-                  TextButton(
-                    key: const Key('btn_cancel_publish'),
-                    onPressed: viewModel.cancelActivePublish,
-                    child: Text(l10n.actionCancel),
-                  ),
-                  const SizedBox(width: 6),
                 ],
-                actionButton,
-              ],
-            ),
+              )
+            else
+              Row(
+                children: <Widget>[
+                  Expanded(child: deliveryPills),
+                  const SizedBox(width: 10),
+                  if (cancelPublishBtn != null) ...<Widget>[
+                    cancelPublishBtn,
+                    const SizedBox(width: 6),
+                  ],
+                  actionButton,
+                ],
+              ),
           ],
         ),
       ),
@@ -1864,52 +2037,59 @@ class _TelegramOversizedBanner extends StatelessWidget {
     final names = oversized.take(2).map((item) => item.fileName).join(', ');
     final suffix = oversized.length > 2 ? ' +${oversized.length - 2}' : '';
 
-    return DecoratedBox(
-      key: const Key('tg_oversized_banner'),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: AppRadii.smBorder,
-        border: Border.all(color: semantic.warning),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Icon(
-                  Icons.warning_amber_rounded,
-                  size: 16,
-                  color: semantic.warning,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    l10n.tgOversizedWarning(oversized.length, '$names$suffix'),
-                    style: context.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurface,
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        key: const Key('tg_oversized_banner'),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainer,
+          borderRadius: AppRadii.smBorder,
+          border: Border.all(color: semantic.warning),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    size: 16,
+                    color: semantic.warning,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l10n.tgOversizedWarning(
+                        oversized.length,
+                        '$names$suffix',
+                      ),
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurface,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            _InlineCheckbox(
-              key: const Key('checkbox_skip_oversized_originals'),
-              label: l10n.optionSkipOversizedOriginals,
-              value: viewModel.skipOversizedTelegramOriginals,
-              onChanged: viewModel.setSkipOversizedTelegramOriginals,
-            ),
-          ],
+                ],
+              ),
+              const SizedBox(height: 6),
+              _InlineCheckbox(
+                key: const Key('checkbox_skip_oversized_originals'),
+                label: l10n.optionSkipOversizedOriginals,
+                value: viewModel.skipOversizedTelegramOriginals,
+                onChanged: viewModel.setSkipOversizedTelegramOriginals,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _InlineCheckbox extends StatelessWidget {
+class _InlineCheckbox extends StatefulWidget {
   const _InlineCheckbox({
     super.key,
     required this.label,
@@ -1922,36 +2102,66 @@ class _InlineCheckbox extends StatelessWidget {
   final ValueChanged<bool> onChanged;
 
   @override
+  State<_InlineCheckbox> createState() => _InlineCheckboxState();
+}
+
+class _InlineCheckboxState extends State<_InlineCheckbox> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final textTheme = context.textTheme;
 
-    return InkWell(
-      borderRadius: AppRadii.xsBorder,
-      onTap: () => onChanged(!value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: Checkbox(
-                value: value,
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onChanged: (next) => onChanged(next ?? false),
+    return Semantics(
+      container: true,
+      checked: widget.value,
+      label: widget.label,
+      enabled: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: AppRadii.xsBorder,
+          border: _focused
+              ? Border.all(color: scheme.primary, width: 1.5)
+              : Border.all(color: Colors.transparent, width: 1.5),
+        ),
+        child: InkWell(
+          borderRadius: AppRadii.xsBorder,
+          onFocusChange: (focused) {
+            if (_focused != focused) setState(() => _focused = focused);
+          },
+          onTap: () => widget.onChanged(!widget.value),
+          child: ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  ExcludeFocus(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: Checkbox(
+                        value: widget.value,
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        onChanged: (next) => widget.onChanged(next ?? false),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      style: textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                style: textTheme.bodySmall?.copyWith(color: scheme.onSurface),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

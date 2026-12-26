@@ -120,7 +120,13 @@ class _FpSelectableTileState extends State<FpSelectableTile> {
               data: IconThemeData(color: foregroundColor),
               child: DefaultTextStyle.merge(
                 style: TextStyle(color: foregroundColor),
-                child: Padding(padding: widget.padding, child: widget.child),
+                child: Padding(
+                  padding: widget.padding,
+                  child: ExcludeSemantics(
+                    excluding: widget.semanticLabel != null,
+                    child: widget.child,
+                  ),
+                ),
               ),
             ),
           ),
@@ -139,10 +145,15 @@ class _FpSelectableTileState extends State<FpSelectableTile> {
     }
 
     if (widget.tooltip != null) {
-      tile = Tooltip(message: widget.tooltip!, child: tile);
+      tile = Tooltip(
+        message: widget.tooltip!,
+        excludeFromSemantics: widget.semanticLabel != null,
+        child: tile,
+      );
     }
 
     return Semantics(
+      container: true,
       button: true,
       selected: widget.selected,
       enabled: widget.enabled,

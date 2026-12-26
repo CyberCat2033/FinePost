@@ -26,8 +26,9 @@ class PlatformPreviewStage extends StatelessWidget {
     return FpStudioBackdrop(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isNarrow = constraints.maxWidth < 380;
-          final horizontalPad = isNarrow ? 10.0 : 20.0;
+          final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final isNarrow = constraints.maxWidth < 380 || textScale > 1.3;
+          final horizontalPad = constraints.maxWidth < 380 ? 10.0 : 20.0;
 
           return Padding(
             padding: EdgeInsets.symmetric(
@@ -37,11 +38,17 @@ class PlatformPreviewStage extends StatelessWidget {
             child: Column(
               children: <Widget>[
                 // Top preview header: channel title + Phone/Wide toggle
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Wrap(
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      Wrap(
                         spacing: 8,
+                        runSpacing: 2,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
                           Text(
@@ -59,25 +66,25 @@ class PlatformPreviewStage extends StatelessWidget {
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    FpSegmentedPill<PreviewDeviceMode>(
-                      key: const Key('device_mode_switcher'),
-                      compact: true,
-                      selected: device,
-                      onSelected: viewModel.setPreviewDevice,
-                      items: <FpSegmentItem<PreviewDeviceMode>>[
-                        FpSegmentItem<PreviewDeviceMode>(
-                          value: PreviewDeviceMode.phone,
-                          label: l10n.previewDevicePhone,
-                        ),
-                        FpSegmentItem<PreviewDeviceMode>(
-                          value: PreviewDeviceMode.wide,
-                          label: l10n.previewDeviceWide,
-                        ),
-                      ],
-                    ),
-                  ],
+                      FpSegmentedPill<PreviewDeviceMode>(
+                        key: const Key('device_mode_switcher'),
+                        semanticLabel: l10n.previewDeviceSwitcherSemantics,
+                        compact: true,
+                        selected: device,
+                        onSelected: viewModel.setPreviewDevice,
+                        items: <FpSegmentItem<PreviewDeviceMode>>[
+                          FpSegmentItem<PreviewDeviceMode>(
+                            value: PreviewDeviceMode.phone,
+                            label: l10n.previewDevicePhone,
+                          ),
+                          FpSegmentItem<PreviewDeviceMode>(
+                            value: PreviewDeviceMode.wide,
+                            label: l10n.previewDeviceWide,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 12),
 
@@ -189,10 +196,11 @@ class PlatformPreviewStage extends StatelessWidget {
                 const SizedBox(height: 12),
 
                 // Bottom Channel Switcher Pill
-                FittedBox(
-                  fit: BoxFit.scaleDown,
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
                   child: FpSegmentedPill<PlatformKind>(
                     key: const Key('channel_switcher_preview'),
+                    semanticLabel: l10n.previewChannelSwitcherSemantics,
                     compact: isNarrow,
                     selected: channel,
                     onSelected: viewModel.setPreviewChannel,
@@ -245,20 +253,30 @@ class _ProofAuthorRow extends StatelessWidget {
 
     return Row(
       children: <Widget>[
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: scheme.primaryContainer,
-            shape: BoxShape.circle,
-          ),
-          child: SizedBox(
+        ClipOval(
+          child: Image.asset(
+            'assets/branding/app_icon.png',
             width: 34,
             height: 34,
-            child: Center(
-              child: Text(
-                l10n.appLogoBadge,
-                style: textTheme.labelSmall?.copyWith(
-                  color: scheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w700,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.medium,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                shape: BoxShape.circle,
+              ),
+              child: SizedBox(
+                width: 34,
+                height: 34,
+                child: Center(
+                  child: Text(
+                    l10n.appLogoBadge,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: scheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -391,37 +409,45 @@ class _TelegramProofState extends State<_TelegramProof> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                InkWell(
-                  key: const Key('telegram_discussion_tile'),
-                  borderRadius: AppRadii.xsBorder,
-                  onTap: () => setState(
-                    () => _discussionExpanded = !_discussionExpanded,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 4,
+                Semantics(
+                  container: true,
+                  button: true,
+                  expanded: _discussionExpanded,
+                  label: l10n.previewDiscussionSummary(photos.length),
+                  child: InkWell(
+                    key: const Key('telegram_discussion_tile'),
+                    borderRadius: AppRadii.xsBorder,
+                    onTap: () => setState(
+                      () => _discussionExpanded = !_discussionExpanded,
                     ),
-                    child: Row(
-                      children: <Widget>[
-                        Icon(
-                          _discussionExpanded
-                              ? Icons.expand_more_rounded
-                              : Icons.chevron_right_rounded,
-                          size: 18,
-                          color: scheme.primary,
+                    child: ExcludeSemantics(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 4,
                         ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            l10n.previewDiscussionSummary(photos.length),
-                            style: textTheme.labelLarge?.copyWith(
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              _discussionExpanded
+                                  ? Icons.expand_more_rounded
+                                  : Icons.chevron_right_rounded,
+                              size: 18,
                               color: scheme.primary,
-                              fontWeight: FontWeight.w600,
                             ),
-                          ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                l10n.previewDiscussionSummary(photos.length),
+                                style: textTheme.labelLarge?.copyWith(
+                                  color: scheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -474,6 +500,30 @@ class _TelegramProofState extends State<_TelegramProof> {
                                           PlatformRules
                                               .telegramMaxFileSizeBytes;
                                       final semantic = context.semanticColors;
+                                      final textScale =
+                                          MediaQuery.textScalerOf(
+                                            context,
+                                          ).scale(14) /
+                                          14;
+                                      final fileSizeText = Text(
+                                        formatFileSizeMb(
+                                          l10n,
+                                          photo.fileSizeBytes,
+                                        ),
+                                        style: textTheme.labelSmall?.copyWith(
+                                          fontFamily: 'monospace',
+                                          color: isOversized
+                                              ? semantic.warning
+                                              : scheme.onSurfaceVariant,
+                                        ),
+                                      );
+                                      final oversizedBadge = isOversized
+                                          ? FpStatusBadge(
+                                              label: l10n.previewOversizedBadge,
+                                              tone: FpStatusTone.warning,
+                                              showDot: false,
+                                            )
+                                          : null;
                                       return DecoratedBox(
                                         decoration: BoxDecoration(
                                           color: scheme.surfaceContainer,
@@ -489,70 +539,117 @@ class _TelegramProofState extends State<_TelegramProof> {
                                             horizontal: 8,
                                             vertical: 6,
                                           ),
-                                          child: Row(
-                                            children: <Widget>[
-                                              Icon(
-                                                isOversized
-                                                    ? Icons
-                                                          .warning_amber_rounded
-                                                    : Icons
-                                                          .insert_drive_file_outlined,
-                                                size: 15,
-                                                color: isOversized
-                                                    ? semantic.warning
-                                                    : scheme.primary,
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Expanded(
-                                                child: Text(
-                                                  photo.fileName,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: textTheme.labelSmall
-                                                      ?.copyWith(
-                                                        fontFamily: 'monospace',
-                                                        decoration:
-                                                            isOversized &&
-                                                                skipOversized
-                                                            ? TextDecoration
-                                                                  .lineThrough
-                                                            : null,
-                                                        color:
-                                                            isOversized &&
-                                                                skipOversized
-                                                            ? scheme
-                                                                  .onSurfaceVariant
-                                                            : scheme.onSurface,
-                                                      ),
-                                                ),
-                                              ),
-                                              if (isOversized) ...<Widget>[
-                                                const SizedBox(width: 6),
-                                                FpStatusBadge(
-                                                  label: l10n
-                                                      .previewOversizedBadge,
-                                                  tone: FpStatusTone.warning,
-                                                  showDot: false,
-                                                ),
-                                              ],
-                                              const SizedBox(width: 6),
-                                              Text(
-                                                formatFileSizeMb(
-                                                  l10n,
-                                                  photo.fileSizeBytes,
-                                                ),
-                                                style: textTheme.labelSmall
-                                                    ?.copyWith(
-                                                      fontFamily: 'monospace',
+                                          child: textScale > 1.35
+                                              ? Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: <Widget>[
+                                                    Row(
+                                                      children: <Widget>[
+                                                        Icon(
+                                                          isOversized
+                                                              ? Icons
+                                                                    .warning_amber_rounded
+                                                              : Icons
+                                                                    .insert_drive_file_outlined,
+                                                          size: 15,
+                                                          color: isOversized
+                                                              ? semantic.warning
+                                                              : scheme.primary,
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 6,
+                                                        ),
+                                                        Expanded(
+                                                          child: Text(
+                                                            photo.fileName,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: textTheme.labelSmall?.copyWith(
+                                                              fontFamily:
+                                                                  'monospace',
+                                                              decoration:
+                                                                  isOversized &&
+                                                                      skipOversized
+                                                                  ? TextDecoration
+                                                                        .lineThrough
+                                                                  : null,
+                                                              color:
+                                                                  isOversized &&
+                                                                      skipOversized
+                                                                  ? scheme
+                                                                        .onSurfaceVariant
+                                                                  : scheme
+                                                                        .onSurface,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    const SizedBox(height: 4),
+                                                    Wrap(
+                                                      spacing: 6,
+                                                      runSpacing: 4,
+                                                      crossAxisAlignment:
+                                                          WrapCrossAlignment
+                                                              .center,
+                                                      children: <Widget>[
+                                                        ?oversizedBadge,
+                                                        fileSizeText,
+                                                      ],
+                                                    ),
+                                                  ],
+                                                )
+                                              : Row(
+                                                  children: <Widget>[
+                                                    Icon(
+                                                      isOversized
+                                                          ? Icons
+                                                                .warning_amber_rounded
+                                                          : Icons
+                                                                .insert_drive_file_outlined,
+                                                      size: 15,
                                                       color: isOversized
                                                           ? semantic.warning
-                                                          : scheme
-                                                                .onSurfaceVariant,
+                                                          : scheme.primary,
                                                     ),
-                                              ),
-                                            ],
-                                          ),
+                                                    const SizedBox(width: 6),
+                                                    Expanded(
+                                                      child: Text(
+                                                        photo.fileName,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: textTheme.labelSmall?.copyWith(
+                                                          fontFamily:
+                                                              'monospace',
+                                                          decoration:
+                                                              isOversized &&
+                                                                  skipOversized
+                                                              ? TextDecoration
+                                                                    .lineThrough
+                                                              : null,
+                                                          color:
+                                                              isOversized &&
+                                                                  skipOversized
+                                                              ? scheme
+                                                                    .onSurfaceVariant
+                                                              : scheme
+                                                                    .onSurface,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (oversizedBadge !=
+                                                        null) ...<Widget>[
+                                                      const SizedBox(width: 6),
+                                                      oversizedBadge,
+                                                    ],
+                                                    const SizedBox(width: 6),
+                                                    fileSizeText,
+                                                  ],
+                                                ),
                                         ),
                                       );
                                     },
@@ -594,32 +691,10 @@ class _TelegramAlbumGrid extends StatelessWidget {
   final ValueChanged<String> onSelect;
 
   Widget _tile(BuildContext context, MediaItem photo) {
-    final scheme = context.colorScheme;
-    final isSelected = photo.id == activePhotoId;
-    return Material(
-      color: scheme.surfaceContainerHigh,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => onSelect(photo.id),
-        child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            MediaThumbnailImage(
-              media: photo,
-              fit: BoxFit.cover,
-              preferFullRes: true,
-            ),
-            if (isSelected)
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: scheme.primary, width: 2.5),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+    return _TelegramAlbumTile(
+      photo: photo,
+      isSelected: photo.id == activePhotoId,
+      onTap: () => onSelect(photo.id),
     );
   }
 
@@ -661,7 +736,7 @@ class _TelegramAlbumGrid extends StatelessWidget {
                                 IgnorePointer(
                                   child: ColoredBox(
                                     color: context.colorScheme.scrim.withValues(
-                                      alpha: 0.52,
+                                      alpha: 0.66,
                                     ),
                                     child: Center(
                                       child: Text(
@@ -754,52 +829,61 @@ class _InstagramProofState extends State<_InstagramProof> {
           ),
           const SizedBox(height: 10),
           // Swipeable framed artwork
-          GestureDetector(
-            key: const Key('instagram_swipe_stage'),
-            onHorizontalDragStart: (_) => _dragAccumulated = 0,
-            onHorizontalDragUpdate: (details) =>
-                _dragAccumulated += details.delta.dx,
-            onHorizontalDragEnd: (details) {
-              final velocity = details.primaryVelocity ?? 0;
-              if (velocity < -140 || _dragAccumulated < -32) {
-                widget.viewModel.stepPhoto(1);
-              } else if (velocity > 140 || _dragAccumulated > 32) {
-                widget.viewModel.stepPhoto(-1);
-              }
-              _dragAccumulated = 0;
-            },
-            child: Stack(
-              children: <Widget>[
-                _InstagramFramedArtwork(
-                  media: activePhoto,
-                  cropMode: group.igCropMode,
-                  showGrid: widget.viewModel.showCropGrid,
-                ),
-                if (photos.length > 1)
-                  Positioned(
-                    top: 10,
-                    right: 10,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: scheme.scrim.withValues(alpha: 0.68),
-                        borderRadius: AppRadii.pillBorder,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
+          Semantics(
+            label: activePhoto.fileName,
+            onIncrease: photos.length > 1
+                ? () => widget.viewModel.stepPhoto(1)
+                : null,
+            onDecrease: photos.length > 1
+                ? () => widget.viewModel.stepPhoto(-1)
+                : null,
+            child: GestureDetector(
+              key: const Key('instagram_swipe_stage'),
+              onHorizontalDragStart: (_) => _dragAccumulated = 0,
+              onHorizontalDragUpdate: (details) =>
+                  _dragAccumulated += details.delta.dx,
+              onHorizontalDragEnd: (details) {
+                final velocity = details.primaryVelocity ?? 0;
+                if (velocity < -140 || _dragAccumulated < -32) {
+                  widget.viewModel.stepPhoto(1);
+                } else if (velocity > 140 || _dragAccumulated > 32) {
+                  widget.viewModel.stepPhoto(-1);
+                }
+                _dragAccumulated = 0;
+              },
+              child: Stack(
+                children: <Widget>[
+                  _InstagramFramedArtwork(
+                    media: activePhoto,
+                    cropMode: group.igCropMode,
+                    showGrid: widget.viewModel.showCropGrid,
+                  ),
+                  if (photos.length > 1)
+                    Positioned(
+                      top: 10,
+                      right: 10,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.scrim.withValues(alpha: 0.72),
+                          borderRadius: AppRadii.pillBorder,
                         ),
-                        child: Text(
-                          l10n.previewPhotoIndex(index + 1, photos.length),
-                          style: textTheme.labelSmall?.copyWith(
-                            color: semantic.photoPaper,
-                            fontWeight: FontWeight.w600,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            l10n.previewPhotoIndex(index + 1, photos.length),
+                            style: textTheme.labelSmall?.copyWith(
+                              color: semantic.photoPaper,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
           if (photos.length > 1) ...<Widget>[
@@ -1147,7 +1231,11 @@ class _PinterestProof extends StatelessWidget {
                       borderRadius: AppRadii.mdBorder,
                       child: SizedBox(
                         height: 112,
-                        child: Image.asset(related[i], fit: BoxFit.cover),
+                        child: Image.asset(
+                          related[i],
+                          fit: BoxFit.cover,
+                          excludeFromSemantics: true,
+                        ),
                       ),
                     ),
                   ),
@@ -1187,7 +1275,6 @@ class _PhotoPager extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final scheme = context.colorScheme;
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -1206,32 +1293,10 @@ class _PhotoPager extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 for (var i = 0; i < photos.length; i++)
-                  Tooltip(
-                    message: l10n.previewPhotoTooltip(i + 1),
-                    child: InkWell(
-                      onTap: () => onSelect(photos[i].id),
-                      customBorder: const CircleBorder(),
-                      child: SizedBox(
-                        width: 18,
-                        height: 24,
-                        child: Center(
-                          child: AnimatedContainer(
-                            duration: AppMotion.duration(
-                              context,
-                              AppMotion.fast,
-                            ),
-                            width: i == activeIndex ? 9 : 6,
-                            height: i == activeIndex ? 9 : 6,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: i == activeIndex
-                                  ? scheme.primary
-                                  : scheme.outline,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                  _PagerDot(
+                    active: i == activeIndex,
+                    tooltip: l10n.previewPhotoTooltip(i + 1),
+                    onTap: () => onSelect(photos[i].id),
                   ),
               ],
             ),
@@ -1245,6 +1310,139 @@ class _PhotoPager extends StatelessWidget {
           icon: const Icon(Icons.chevron_right_rounded, size: 20),
         ),
       ],
+    );
+  }
+}
+
+class _TelegramAlbumTile extends StatefulWidget {
+  const _TelegramAlbumTile({
+    required this.photo,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final MediaItem photo;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  State<_TelegramAlbumTile> createState() => _TelegramAlbumTileState();
+}
+
+class _TelegramAlbumTileState extends State<_TelegramAlbumTile> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final showRing = widget.isSelected || _focused;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: widget.isSelected,
+      label: widget.photo.fileName,
+      child: Material(
+        color: scheme.surfaceContainerHigh,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: widget.onTap,
+          onFocusChange: (focused) {
+            if (_focused != focused) setState(() => _focused = focused);
+          },
+          child: ExcludeSemantics(
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                MediaThumbnailImage(
+                  media: widget.photo,
+                  fit: BoxFit.cover,
+                  preferFullRes: true,
+                ),
+                if (showRing)
+                  IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: scheme.primary,
+                          width: _focused ? 3.0 : 2.5,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PagerDot extends StatefulWidget {
+  const _PagerDot({
+    required this.active,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final bool active;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  State<_PagerDot> createState() => _PagerDotState();
+}
+
+class _PagerDotState extends State<_PagerDot> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: widget.active,
+      label: widget.tooltip,
+      child: Tooltip(
+        message: widget.tooltip,
+        excludeFromSemantics: true,
+        child: InkWell(
+          onTap: widget.onTap,
+          onFocusChange: (focused) {
+            if (_focused != focused) setState(() => _focused = focused);
+          },
+          customBorder: const CircleBorder(),
+          child: ExcludeSemantics(
+            child: SizedBox(
+              width: 28,
+              height: 28,
+              child: Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: _focused
+                        ? Border.all(color: scheme.primary, width: 2)
+                        : null,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: AnimatedContainer(
+                      duration: AppMotion.duration(context, AppMotion.fast),
+                      width: widget.active ? 9 : 6,
+                      height: widget.active ? 9 : 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: widget.active ? scheme.primary : scheme.outline,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

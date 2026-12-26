@@ -28,7 +28,7 @@ fn call(f: JsonCall, data: Value) -> Value {
 fn round_trip_all_success_payloads_and_ordered_partial_failure() {
     assert_eq!(
         take(fp_version()),
-        json!({"ok":true,"data":{"version":"0.1.0","onnx_runtime":true,"cpu_only":true}})
+        json!({"ok":true,"data":{"version":env!("CARGO_PKG_VERSION"),"onnx_runtime":true,"cpu_only":true}})
     );
     let dir = tempdir().unwrap();
     let src = dir.path().join("кадр.png");

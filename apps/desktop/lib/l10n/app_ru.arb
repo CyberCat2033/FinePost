@@ -233,6 +233,7 @@
   "actionClose": "Закрыть",
   "shortcutNextPrevGroup": "Следующая / предыдущая группа",
   "shortcutNextPrevPhoto": "Следующее / предыдущее фото",
+  "shortcutFocusTraverse": "Переход фокуса по элементам",
   "shortcutCycleChannel": "Переключить канал превью",
   "shortcutFocusSearch": "Перейти в поиск",
   "shortcutGenerateAi": "Сгенерировать подписи ИИ",
@@ -298,5 +299,9 @@
   "noticePublishFailed": "Публикация не удалась — проверьте ошибки площадок ниже",
   "noticePublishCancelled": "Публикация отменена",
   "noticeBoardsSynced": "Загружено досок Pinterest: {count}",
-  "noticeBoardsSyncFailed": "Не удалось обновить доски Pinterest: {reason}"
+  "noticeBoardsSyncFailed": "Не удалось обновить доски Pinterest: {reason}",
+  "previewChannelSwitcherSemantics": "Площадка предпросмотра",
+  "previewDeviceSwitcherSemantics": "Режим предпросмотра",
+  "settingsCanvasSemantics": "Режим цвета холста",
+  "settingsBrightnessSemantics": "Яркость темы"
 }

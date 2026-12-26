@@ -789,6 +789,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get shortcutNextPrevPhoto => 'Следующее / предыдущее фото';
 
   @override
+  String get shortcutFocusTraverse => 'Переход фокуса по элементам';
+
+  @override
   String get shortcutCycleChannel => 'Переключить канал превью';
 
   @override
@@ -1051,4 +1054,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String noticeBoardsSyncFailed(String reason) {
     return 'Не удалось обновить доски Pinterest: $reason';
   }
+
+  @override
+  String get previewChannelSwitcherSemantics => 'Площадка предпросмотра';
+
+  @override
+  String get previewDeviceSwitcherSemantics => 'Режим предпросмотра';
+
+  @override
+  String get settingsCanvasSemantics => 'Режим цвета холста';
+
+  @override
+  String get settingsBrightnessSemantics => 'Яркость темы';
 }

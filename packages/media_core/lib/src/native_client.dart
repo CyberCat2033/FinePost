@@ -24,6 +24,9 @@ Iterable<String> _libraries(String? explicit) sync* {
         ];
   final bin = p.dirname(Platform.resolvedExecutable);
   for (final name in names) {
+    if (Platform.isMacOS) {
+      yield p.normalize(p.join(bin, '..', 'Frameworks', name));
+    }
     yield p.join(bin, 'lib', name);
     yield p.join(bin, name);
     var dir = Directory.current;

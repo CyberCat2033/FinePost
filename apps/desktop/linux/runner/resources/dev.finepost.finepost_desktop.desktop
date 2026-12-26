@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=FinePost
+GenericName=Photo & Post Publisher
+Comment=Local-first desktop photo and post publishing studio for Telegram, Instagram, and Pinterest
+Exec=finepost_desktop %F
+Icon=dev.finepost.finepost_desktop
+Terminal=false
+Categories=Graphics;Photography;
+Keywords=photo;photography;telegram;instagram;pinterest;publish;exif;ollama;
+StartupNotify=true
+StartupWMClass=dev.finepost.finepost_desktop

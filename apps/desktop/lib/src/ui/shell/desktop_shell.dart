@@ -32,10 +32,30 @@ class DesktopShell extends StatefulWidget {
 class _DesktopShellState extends State<DesktopShell> {
   final FocusNode _shellFocusNode = FocusNode(debugLabel: 'desktop_shell');
   final FocusNode _searchFocusNode = FocusNode(debugLabel: 'search_input');
+  final MenuController _importMenuController = MenuController();
   late final TextEditingController _searchController;
 
   int _lastHandledNoticeSeq = 0;
   bool _shortcutsDialogOpen = false;
+  final Set<MenuController> _openChildMenus = <MenuController>{};
+
+  void _handleChildMenuStateChanged(MenuController controller, bool open) {
+    if (open) {
+      _openChildMenus.add(controller);
+    } else {
+      _openChildMenus.remove(controller);
+    }
+  }
+
+  bool _isAnyMenuOpen() {
+    if (_importMenuController.isOpen) return true;
+    _openChildMenus.removeWhere((menu) => !menu.isOpen);
+    if (_openChildMenus.isNotEmpty) return true;
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    return ctx.widget is MenuItemButton ||
+        ctx.findAncestorWidgetOfExactType<MenuItemButton>() != null;
+  }
 
   @override
   void initState() {
@@ -113,10 +133,16 @@ class _DesktopShellState extends State<DesktopShell> {
 
   Future<void> _openShortcutsDialog() async {
     if (_shortcutsDialogOpen || !mounted) return;
+    final previousFocus = FocusManager.instance.primaryFocus;
     _shortcutsDialogOpen = true;
     await showShortcutsDialog(context);
     _shortcutsDialogOpen = false;
-    if (mounted) {
+    if (!mounted) return;
+    if (previousFocus != null &&
+        previousFocus.context != null &&
+        previousFocus.canRequestFocus) {
+      previousFocus.requestFocus();
+    } else {
       _shellFocusNode.requestFocus();
     }
   }
@@ -157,12 +183,29 @@ class _DesktopShellState extends State<DesktopShell> {
 
     final key = event.logicalKey;
     final keyboard = HardwareKeyboard.instance;
+    final isRepeat = event is KeyRepeatEvent;
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
     final hasModifier =
         keyboard.isControlPressed ||
         keyboard.isMetaPressed ||
         keyboard.isAltPressed;
 
     if (key == LogicalKeyboardKey.escape) {
+      if (_importMenuController.isOpen) {
+        _importMenuController.close();
+        return KeyEventResult.handled;
+      }
+      _openChildMenus.removeWhere((menu) => !menu.isOpen);
+      if (_openChildMenus.isNotEmpty) {
+        for (final menu in _openChildMenus.toList(growable: false)) {
+          menu.close();
+        }
+        _openChildMenus.clear();
+        return KeyEventResult.handled;
+      }
+      if (!isCurrentRoute) {
+        return KeyEventResult.ignored;
+      }
       if (_searchFocusNode.hasFocus) {
         widget.viewModel.setSearchQuery('');
         _searchController.clear();
@@ -185,6 +228,22 @@ class _DesktopShellState extends State<DesktopShell> {
       return KeyEventResult.ignored;
     }
 
+    if (!isCurrentRoute || _isAnyMenuOpen()) {
+      return KeyEventResult.ignored;
+    }
+
+    if (keyboard.isControlPressed &&
+        !keyboard.isMetaPressed &&
+        !keyboard.isAltPressed &&
+        key == LogicalKeyboardKey.tab &&
+        !isRepeat &&
+        widget.viewModel.section == AppSection.studio) {
+      widget.viewModel.cyclePreviewChannel(
+        delta: keyboard.isShiftPressed ? -1 : 1,
+      );
+      return KeyEventResult.handled;
+    }
+
     if (hasModifier) return KeyEventResult.ignored;
 
     // Never intercept single-character shortcuts while typing inside an input.
@@ -192,7 +251,6 @@ class _DesktopShellState extends State<DesktopShell> {
       return KeyEventResult.ignored;
     }
 
-    final isRepeat = event is KeyRepeatEvent;
     final isQuestion =
         event.character == '?' ||
         key == LogicalKeyboardKey.question ||
@@ -218,11 +276,30 @@ class _DesktopShellState extends State<DesktopShell> {
       return KeyEventResult.ignored;
     }
 
-    if (key == LogicalKeyboardKey.tab &&
-        !keyboard.isShiftPressed &&
-        !isRepeat) {
-      widget.viewModel.cyclePreviewChannel();
-      return KeyEventResult.handled;
+    if (!isRepeat) {
+      if (key == LogicalKeyboardKey.digit1 ||
+          key == LogicalKeyboardKey.numpad1) {
+        widget.viewModel.setPreviewChannel(PlatformKind.telegram);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.digit2 ||
+          key == LogicalKeyboardKey.numpad2) {
+        widget.viewModel.setPreviewChannel(PlatformKind.instagram);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.digit3 ||
+          key == LogicalKeyboardKey.numpad3) {
+        widget.viewModel.setPreviewChannel(PlatformKind.pinterest);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.bracketRight || event.character == ']') {
+        widget.viewModel.cyclePreviewChannel(delta: 1);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.bracketLeft || event.character == '[') {
+        widget.viewModel.cyclePreviewChannel(delta: -1);
+        return KeyEventResult.handled;
+      }
     }
 
     if (key == LogicalKeyboardKey.keyJ || key == LogicalKeyboardKey.arrowDown) {
@@ -281,10 +358,14 @@ class _DesktopShellState extends State<DesktopShell> {
             final isDynamic =
                 vm.settings.canvasMode ==
                 CanvasModePreference.dynamicMaterialYou;
+            final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+            final railWidth =
+                (78.0 + ((textScale - 1.0).clamp(0.0, 1.0) * 34.0))
+                    .roundToDouble();
 
             return Column(
               children: <Widget>[
-                // Top App Bar (56px)
+                // Top App Bar (min 56px; wraps cleanly at narrow width / 2x text scale)
                 DecoratedBox(
                   decoration: BoxDecoration(
                     color: scheme.surfaceContainerLow,
@@ -292,142 +373,289 @@ class _DesktopShellState extends State<DesktopShell> {
                       bottom: BorderSide(color: scheme.outlineVariant),
                     ),
                   ),
-                  child: SizedBox(
-                    height: 56,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
-                        final showAiPill = constraints.maxWidth >= 1040;
+                        final effectiveWidth =
+                            constraints.maxWidth / textScale.clamp(1.0, 2.0);
+                        final showAiPill = effectiveWidth >= 1040;
                         final showSectionTitle =
-                            constraints.maxWidth >= 980 &&
+                            effectiveWidth >= 980 &&
                             vm.section != AppSection.studio;
-                        final compactButtons = constraints.maxWidth < 940;
+                        final compactButtons = effectiveWidth < 940;
+                        final wrapTopBar = effectiveWidth < 740;
+
+                        final brandWidget = Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            ClipRRect(
+                              borderRadius: AppRadii.xsBorder,
+                              child: Image.asset(
+                                'assets/branding/app_icon.png',
+                                width: 28,
+                                height: 28,
+                                filterQuality: FilterQuality.medium,
+                                excludeFromSemantics: true,
+                                errorBuilder: (_, _, _) => DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: scheme.primary,
+                                    borderRadius: AppRadii.xsBorder,
+                                  ),
+                                  child: SizedBox(
+                                    width: 28,
+                                    height: 28,
+                                    child: Center(
+                                      child: Text(
+                                        l10n.appLogoBadge,
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: scheme.onPrimary,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              l10n.appName,
+                              style: textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onSurface,
+                              ),
+                            ),
+                          ],
+                        );
+
+                        final searchField = ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minWidth: 120,
+                            maxWidth: wrapTopBar
+                                ? (constraints.maxWidth - 28).clamp(
+                                    140.0,
+                                    260.0,
+                                  )
+                                : (compactButtons ? 190 : 250),
+                            minHeight: 36,
+                          ),
+                          child: TextField(
+                            key: const Key('search_input'),
+                            focusNode: _searchFocusNode,
+                            controller: _searchController,
+                            onChanged: vm.setSearchQuery,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurface,
+                            ),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              hintText: l10n.searchPlaceholder,
+                              hintStyle: textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              prefixIcon: Icon(
+                                Icons.search_rounded,
+                                size: 16,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 34,
+                                minHeight: 34,
+                              ),
+                              suffixIcon: vm.searchQuery.isNotEmpty
+                                  ? IconButton(
+                                      tooltip: l10n.actionClearFilter,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 28,
+                                        minHeight: 28,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 14,
+                                      ),
+                                      onPressed: () {
+                                        vm.setSearchQuery('');
+                                        _searchController.clear();
+                                      },
+                                    )
+                                  : null,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: AppRadii.pillBorder,
+                                borderSide: BorderSide(color: scheme.outline),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: AppRadii.pillBorder,
+                                borderSide: BorderSide(color: scheme.outline),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: AppRadii.pillBorder,
+                                borderSide: BorderSide(
+                                  color: scheme.primary,
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+
+                        final aiBadge = Semantics(
+                          label:
+                              '${l10n.aiStatusPill(vm.settings.aiModel)}. ${l10n.aiStatusTooltip}',
+                          excludeSemantics: true,
+                          child: Tooltip(
+                            message: l10n.aiStatusTooltip,
+                            excludeFromSemantics: true,
+                            child: FpStatusBadge(
+                              label: l10n.aiStatusPill(vm.settings.aiModel),
+                              tone: vm.aiLoading
+                                  ? FpStatusTone.ok
+                                  : (vm
+                                                .connectionResult(
+                                                  ConnectionServiceKind.ai,
+                                                )
+                                                ?.ok ==
+                                            false ||
+                                        vm.aiErrorMessage != null)
+                                  ? FpStatusTone.warning
+                                  : vm
+                                            .connectionResult(
+                                              ConnectionServiceKind.ai,
+                                            )
+                                            ?.ok ==
+                                        true
+                                  ? FpStatusTone.ok
+                                  : FpStatusTone.neutral,
+                            ),
+                          ),
+                        );
+
+                        final importMenu = MenuAnchor(
+                          controller: _importMenuController,
+                          menuChildren: <Widget>[
+                            MenuItemButton(
+                              key: const Key('menu_import_files'),
+                              leadingIcon: const Icon(
+                                Icons.photo_library_outlined,
+                                size: 18,
+                              ),
+                              onPressed: () => unawaited(_handleImportFiles()),
+                              child: Text(l10n.actionImportFiles),
+                            ),
+                            MenuItemButton(
+                              key: const Key('menu_import_folder'),
+                              leadingIcon: const Icon(
+                                Icons.create_new_folder_outlined,
+                                size: 18,
+                              ),
+                              onPressed: () => unawaited(_handleImportFolder()),
+                              child: Text(l10n.actionImportFolder),
+                            ),
+                          ],
+                          builder: (context, controller, child) {
+                            return FilledButton.tonal(
+                              key: const Key('btn_import_photos'),
+                              onPressed: vm.isImporting
+                                  ? null
+                                  : () {
+                                      if (controller.isOpen) {
+                                        controller.close();
+                                      } else {
+                                        controller.open();
+                                      }
+                                    },
+                              style: compactButtons
+                                  ? FilledButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                    )
+                                  : null,
+                              child: Text(l10n.actionImportPhotos),
+                            );
+                          },
+                        );
+
+                        final textPostButton = OutlinedButton(
+                          key: const Key('btn_text_post'),
+                          onPressed: vm.createTextPost,
+                          style: compactButtons
+                              ? OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                )
+                              : null,
+                          child: Text(l10n.actionTextPost),
+                        );
+
+                        final quickCanvasBtn = IconButton(
+                          key: const Key('btn_quick_canvas'),
+                          tooltip: l10n.tooltipToggleCanvas,
+                          isSelected: isDynamic,
+                          onPressed: vm.toggleCanvasMode,
+                          icon: Icon(
+                            isDynamic
+                                ? Icons.palette_rounded
+                                : Icons.contrast_rounded,
+                          ),
+                        );
+
+                        final shortcutsBtn = IconButton(
+                          key: const Key('btn_shortcuts'),
+                          tooltip: l10n.tooltipShortcuts,
+                          onPressed: () => unawaited(_openShortcutsDialog()),
+                          icon: const Icon(Icons.help_outline_rounded),
+                        );
+
+                        if (wrapTopBar) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: <Widget>[
+                                brandWidget,
+                                SizedBox(
+                                  width: (constraints.maxWidth - 28).clamp(
+                                    140.0,
+                                    240.0,
+                                  ),
+                                  child: searchField,
+                                ),
+                                importMenu,
+                                textPostButton,
+                                quickCanvasBtn,
+                                shortcutsBtn,
+                              ],
+                            ),
+                          );
+                        }
 
                         return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
                           child: Row(
                             children: <Widget>[
                               Expanded(
                                 child: Row(
                                   children: <Widget>[
-                                    // App logo badge + name
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: scheme.primary,
-                                        borderRadius: AppRadii.xsBorder,
-                                      ),
-                                      child: SizedBox(
-                                        width: 28,
-                                        height: 28,
-                                        child: Center(
-                                          child: Text(
-                                            l10n.appLogoBadge,
-                                            style: textTheme.labelSmall
-                                                ?.copyWith(
-                                                  color: scheme.onPrimary,
-                                                  fontWeight: FontWeight.w800,
-                                                ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      l10n.appName,
-                                      style: textTheme.titleSmall?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        color: scheme.onSurface,
-                                      ),
-                                    ),
+                                    brandWidget,
                                     const SizedBox(width: 14),
-                                    // Search pill
-                                    Flexible(
-                                      child: ConstrainedBox(
-                                        constraints: BoxConstraints(
-                                          minWidth: 100,
-                                          maxWidth: compactButtons ? 190 : 250,
-                                        ),
-                                        child: SizedBox(
-                                          height: 36,
-                                          child: TextField(
-                                            key: const Key('search_input'),
-                                            focusNode: _searchFocusNode,
-                                            controller: _searchController,
-                                            onChanged: vm.setSearchQuery,
-                                            style: textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color: scheme.onSurface,
-                                                ),
-                                            decoration: InputDecoration(
-                                              hintText: l10n.searchPlaceholder,
-                                              hintStyle: textTheme.bodySmall
-                                                  ?.copyWith(
-                                                    color:
-                                                        scheme.onSurfaceVariant,
-                                                  ),
-                                              prefixIcon: Icon(
-                                                Icons.search_rounded,
-                                                size: 16,
-                                                color: scheme.onSurfaceVariant,
-                                              ),
-                                              prefixIconConstraints:
-                                                  const BoxConstraints(
-                                                    minWidth: 34,
-                                                    minHeight: 34,
-                                                  ),
-                                              suffixIcon:
-                                                  vm.searchQuery.isNotEmpty
-                                                  ? IconButton(
-                                                      tooltip: l10n
-                                                          .actionClearFilter,
-                                                      padding: EdgeInsets.zero,
-                                                      constraints:
-                                                          const BoxConstraints(
-                                                            minWidth: 28,
-                                                            minHeight: 28,
-                                                          ),
-                                                      icon: const Icon(
-                                                        Icons.close_rounded,
-                                                        size: 14,
-                                                      ),
-                                                      onPressed: () {
-                                                        vm.setSearchQuery('');
-                                                        _searchController
-                                                            .clear();
-                                                      },
-                                                    )
-                                                  : null,
-                                              contentPadding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 10,
-                                                    vertical: 0,
-                                                  ),
-                                              border: OutlineInputBorder(
-                                                borderRadius:
-                                                    AppRadii.pillBorder,
-                                                borderSide: BorderSide(
-                                                  color: scheme.outlineVariant,
-                                                ),
-                                              ),
-                                              enabledBorder: OutlineInputBorder(
-                                                borderRadius:
-                                                    AppRadii.pillBorder,
-                                                borderSide: BorderSide(
-                                                  color: scheme.outlineVariant,
-                                                ),
-                                              ),
-                                              focusedBorder: OutlineInputBorder(
-                                                borderRadius:
-                                                    AppRadii.pillBorder,
-                                                borderSide: BorderSide(
-                                                  color: scheme.primary,
-                                                  width: 1.5,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
+                                    Flexible(child: searchField),
                                     if (showSectionTitle) ...<Widget>[
                                       const SizedBox(width: 16),
                                       Flexible(
@@ -449,113 +677,15 @@ class _DesktopShellState extends State<DesktopShell> {
                               ),
                               const SizedBox(width: 10),
                               if (showAiPill) ...<Widget>[
-                                Tooltip(
-                                  message: l10n.aiStatusTooltip,
-                                  child: FpStatusBadge(
-                                    label: l10n.aiStatusPill(
-                                      vm.settings.aiModel,
-                                    ),
-                                    tone: vm.aiLoading
-                                        ? FpStatusTone.ok
-                                        : (vm
-                                                      .connectionResult(
-                                                        ConnectionServiceKind
-                                                            .ai,
-                                                      )
-                                                      ?.ok ==
-                                                  false ||
-                                              vm.aiErrorMessage != null)
-                                        ? FpStatusTone.warning
-                                        : vm
-                                                  .connectionResult(
-                                                    ConnectionServiceKind.ai,
-                                                  )
-                                                  ?.ok ==
-                                              true
-                                        ? FpStatusTone.ok
-                                        : FpStatusTone.neutral,
-                                  ),
-                                ),
+                                aiBadge,
                                 const SizedBox(width: 10),
                               ],
-                              MenuAnchor(
-                                menuChildren: <Widget>[
-                                  MenuItemButton(
-                                    key: const Key('menu_import_files'),
-                                    leadingIcon: const Icon(
-                                      Icons.photo_library_outlined,
-                                      size: 18,
-                                    ),
-                                    onPressed: () =>
-                                        unawaited(_handleImportFiles()),
-                                    child: Text(l10n.actionImportFiles),
-                                  ),
-                                  MenuItemButton(
-                                    key: const Key('menu_import_folder'),
-                                    leadingIcon: const Icon(
-                                      Icons.create_new_folder_outlined,
-                                      size: 18,
-                                    ),
-                                    onPressed: () =>
-                                        unawaited(_handleImportFolder()),
-                                    child: Text(l10n.actionImportFolder),
-                                  ),
-                                ],
-                                builder: (context, controller, child) {
-                                  return FilledButton.tonal(
-                                    key: const Key('btn_import_photos'),
-                                    onPressed: vm.isImporting
-                                        ? null
-                                        : () {
-                                            if (controller.isOpen) {
-                                              controller.close();
-                                            } else {
-                                              controller.open();
-                                            }
-                                          },
-                                    style: compactButtons
-                                        ? FilledButton.styleFrom(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                            ),
-                                          )
-                                        : null,
-                                    child: Text(l10n.actionImportPhotos),
-                                  );
-                                },
-                              ),
+                              importMenu,
                               const SizedBox(width: 8),
-                              OutlinedButton(
-                                key: const Key('btn_text_post'),
-                                onPressed: vm.createTextPost,
-                                style: compactButtons
-                                    ? OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                        ),
-                                      )
-                                    : null,
-                                child: Text(l10n.actionTextPost),
-                              ),
+                              textPostButton,
                               const SizedBox(width: 6),
-                              IconButton(
-                                key: const Key('btn_quick_canvas'),
-                                tooltip: l10n.tooltipToggleCanvas,
-                                isSelected: isDynamic,
-                                onPressed: vm.toggleCanvasMode,
-                                icon: Icon(
-                                  isDynamic
-                                      ? Icons.palette_rounded
-                                      : Icons.contrast_rounded,
-                                ),
-                              ),
-                              IconButton(
-                                key: const Key('btn_shortcuts'),
-                                tooltip: l10n.tooltipShortcuts,
-                                onPressed: () =>
-                                    unawaited(_openShortcutsDialog()),
-                                icon: const Icon(Icons.help_outline_rounded),
-                              ),
+                              quickCanvasBtn,
+                              shortcutsBtn,
                             ],
                           ),
                         );
@@ -565,62 +695,73 @@ class _DesktopShellState extends State<DesktopShell> {
                 ),
 
                 if (vm.isImporting)
-                  DecoratedBox(
-                    key: const Key('import_progress_banner'),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainer,
-                      border: Border(
-                        bottom: BorderSide(color: scheme.outlineVariant),
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: DecoratedBox(
+                      key: const Key('import_progress_banner'),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainer,
+                        border: Border(
+                          bottom: BorderSide(color: scheme.outlineVariant),
+                        ),
                       ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: scheme.primary,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            l10n.importProgressLabel(
-                              vm.importDone,
-                              vm.importTotal,
-                            ),
-                            style: textTheme.labelMedium?.copyWith(
-                              color: scheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: AppRadii.pillBorder,
-                              child: LinearProgressIndicator(
-                                minHeight: 6,
-                                value: vm.importTotal > 0
-                                    ? (vm.importDone / vm.importTotal).clamp(
-                                        0.0,
-                                        1.0,
-                                      )
-                                    : null,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: FpCircularProgress(
+                                strokeWidth: 2,
+                                color: scheme.primary,
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          TextButton(
-                            key: const Key('btn_cancel_import'),
-                            onPressed: vm.cancelImport,
-                            child: Text(l10n.actionCancel),
-                          ),
-                        ],
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                l10n.importProgressLabel(
+                                  vm.importDone,
+                                  vm.importTotal,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.labelMedium?.copyWith(
+                                  color: scheme.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: AppRadii.pillBorder,
+                                child: FpLinearProgress(
+                                  minHeight: 6,
+                                  value: vm.importTotal > 0
+                                      ? (vm.importDone / vm.importTotal).clamp(
+                                          0.0,
+                                          1.0,
+                                        )
+                                      : null,
+                                  semanticsLabel: l10n.importProgressLabel(
+                                    vm.importDone,
+                                    vm.importTotal,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            TextButton(
+                              key: const Key('btn_cancel_import'),
+                              onPressed: vm.cancelImport,
+                              child: Text(l10n.actionCancel),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -630,9 +771,9 @@ class _DesktopShellState extends State<DesktopShell> {
                   child: Row(
                     children: <Widget>[
                       SizedBox(
-                        width: 78,
+                        width: railWidth,
                         child: NavigationRail(
-                          minWidth: 78,
+                          minWidth: railWidth,
                           labelType: NavigationRailLabelType.all,
                           selectedIndex: vm.section.index,
                           onDestinationSelected: (index) =>
@@ -649,7 +790,8 @@ class _DesktopShellState extends State<DesktopShell> {
                               ),
                               label: Text(
                                 l10n.navStudio,
-                                maxLines: 1,
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -660,7 +802,8 @@ class _DesktopShellState extends State<DesktopShell> {
                               ),
                               label: Text(
                                 l10n.navHistory,
-                                maxLines: 1,
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -675,7 +818,8 @@ class _DesktopShellState extends State<DesktopShell> {
                               ),
                               label: Text(
                                 l10n.navSettings,
-                                maxLines: 1,
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -684,7 +828,7 @@ class _DesktopShellState extends State<DesktopShell> {
                             child: Align(
                               alignment: Alignment.bottomCenter,
                               child: Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
+                                padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
                                 child: _RailKeysButton(
                                   label: l10n.navKeys,
                                   tooltip: l10n.tooltipShortcuts,
@@ -705,6 +849,7 @@ class _DesktopShellState extends State<DesktopShell> {
                                 AppSection.studio,
                               ),
                               viewModel: vm,
+                              onMenuStateChanged: _handleChildMenuStateChanged,
                             ),
                             AppSection.history => HistoryPage(
                               key: const ValueKey<AppSection>(
@@ -749,32 +894,33 @@ class _RailKeysButton extends StatelessWidget {
     final scheme = context.colorScheme;
     final textTheme = context.textTheme;
 
-    return Tooltip(
-      message: tooltip,
-      child: FpSelectableTile(
-        key: const Key('nav_keys'),
-        onTap: onPressed,
-        borderRadius: AppRadii.mdBorder,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        semanticLabel: tooltip,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(
-              Icons.keyboard_outlined,
-              size: 20,
+    return FpSelectableTile(
+      key: const Key('nav_keys'),
+      onTap: onPressed,
+      borderRadius: AppRadii.mdBorder,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      tooltip: tooltip,
+      semanticLabel: tooltip,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            Icons.keyboard_outlined,
+            size: 20,
+            color: scheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.labelSmall?.copyWith(
               color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
             ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

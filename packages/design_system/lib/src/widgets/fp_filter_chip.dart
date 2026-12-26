@@ -85,25 +85,32 @@ class _FpFilterChipState extends State<FpFilterChip> {
           focusColor: Colors.transparent,
           child: Opacity(
             opacity: interactive ? 1.0 : 0.45,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (widget.icon != null) ...<Widget>[
-                    Icon(widget.icon, size: 14, color: fg),
-                    const SizedBox(width: 6),
-                  ],
-                  Text(
-                    widget.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.labelMedium?.copyWith(
-                      color: fg,
-                      fontWeight: FontWeight.w600,
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (widget.icon != null) ...<Widget>[
+                      Icon(widget.icon, size: 14, color: fg),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.labelMedium?.copyWith(
+                          color: fg,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -112,14 +119,20 @@ class _FpFilterChipState extends State<FpFilterChip> {
     );
 
     if (widget.tooltip != null) {
-      chip = Tooltip(message: widget.tooltip!, child: chip);
+      chip = Tooltip(
+        message: widget.tooltip!,
+        excludeFromSemantics: true,
+        child: chip,
+      );
     }
 
     return Semantics(
+      container: true,
       button: true,
       selected: widget.selected,
       enabled: interactive,
       label: widget.label,
+      hint: !interactive ? widget.tooltip : null,
       child: chip,
     );
   }

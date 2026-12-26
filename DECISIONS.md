@@ -6,6 +6,15 @@
 
 ## Зафиксированные решения
 
+### 2026-12-26 — Уточнения Стадии 6 (клавиатурная доступность, иконка и Linux `.desktop`)
+- **Клавиатурная навигация (`Tab` vs каналы превью)**: `Tab` / `Shift+Tab` отданы стандартному обходу фокуса по всем кнопкам и полям во всех разделах (включая Studio); переключение канала предпросмотра перенесено на `1` / `2` / `3` (Telegram / Instagram / Pinterest), `[` / `]` и `Ctrl+Tab` / `Ctrl+Shift+Tab`.
+- **Иконка Afterglow в карточках превью**: круглая заглушка `FP` в карточках живого предпросмотра (`PlatformPreviewStage`) заменена на круглую иконку Afterglow (с фоллбэком на `FP`).
+- **Linux `.desktop` и `hicolor`**: файл `dev.finepost.finepost_desktop.desktop` и иконки (`256×256` PNG + `scalable` SVG) добавлены в репозиторий и Linux-бандл (`share/applications/`, `share/icons/hicolor/`) без изменений в `~/.local/share/` пользователя.
+
+### 2026-12-26 — Официальная иконка и аватарка: Afterglow (вариант 06)
+- **Выбранный концепт**: **06 · Afterglow** из [`design/avatar-options.html`](design/avatar-options.html) (дизайн Кодекса `gpt-6.3-astra`, утверждено владельцем): отражение «золотого часа» внутри металлического объектива.
+- **Файлы бренда**: [`docs/assets/app-icon.svg`](docs/assets/app-icon.svg), [`docs/assets/app-icon.png`](docs/assets/app-icon.png) (`512×512`), встроен в [`docs/assets/hero-dark.svg`](docs/assets/hero-dark.svg) / [`docs/assets/hero-light.svg`](docs/assets/hero-light.svg), верхнюю панель `apps/desktop` (`assets/branding/app_icon.png`), а также нативные иконки Linux (`app_icon.png`), Windows (`app_icon.ico`) и macOS (`AppIcon.appiconset`).
+
 ### 2026-12-26 — Название и размещение проекта
 - **Название продукта**: **FinePost** (преемственность с ранним Go-прототипом `~/FinePost`, полная новая реализация на Flutter).
 - **Каталог репозитория**: `/home/cybercat/Projects/FinePost` (старый прототип `~/FinePost` остаётся нетронутым как архив).
@@ -62,4 +71,4 @@
 
 ## Ожидает подтверждения владельца
 
-Открытых вопросов перед Стадией 2 нет.
+Открытых вопросов по MVP нет.

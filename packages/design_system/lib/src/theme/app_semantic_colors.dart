@@ -11,6 +11,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     required this.ok,
     required this.okContainer,
     required this.warning,
+    required this.onWarning,
     required this.warningContainer,
     required this.photoMatte,
     required this.photoPaper,
@@ -23,6 +24,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   final Color ok;
   final Color okContainer;
   final Color warning;
+  final Color onWarning;
   final Color warningContainer;
   final Color photoMatte;
   final Color photoPaper;
@@ -37,13 +39,17 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     required ThemeCanvasMode canvasMode,
   }) {
     final isDark = scheme.brightness == Brightness.dark;
-    final okColor = isDark ? const Color(0xFF81C995) : const Color(0xFF1B7F42);
+    // Calibrated to meet WCAG AA (>= 4.5:1) against tinted containers and surfaces.
+    final okColor = isDark ? const Color(0xFF81C995) : const Color(0xFF146C36);
     final okCont = isDark
         ? okColor.withValues(alpha: 0.16)
         : okColor.withValues(alpha: 0.12);
     final warnColor = isDark
         ? const Color(0xFFFDD663)
-        : const Color(0xFF9E6500);
+        : const Color(0xFF7D4E00);
+    final onWarnColor = isDark
+        ? const Color(0xFF1A1400)
+        : const Color(0xFFFFFFFF);
     final warnCont = isDark
         ? warnColor.withValues(alpha: 0.15)
         : const Color(0xFFBA7800).withValues(alpha: 0.14);
@@ -60,6 +66,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       ok: okColor,
       okContainer: okCont,
       warning: warnColor,
+      onWarning: onWarnColor,
       warningContainer: warnCont,
       photoMatte: matte,
       photoPaper: const Color(0xFFFFFFFF),
@@ -75,6 +82,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     Color? ok,
     Color? okContainer,
     Color? warning,
+    Color? onWarning,
     Color? warningContainer,
     Color? photoMatte,
     Color? photoPaper,
@@ -87,6 +95,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       ok: ok ?? this.ok,
       okContainer: okContainer ?? this.okContainer,
       warning: warning ?? this.warning,
+      onWarning: onWarning ?? this.onWarning,
       warningContainer: warningContainer ?? this.warningContainer,
       photoMatte: photoMatte ?? this.photoMatte,
       photoPaper: photoPaper ?? this.photoPaper,
@@ -107,6 +116,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       ok: Color.lerp(ok, other.ok, t) ?? ok,
       okContainer: Color.lerp(okContainer, other.okContainer, t) ?? okContainer,
       warning: Color.lerp(warning, other.warning, t) ?? warning,
+      onWarning: Color.lerp(onWarning, other.onWarning, t) ?? onWarning,
       warningContainer:
           Color.lerp(warningContainer, other.warningContainer, t) ??
           warningContainer,
@@ -128,6 +138,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
         other.ok == ok &&
         other.okContainer == okContainer &&
         other.warning == warning &&
+        other.onWarning == onWarning &&
         other.warningContainer == warningContainer &&
         other.photoMatte == photoMatte &&
         other.photoPaper == photoPaper &&
@@ -142,6 +153,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     ok,
     okContainer,
     warning,
+    onWarning,
     warningContainer,
     photoMatte,
     photoPaper,

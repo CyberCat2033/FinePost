@@ -1496,6 +1496,12 @@ abstract class AppLocalizations {
   /// **'Next / prev photo'**
   String get shortcutNextPrevPhoto;
 
+  /// No description provided for @shortcutFocusTraverse.
+  ///
+  /// In en, this message translates to:
+  /// **'Move focus between controls'**
+  String get shortcutFocusTraverse;
+
   /// No description provided for @shortcutCycleChannel.
   ///
   /// In en, this message translates to:
@@ -1891,6 +1897,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not sync Pinterest boards: {reason}'**
   String noticeBoardsSyncFailed(String reason);
+
+  /// No description provided for @previewChannelSwitcherSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview platform'**
+  String get previewChannelSwitcherSemantics;
+
+  /// No description provided for @previewDeviceSwitcherSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview layout'**
+  String get previewDeviceSwitcherSemantics;
+
+  /// No description provided for @settingsCanvasSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Canvas color mode'**
+  String get settingsCanvasSemantics;
+
+  /// No description provided for @settingsBrightnessSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme brightness'**
+  String get settingsBrightnessSemantics;
 }
 
 class _AppLocalizationsDelegate

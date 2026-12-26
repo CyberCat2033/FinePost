@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>FinePost — Avatar concepts</title>
+<link rel="icon" href="data:,">
+<style>
+* { box-sizing: border-box }
+:root {
+  color-scheme: dark;
+  --bg: #101113; --card: #1b1c20; --well: #141518; --raised: #28292e;
+  --ink: #f5f5f6; --body: #b6b7c0; --muted: #9c9ea9; --line: #303136;
+  --control: #34353b; --accent: #ffca85; --tint: #3c3023; --focus: #e8ad64;
+  --shadow: #0004; --mono: "JetBrains Mono", ui-monospace, monospace;
+  --ease: cubic-bezier(.2,0,0,1);
+  font: 15px/1.5 "Inter","Adwaita Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f4f6; --card: #fff; --well: #f0f0f3; --raised: #f4f4f7;
+  --ink: #191a1d; --body: #545661; --muted: #646570; --line: #dedfe4;
+  --control: #fff; --accent: #864703; --tint: #ffedce; --focus: #b9620b; --shadow: #21170214;
+}
+:root[data-theme="neutral"] {
+  --bg: #070707; --card: #161616; --well: #101010; --raised: #242424;
+  --ink: #fafafa; --body: #bdbdbd; --muted: #a3a3a3; --line: #303030;
+  --control: #393939; --accent: #fff; --tint: #353535; --focus: #eee; --shadow: #0005;
+}
+body,h1,h2,h3,p { margin: 0 }
+body { color: var(--ink); background: var(--bg); min-width: 290px }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0 }
+button, .flex { display: inline-flex; align-items: center; justify-content: center; gap: 8px }
+button, article, body, header { transition: background-color .18s, color .18s, border-color .18s, box-shadow .18s }
+button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px }
+svg,img { display: block; flex-shrink: 0 }
+button svg, .glyph { width: 17px; height: 17px }
+.wrap { width: min(96%, 2020px); margin: auto; padding-inline: clamp(6px,1.8vw,40px) }
+header { border-bottom: 1px solid var(--line) }
+header .wrap,.tools,.top,.name,.dialog-top,.actions,.pager,.line { display: flex; align-items: center; justify-content: space-between }
+header .wrap { height: 72px }
+.brand { display: flex; align-items: center; gap: 11px; font-size: 21px; font-weight: 680; letter-spacing: -.75px }
+.brand span { font-size: 15px; font-weight: 480; color: var(--muted); letter-spacing: -.25px }
+.brand i { height: 20px; width: 1px; background: var(--line); margin-inline: 5px }
+.brand svg { width: 31px; height: 31px; color: var(--accent) }
+.help { font-size: 14px; color: var(--body); border-radius: 8px; padding: 6px 0 6px 8px }
+.help svg { width: 20px; height: 20px }
+kbd { font: 12px/1.5 var(--mono); display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 5px; background: var(--raised); padding: 1px 5px; min-width: 23px; color: var(--ink) }
+.tools { margin: 34px 0 26px; gap: 20px; flex-wrap: wrap }
+h1 { font-size: clamp(30px,2.55vw,43px); letter-spacing: -.045em; font-weight: 620; line-height: 1.2 }
+.switches { display: flex; gap: 16px; flex-wrap: wrap }
+.group { display: flex; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; gap: 2px }
+.group button { font-size: 13px; font-weight: 530; padding: 9px 13px; color: var(--body); border-radius: 10px; white-space: nowrap }
+.group button[aria-pressed=true] { color: var(--ink); background: var(--control); box-shadow: 0 1px 4px var(--shadow) }
+.group button[aria-pressed=true] svg { color: var(--accent) }
+[data-theme=light] .group { background: #e9e9ee }
+.grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(16px,1.5vw,28px); padding-bottom: 48px }
+article {
+  position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--card);
+  border: 1px solid var(--line); border-radius: 22px; --pad: clamp(18px,1.7vw,32px);
+  scroll-margin: 18px; isolation: isolate;
+}
+article.active { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus) }
+.top { padding: 17px 19px 0 var(--pad); height: 48px }
+.index { color: var(--muted); font: 14px var(--mono); letter-spacing: .04em }
+.tag { background: var(--tint); color: var(--accent); gap: 5px; border-radius: 99px; font-size: 12px; font-weight: 580; padding: 4px 10px }
+.tag svg { width: 13px; height: 13px }
+.top .flex { gap: 12px }
+.expand, .round { width: 32px; height: 32px; border-radius: 50%; color: var(--muted) }
+.inspect { position: absolute; inset: 0; border-radius: inherit; width: 100%; height: 100%; z-index: 1 }
+.inspect:focus-visible { outline-offset: 4px }
+.hero { display: grid; place-items: center; padding: 6px 0 25px }
+.hero img { transition: transform .32s var(--ease); filter: drop-shadow(0 9px 10px var(--shadow)) }
+.sizes,.size { display: flex; align-items: center; justify-content: center }
+.sizes { gap: clamp(18px,2.15vw,36px); margin-bottom: 22px }
+.size { gap: 9px; color: var(--muted); font: 11.5px var(--mono) }
+.info { padding: 19px 0 22px; border-top: 1px solid var(--line); margin: 0 var(--pad); flex: 1 }
+h2 { font-size: 21px; letter-spacing: -.035em; font-weight: 620; line-height: 1.25 }
+.swatches { display: flex; gap: 5px; margin-left: 6px }
+.swatches i { width: 13px; height: 13px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px #8883 }
+.info p, .description { font-size: 14px; line-height: 1.55; color: var(--body); margin-top: 8px; text-wrap: pretty }
+.actions { gap: 10px; padding: 0 var(--pad,0) var(--pad,0) }
+.actions button { flex: 1; background: var(--raised); border-radius: 11px; min-height: 41px; font-size: 13.5px; font-weight: 550; padding: 8px 4px; z-index: 2 }
+.actions button svg { color: var(--body); width: 16px; height: 16px }
+.actions button:active, .round:active { transform: scale(.97) }
+@media (hover:hover) {
+  article:has(.inspect:hover):not(.active) { border-color: var(--muted); box-shadow: 0 6px 20px var(--shadow) }
+  .inspect:hover ~ .hero img { transform: translateY(-4px) scale(1.035) }
+  .inspect:hover ~ .top .expand,.round:hover,.group button:hover { color: var(--ink); background: var(--raised) }
+  .actions button:hover { background: var(--tint); color: var(--accent) }
+  .actions button:hover svg,.help:hover { color: var(--accent) }
+}
+dialog { width: min(92vw,780px); max-width: 100%; max-height: 92dvh; padding: clamp(18px,3vw,30px); border: 1px solid var(--line); border-radius: 24px; background: var(--card); color: var(--ink); box-shadow: 0 25px 100px #0006 }
+dialog::backdrop { background: #08090bd1; backdrop-filter: blur(7px) }
+dialog[open] { animation: enter .2s var(--ease) }
+@keyframes enter { from { opacity: 0; transform: translateY(8px) scale(.99) } }
+body:has(dialog[open]) { overflow: hidden }
+.dialog-top { gap: 10px; margin-bottom: 22px }
+.dialog-top .flex { gap: 12px }
+.round { background: var(--well); flex-shrink: 0 }
+.round svg { width: 19px; height: 19px }
+.compare { display: grid; grid-template-columns: 220px minmax(0,1fr); gap: 24px; align-items: center }
+.proof { background: var(--well); border-radius: 16px; display: grid; justify-items: center; align-content: center; gap: 22px; padding: 25px 0 }
+.proof .group { padding: 3px }
+.proof .group button { padding: 7px 12px }
+h3 { font-weight: 540; font-size: 13px; margin-bottom: 9px; color: var(--body) }
+.sample { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--well); font-size: 14px }
+.sample + h3 { margin-top: 18px }
+.line { padding: 12px 16px; gap: 9px }
+.line + .line { border-top: 1px solid var(--line); justify-content: flex-start }
+.line b { font-size: 21px; letter-spacing: -.7px }
+.line small { font-size: 11px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 20px; color: var(--body) }
+.repo { color: #76b2ff }
+[data-theme=light] .repo { color: #145ac1 }
+[data-theme=neutral] .repo { color: var(--ink) }
+.window { padding: 13px; background: var(--raised) }
+.window .flex:last-child { color: var(--body); gap: 14px }
+.description { margin: 18px 0 22px }
+.pager { gap: 16px; border-top: 1px solid var(--line); padding-top: 18px }
+.pager .actions { width: min(100%,345px) }
+#keys { width: min(440px,94vw) }
+#keys .line { padding: 11px 0; font-size: 14px; color: var(--body) }
+.notice { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); border-radius: 14px; padding: 10px 20px; font-size: 14px; box-shadow: 0 5px 25px #0003; z-index: 5; pointer-events: none }
+.notice:empty { display: none }
+#manual { width: min(550px,94vw) }
+textarea { width: 100%; height: 190px; resize: vertical; background: var(--well); color: var(--ink); margin-top: 12px; font: 12px var(--mono) }
+@media (min-width: 1510px) { .grid { grid-template-columns: repeat(4,minmax(0,1fr)) } }
+@media (min-width: 1860px) { .grid { grid-template-columns: repeat(5,minmax(0,1fr)) } }
+@media (max-width: 1290px) {
+  .group button { padding: 8px 10px; gap: 6px }
+  .switches { gap: 10px }
+  .tools { margin: 24px 0 22px; gap: 16px }
+}
+@media (max-width: 1120px) {
+  .grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .switches { width: 100% }
+  .group { flex-grow: 1 }
+  .group button { flex-grow: 1 }
+}
+@media (max-width: 760px) {
+  .grid { grid-template-columns: minmax(0,1fr) }
+  .wrap { max-width: 560px }
+  header .wrap { height: 60px }
+  .help span,.brand i,.brand span { display: none }
+  .tools { margin-top: 20px }
+  .group { width: 100% }
+  .group button { white-space: normal; font-size: 12px; padding: 7px 4px; line-height: 1.3 }
+  .group svg { width: 15px; height: 15px }
+  .compare { grid-template-columns: minmax(0,1fr); gap: 14px }
+  .proof { padding: 18px; gap: 14px }
+  .proof .group { max-width: 160px }
+  .pager { flex-direction: column; align-items: stretch }
+  .pager .actions { width: 100% }
+  .sizes { gap: 18px }
+}
+@media (max-width: 380px) {
+  article { --pad: 12px }
+  .actions button { font-size: 12px; gap: 4px }
+  .sizes { gap: 12px }
+  .size { gap: 5px; font-size: 10px }
+  .switches .group svg,.line small { display: none }
+  .line { padding-inline: 9px; font-size: 12px }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { animation: none !important; transition: none !important }
+  button,.hero img,.notice { transform: none !important }
+  .notice { left: 0; right: 0; margin: auto; width: max-content; max-width: 100% }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+        <path id="blade" d="M7.3 2.8A16 16 0 0 1 21.2 1L21.2 12.2Z"/>
+        <use href="#blade" transform="rotate(60 16 16)"/><use href="#blade" transform="rotate(120 16 16)"/>
+        <use href="#blade" transform="rotate(180 16 16)"/><use href="#blade" transform="rotate(240 16 16)"/>
+        <use href="#blade" transform="rotate(300 16 16)"/>
+      </svg>
+      FinePost<i></i><span>Icon Studio</span>
+    </div>
+    <button class="help" id="shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+        <rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M9 15h6"/>
+      </svg>
+      <span>Shortcuts</span><kbd>?</kbd>
+    </button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="tools">
+    <h1>Avatar concepts</h1>
+    <div class="switches">
+      <div class="group" id="surface" role="group" aria-label="Surface"></div>
+      <div class="group" id="mask" role="group" aria-label="Mask preview"></div>
+    </div>
+  </div>
+  <section class="grid" aria-label="FinePost icons"></section>
+  <noscript>Enable JavaScript to view the icon gallery.</noscript>
+</main>
+<dialog id="inspector" aria-labelledby="selected-name">
+  <div class="dialog-top">
+    <div class="flex"><span class="index"></span><h2 id="selected-name"></h2></div>
+    <button class="round" data-close aria-label="Close preview" autofocus></button>
+  </div>
+  <div class="compare">
+    <div class="proof">
+      <img width="160" height="160" alt="Selected export">
+      <div class="group" id="proof-mask" role="group" aria-label="Export mask"></div>
+    </div>
+    <div>
+      <h3>README / GitHub Header</h3>
+      <div class="sample">
+        <div class="line">
+          <span class="flex"><img width="32" height="32" alt="GitHub avatar"><span class="repo">FinePost / <strong>FinePost</strong></span></span>
+          <small>Public</small>
+        </div>
+        <div class="line"><img width="48" height="48" alt="README icon"><b>FinePost</b></div>
+      </div>
+      <h3>Desktop window</h3>
+      <div class="sample">
+        <div class="line window">
+          <strong class="flex"><img width="24" height="24" alt="App icon">FinePost</strong>
+          <span class="flex" aria-hidden="true"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="description" lang="ru"></p>
+  <div class="pager">
+    <div class="flex">
+      <button class="round" id="prev" aria-label="Previous concept"></button>
+      <span class="index" id="counter"></span>
+      <button class="round" id="next" aria-label="Next concept"></button>
+    </div>
+    <div class="actions"></div>
+  </div>
+</dialog>
+<dialog id="keys" aria-labelledby="key-title">
+  <div class="dialog-top"><h2 id="key-title">Keyboard shortcuts</h2><button class="round" data-close aria-label="Close shortcuts" autofocus></button></div>
+  <div class="line">Next / previous<span><kbd>J</kbd> <kbd>K</kbd></span></div>
+  <div class="line">Move in gallery<span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span></div>
+  <div class="line">Select concept<span><kbd>1</kbd> – <kbd>9</kbd> <kbd>0</kbd></span></div>
+  <div class="line">Inspect selection<kbd>Enter</kbd></div>
+  <div class="line">Cycle surface<kbd>T</kbd></div>
+  <div class="line">Cycle mask<kbd>M</kbd></div>
+  <div class="line">Show shortcuts<kbd>?</kbd></div>
+  <div class="line">Close / clear selection<kbd>Esc</kbd></div>
+</dialog>
+<dialog id="manual" aria-labelledby="copy-title">
+  <div class="dialog-top"><h2 id="copy-title">Copy SVG</h2><button class="round" data-close aria-label="Close"></button></div>
+  <p>Clipboard access is blocked. Press Ctrl+C or ⌘C to copy the selected SVG.</p>
+  <textarea readonly aria-label="Standalone SVG"></textarea>
+</dialog>
+<div class="notice" role="status"></div>
+<script>
+"use strict";
+// Each drawing uses its own 256-unit canvas. The previews and exports share one SVG source.
+function gradient(id, colors, direction = "x2='0' y2='1'") {
+  const type = direction.includes("cx=") ? "radialGradient" : "linearGradient";
+  const stops = colors.map((step, i) => {
+    const [color, at = i / (colors.length - 1), opacity] = step.split(" ");
+    return `<stop offset="${at}" stop-color="${color}"${opacity ? ` stop-opacity="${opacity}"` : ""}/>`;
+  });
+  return `<${type} id="${id}" ${direction.replaceAll("'", '"')}>${stops.join("")}</${type}>`;
+}
+const diagonal = "x2='1' y2='1'";
+const reverse = "x1='1' x2='0' y2='1'";
+const across = "x2='1' y2='0'";
+const topLeft = "cx='.24' cy='.08' r='.96'";
+const concepts = [
+  {
+    name: "Solar Iris", recommended: true,
+    colors: ["#ffe4a0","#ffb441","#ff7142","#121215"],
+    text: ["Диафрагма ловит солнце в центре кадра.", "Янтарные лепестки светятся на графите."],
+    why: "Силуэт объектива читается даже в доке. Тёплая точка в центре удерживает взгляд и связывает шесть лепестков в один знак.",
+    bg: "url(#body)",
+    defs: gradient("body",["#303138","#18191d .46","#090a0d"],topLeft) +
+      [["#fff3c1","#ffcc65"],["#ffdb76","#ffa72f"],["#ffb431","#ff7426"],
+       ["#ff8735","#fb4f35"],["#ff6941","#ffac46"],["#ffad42","#ffe594"]]
+        .map((pair,i) => gradient("leaf"+i,pair,across)).join("") +
+      gradient("sun",["#fff6b0","#ffb332"],diagonal),
+    art: `<g transform="translate(128 128)">
+      ${Array.from({length:6},(_,i) => `<path fill="url(#leaf${i})" transform="rotate(${i*60})" d="M-50.7-78.1A94 94 0 0 1 28-89.73Q32-88.4 32-84.4V-30Q32-26.2 28.7-28.1L-50.7-74Q-54.1-76-50.7-78.1Z"/>`).join("\n      ")}
+      <circle r="23" fill="url(#sun)"/>
+    </g>`
+  },
+  {
+    name: "Frame Flight", recommended: true,
+    colors: ["#ffffff","#a2dcff","#436fff","#112db0"],
+    text: ["Самолётик вылетает из рамки кадра.", "Белый на кобальте подчёркивает взлёт."],
+    why: "Открытый угол рамки задаёт направление полёта. В одном силуэте видны оба действия FinePost — выбор кадра и отправка.",
+    bg: "url(#blue)",
+    defs: gradient("blue",["#729aff","#3769ff .45","#133cda .8","#102db2"],topLeft) +
+      gradient("frame",["#ffffff","#a1d9ff"],diagonal) +
+      gradient("fold",["#528aff","#afeaff"],diagonal) +
+      gradient("wing",["#ffffff","#e5f6ff"],reverse),
+    art: `<path d="M106 57H80Q54 57 54 83V176Q54 202 80 202H173Q199 202 199 176V150" fill="none" stroke="url(#frame)" stroke-width="19" stroke-linecap="round"/>
+    <path d="M102 129L111 172Q112 178 117 174L145 150 197 61Z" fill="url(#fold)"/>
+    <path d="M83 112Q76 108 84 104L199 47Q211 41 207 55L171 177Q168 187 162 180L126 141 183 73 111 128Z" fill="url(#wing)"/>`
+  },
+  {
+    name: "Prism Relay",
+    colors: ["#ffd29a","#ff8c9f","#ab94ff","#19152e"],
+    text: ["Один кадр расходится по трём каналам.", "Призма делит свет от персика до сирени."],
+    bg: "url(#night)",
+    defs: gradient("night",["#39325a","#17162b .6","#0e0e1e"],"cx='.46' cy='.45' r='.67'")+
+      gradient("glass",["#f0f3ff","#a494f4 .37","#4d4896 .72","#9c9ee1"],diagonal)+
+      gradient("facet",["#cfceff","#524da3 .5","#272656"],diagonal)+
+      gradient("edge",["#fffaff","#b5a2ff","#736bbc"],diagonal)+
+      gradient("gold",["#fff9dc","#ffbb78"],across)+
+      gradient("rose",["#ffdfce","#ff7697"],across)+
+      gradient("violet",["#f1dfff","#9570ff"],across)+
+      gradient("flare",["#ffffff","#fff3ce .18 .8","#fcd5ff 1 0"],"cx='.5' cy='.5' r='.5'"),
+    art: `<path d="M45 186L111 57Q115 49 121 57L194 186Z" fill="url(#glass)"/>
+    <path d="M115 57L132 128 47 186Z" fill="url(#facet)"/>
+    <path d="M45 186L132 128 194 186Z" fill="#494782"/>
+    <path d="M45 186L113 56Q116 51 120 56L194 186Z" stroke="url(#edge)" stroke-linejoin="round" stroke-width="5" fill="none"/>
+    <path d="M23 119H131V137H23Q14 128 23 119" fill="#fffdf6"/>
+    <path d="M126 119L210 64Q216 60 219 67L225 79Q228 85 221 88L132 124Z" fill="url(#gold)"/>
+    <path d="M131 122L229 115Q236 115 236 122V134Q236 141 229 141L131 134Z" fill="url(#rose)"/>
+    <path d="M131 132L221 168Q228 171 225 177L219 189Q216 196 210 192L126 137Z" fill="url(#violet)"/>
+    <circle cx="130" cy="128" r="48" fill="url(#flare)"/>
+    <path d="M130 105Q133 125 153 128Q133 131 130 151Q127 131 107 128Q127 125 130 105" fill="#fff"/>`
+  },
+  {
+    name: "Negative Type",
+    colors: ["#f6efe3","#fc532c","#19191b"],
+    text: ["Просвет в букве P образует букву F.", "Красная точка напоминает о записи."],
+    bg: "#f6efe3",
+    art: `<path fill="#19191b" d="M57 207V53H146C182 53 205 75 205 109C205 143 182 166 145 166H114V207H98V143H145V123H98V99H155V78H79V207Z"/>
+    <circle cx="177" cy="193" r="17" fill="#fc532c"/>`
+  },
+  {
+    name: "Contact Stack",
+    colors: ["#fff4d8","#f5a441","#de5a40","#123d42"],
+    text: ["Стопка снимков — серия в одном посте.", "Тёплая бумага контрастирует с бирюзой."],
+    bg: "url(#pine)",
+    defs: gradient("pine",["#286366","#11383f","#08292d"],topLeft)+
+      gradient("paper",["#fff9e8","#ffeac9"],diagonal)+
+      gradient("sky",["#e75440","#ffbd58"]),
+    art: `<rect x="54" y="58" width="116" height="139" rx="13" fill="#ea6148" transform="rotate(-16 112 127)"/>
+    <rect x="72" y="53" width="116" height="147" rx="13" fill="#ffb747" transform="rotate(-3 130 126)"/>
+    <g transform="rotate(10 142 132)">
+      <rect x="79" y="59" width="126" height="148" rx="12" fill="#411813" opacity=".22"/>
+      <rect x="81" y="55" width="126" height="148" rx="12" fill="url(#paper)"/>
+      <rect x="93" y="67" width="102" height="102" rx="4" fill="url(#sky)"/>
+      <circle cx="161" cy="103" r="20" fill="#fff5c3"/>
+      <path d="M93 134L121 107 176 169H97Q93 169 93 165Z" fill="#953342"/>
+      <path d="M93 153L125 132 140 141 180 114 195 124V165Q195 169 191 169H97Q93 169 93 165Z" fill="#311e34"/>
+    </g>`
+  },
+  {
+    name: "Afterglow",
+    colors: ["#ffedab","#ff7b32","#863d63","#131822"],
+    text: ["В стекле объектива отражается закат.", "Медный блик согревает стальную оправу."],
+    bg: "url(#case)",
+    defs: gradient("case",["#474956","#1b1d26 .48","#08090c"],topLeft)+
+      gradient("steel",["#676974","#f5f4ed .15","#3d404c .33","#11131d .55","#9e9fa8 .85","#3e3a44"],diagonal)+
+      gradient("optic",["#11121a","#4a4b59 .47","#12131b .52","#333540"],diagonal)+
+      gradient("dusk",["#2a234a","#a44456 .34","#ff8227 .55","#ffe785 .68","#e85e26 .74","#4a2650"])+
+      gradient("glare",["#fff3e1 0 .58","#f6eaea 1 0"],diagonal),
+    art: `<circle cx="128" cy="128" r="103" fill="#080a0f" stroke="url(#steel)" stroke-width="5"/>
+    <circle cx="128" cy="128" r="94" fill="url(#optic)"/>
+    <circle cx="128" cy="128" r="85" fill="#090912" stroke="#090913" stroke-width="3"/>
+    <circle cx="128" cy="128" r="76" fill="url(#dusk)"/>
+    <circle cx="135" cy="131" r="32" fill="#fff5bd"/>
+    <path d="M56 152L78 132 90 137 103 131 127 151 161 141 202 150A77 77 0 0 1 56 152Z" fill="#853546"/>
+    <path d="M57 157L92 146 117 160 148 149 183 124 204 130A76 76 0 0 1 57 157Z" fill="#301c36"/>
+    <path d="M65 170Q111 149 151 171L188 174A76 76 0 0 1 65 170Z" fill="#161322"/>
+    <circle cx="128" cy="128" r="79" fill="none" stroke="#0a0b11" stroke-width="7"/>
+    <path d="M64 115A67 67 0 0 1 148 65Q86 82 64 115Z" fill="url(#glare)"/>
+    <path d="M68 67A85 85 0 0 1 127 43" fill="none" stroke="#ffe0bf" stroke-width="2" opacity=".75"/>`
+  },
+  {
+    name: "Darkroom Gem",
+    colors: ["#fffaff","#d5c2ff","#9361f8","#32215b"],
+    text: ["Искра в камне — намёк на локальный ИИ.", "Лиловые грани придают знаку глубину."],
+    bg: "url(#velvet)",
+    defs: gradient("velvet",["#665090","#372659 .46","#211537 .85","#352351"],diagonal)+
+      gradient("cut",["#fffaff","#bbafff .36","#7946de .58","#d1a5ff .95"],diagonal)+
+      gradient("left",["#fff4fe","#c599ff .5","#8045ca"],diagonal)+
+      gradient("right",["#f9e5ff","#9877ff .56","#5130b5"],reverse)+
+      gradient("bottom",["#7539d1","#cc8aff .65","#f8bffa"],diagonal)+
+      gradient("core",["#361568","#7752c0 .55","#bc9bff"],diagonal),
+    art: `<path d="M102 48Q128 22 154 48L216 110Q242 136 216 162L154 224Q128 250 102 224L40 162Q14 136 40 110Z" fill="#120529" opacity=".48"/>
+    <path d="M102 40Q128 14 154 40L216 102Q242 128 216 154L154 216Q128 242 102 216L40 154Q14 128 40 102Z" fill="url(#cut)"/>
+    <path d="M128 29L128 80 80 128H29Q29 115 42 102L102 42Q115 29 128 29Z" fill="url(#left)"/>
+    <path d="M128 29Q141 29 154 42L214 102Q227 115 227 128H176L128 80Z" fill="url(#right)"/>
+    <path d="M176 128H227Q227 141 214 154L154 214Q141 227 128 227V176Z" fill="url(#bottom)"/>
+    <path d="M115 70Q128 57 141 70L186 115Q199 128 186 141L141 186Q128 199 115 186L70 141Q57 128 70 115Z" fill="url(#core)" stroke="#eee1ff" stroke-opacity=".5" stroke-width="2"/>
+    <path d="M128 74C139 114 142 117 182 128C142 139 139 142 128 182C117 142 114 139 74 128C114 117 117 114 128 74Z" fill="#fffaff"/>`
+  },
+  {
+    name: "Flash Sync",
+    colors: ["#fff9e9","#ed3726","#24191b"],
+    text: ["Три полосы передают скорость затвора.", "Алый фон отсылает к швейцарской афише."],
+    bg: "#ed3726",
+    art: `<path fill="#fff9e9" d="M150 53A75 75 0 1 1 150 203H72V180H111Q101 174 95 164H44V141H86V115H30V92H95Q101 82 111 76H72V53Z"/>
+    <circle cx="150" cy="128" r="46" fill="#24191b"/>
+    <circle cx="150" cy="128" r="22" fill="#fff9e9"/>`
+  },
+  {
+    name: "Field Post",
+    colors: ["#f6edcd","#ffbd6b","#66b4a0","#0c443e"],
+    text: ["Марка превращает пост в открытку.", "Мята и охра напоминают о старой печати."],
+    bg: "#0c443e",
+    art: `<g transform="rotate(-9 128 128)">
+      <path d="M62 51H194V205H62Z" fill="#f6edcd" stroke="#f6edcd" stroke-width="13" stroke-dasharray="13 9" stroke-dashoffset="6.5"/>
+      <path fill="#66b4a0" d="M76 64H180V183H76Z"/>
+      <circle cx="144" cy="98" r="23" fill="#ffbd6b"/>
+      <path fill="#2c796d" d="M76 141L112 113 140 142 180 127V183H76Z"/>
+      <path fill="#133f39" d="M76 163L111 151 145 158 180 142V183H76Z"/>
+      <path fill="#10372f" d="M109 83L87 122H97L81 149H137L121 122H131Z"/>
+      <path stroke="#10372f" stroke-width="9" d="M109 138V163"/>
+    </g>
+    <path d="M148 142Q166 129 186 137T229 130M148 160Q166 147 186 155T225 149M148 178Q166 165 186 173T218 169" fill="none" stroke="#f6edcd" stroke-width="8" stroke-linecap="round"/>`
+  },
+  {
+    name: "Light Script",
+    colors: ["#ffe198","#ff7474","#e34279","#39162e"],
+    text: ["Длинная выдержка рисует светом букву f.", "Розовый след переходит в золото."],
+    bg: "url(#plum)",
+    defs: gradient("plum",["#712941","#3c142f .56","#270e22"],"cx='.47' cy='.43' r='.72'")+
+      gradient("trace",["#ffdc84","#ff745f .38","#e53c79 .68","#ff99a4"],diagonal)+
+      gradient("up",["#ff9b63","#fff4b1 .35","#ffad62 .7","#ee4b72"],"x1='.8' y1='0' x2='.4' y2='1'")+
+      gradient("cross",["#ffa081","#ffe8a6"],across),
+    art: `<g stroke-width="25" stroke-linecap="round" fill="none">
+      <path stroke="url(#trace)" d="M95 121C184 111 213 47 172 47M81 207C36 207 53 130 153 120"/>
+      <path stroke="url(#up)" d="M172 47C122 47 137 207 81 207"/>
+      <path stroke="url(#cross)" d="M69 121Q131 116 187 121"/>
+    </g>`
+  }
+];
+
+const masks = {
+  squircle: '<path d="M128 0C232 0 256 24 256 128S232 256 128 256 0 232 0 128 24 0 128 0Z"/>',
+  circle: '<circle cx="128" cy="128" r="128"/>',
+  square: '<rect width="256" height="256"/>'
+};
+function svgSource(icon, shape) {
+  const edge = masks[shape];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="FinePost — ${icon.name}">
+  <defs>
+    <clipPath id="mask">${edge}</clipPath>
+    ${icon.defs || ""}
+  </defs>
+  <g clip-path="url(#mask)">
+    <rect width="256" height="256" fill="${icon.bg}"/>
+    ${icon.art}
+    <g fill="none" stroke="#fff" stroke-opacity=".15" stroke-width="3">${edge}</g>
+  </g>
+</svg>`.replace(/\n +\n/g,"\n");
+}
+
+// Gallery controls
+const $ = selector => document.querySelector(selector);
+const gallery = $(".grid");
+const inspector = $("#inspector");
+const keys = $("#keys");
+const manual = $("#manual");
+const count = concepts.length;
+const number = i => String(i+1).padStart(2,"0");
+const symbols = {
+  dark: '<path d="M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z"/>',
+  light: '<circle cx="12" cy="12" r="4"/><path d="M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6.5 6.5M17.5 17.5L19 19M5 19L6.5 17.5M17.5 6.5L19 5"/>',
+  neutral: '<circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3V21A9 9 0 0 0 12 3Z"/>',
+  squircle: '<path d="M12 3C19 3 21 5 21 12S19 21 12 21 3 19 3 12 5 3 12 3Z"/>',
+  circle: '<circle cx="12" cy="12" r="9"/>',
+  square: '<rect x="3.5" y="3.5" width="17" height="17"/>',
+  star: '<path fill="currentColor" d="M12 2L15.1 8.5 22 9.5 17 14.4 18.2 21.3 12 18 5.8 21.3 7 14.4 2 9.5 8.9 8.5Z"/>',
+  expand: '<path d="M14 4H20V10M20 4L14 10M10 20H4V14M4 20L10 14"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15.5 5V4.5A2 2 0 0 0 13.5 2.5H5A2.5 2.5 0 0 0 2.5 5V13.5A2 2 0 0 0 4.5 15.5H5"/>',
+  download: '<path d="M12 3V15M7 10L12 15 17 10M3 15V18Q3 21 6 21H18Q21 21 21 18V15"/>',
+  close: '<path d="M5 5L19 19M5 19L19 5"/>',
+  min: '<path d="M4 12H20"/>',
+  prev: '<path d="M15 5L8 12 15 19"/>',
+  next: '<path d="M9 5L16 12 9 19"/>'
+};
+const glyph = key => `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${symbols[key]}</svg>`;
+const surfaceNames = {dark:"Dark",light:"Light",neutral:"Neutral Darkroom"};
+const maskNames = {squircle:"Squircle (App Icon)",circle:"Circle (GitHub Avatar)",square:"Square"};
+let surface = "dark", mask = "squircle", selected = -1;
+// A dialog returns focus to its opener before dispatching its close event.
+let inspecting = false;
+const imageURL = (icon, shape) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgSource(icon,shape));
+const actions = `<button data-action="copy">${glyph("copy")}Copy SVG</button>
+  <button data-action="download">${glyph("download")}Download SVG</button>`;
+
+gallery.innerHTML = concepts.map((icon,i) => `
+  <article aria-labelledby="name-${i}">
+    <button class="inspect" aria-label="Inspect ${number(i)} — ${icon.name}" aria-haspopup="dialog"></button>
+    <div class="top">
+      <div class="flex">
+        <span class="index">${number(i)}</span>
+        ${icon.recommended ? `<span class="tag flex">${glyph("star")}Recommended</span>` : ""}
+      </div>
+      <span class="expand flex">${glyph("expand")}</span>
+    </div>
+    <div class="hero"><img width="160" height="160" alt="${icon.name}"></div>
+    <div class="sizes">
+      ${[64,32,20].map(size => `<span class="size"><img width="${size}" height="${size}" alt="">${size}px</span>`).join("")}
+    </div>
+    <div class="info">
+      <div class="name">
+        <h2 id="name-${i}">${icon.name}</h2>
+        <div class="swatches" aria-hidden="true">${icon.colors.map(c => `<i style="--c:${c}"></i>`).join("")}</div>
+      </div>
+      <p lang="ru">${icon.text.join("<br>")}</p>
+    </div>
+    <div class="actions">${actions}</div>
+  </article>`).join("");
+const cards = Array.from(gallery.children);
+$("#inspector .actions").innerHTML = actions;
+$(".window .flex:last-child").innerHTML = ["min","square","close"].map(glyph).join("");
+
+function setupGroup(id, choices, change, compact=false) {
+  const target = $(id);
+  for (const [key,label] of Object.entries(choices)) {
+    const button = document.createElement("button");
+    button.dataset.value = key;
+    button.title = label;
+    button.setAttribute("aria-label",label);
+    button.innerHTML = glyph(key) + (compact ? "" : label);
+    button.addEventListener("click",() => change(key));
+    target.append(button);
+  }
+}
+function press(selector,value) {
+  document.querySelectorAll(selector).forEach(button => {
+    button.setAttribute("aria-pressed",String(button.dataset.value === value));
+  });
+}
+function changeSurface(value) {
+  surface = value;
+  document.documentElement.dataset.theme = surface;
+  press("#surface button",surface);
+}
+function changeMask(value) {
+  mask = value;
+  press("#mask button, #proof-mask button",mask);
+  cards.forEach((card,i) => {
+    const src = imageURL(concepts[i],mask);
+    card.querySelectorAll("img").forEach(img => img.src = src);
+  });
+  if (inspector.open) updatePreview();
+}
+setupGroup("#surface",surfaceNames,changeSurface);
+setupGroup("#mask",maskNames,changeMask);
+setupGroup("#proof-mask",maskNames,changeMask,true);
+changeSurface(surface);
+changeMask(mask);
+
+function updatePreview() {
+  const icon = concepts[selected];
+  $("#selected-name").textContent = icon.name;
+  $("#inspector .index").textContent = number(selected);
+  $("#counter").textContent = number(selected) + " / " + count;
+  $(".description").textContent = icon.why || icon.text.join(" ");
+  // The app and repository impose their own shapes. The README follows the export.
+  const [proof,github,readme,desktop] = inspector.querySelectorAll("img");
+  proof.src = readme.src = imageURL(icon,mask);
+  github.src = imageURL(icon,"circle");
+  desktop.src = imageURL(icon,"squircle");
+}
+function focusCard() {
+  const card = cards[selected];
+  card.querySelector(".inspect").focus({preventScroll:true});
+  card.scrollIntoView({block:"nearest",inline:"nearest"});
+}
+function select(i,focus=false) {
+  if (selected !== i) {
+    cards[selected]?.classList.remove("active");
+    selected = i;
+    cards[selected].classList.add("active");
+  }
+  if (inspector.open) updatePreview();
+  else if (focus) focusCard();
+}
+function inspect(i) {
+  select(i);
+  updatePreview();
+  inspecting = true;
+  inspector.showModal();
+}
+function step(n) {
+  select(selected < 0 ? (n < 0 ? count-1 : 0) : (selected+n+count)%count,true);
+}
+$("#prev").innerHTML = glyph("prev");
+$("#next").innerHTML = glyph("next");
+$("#prev").onclick = () => step(-1);
+$("#next").onclick = () => step(1);
+inspector.onclose = () => {
+  inspecting = false;
+  notice.textContent = "";
+  if (selected >= 0) focusCard();
+};
+$("#shortcuts").onclick = () => keys.showModal();
+document.querySelectorAll("dialog").forEach(dialog => {
+  const close = dialog.querySelector("[data-close]");
+  close.innerHTML = glyph("close");
+  close.onclick = () => dialog.close();
+  dialog.addEventListener("click",event => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+  });
+});
+
+let timer;
+const notice = $(".notice");
+function notify(text) {
+  clearTimeout(timer);
+  (inspector.open ? inspector : document.body).append(notice);
+  notice.textContent = text;
+  timer = setTimeout(() => { notice.textContent = "" },2200);
+}
+async function copySVG(source,i) {
+  try {
+    await navigator.clipboard.writeText(source);
+  } catch {
+    // file:// may have no Clipboard API. Keep the fallback inside the active dialog.
+    const host = inspector.open ? inspector : document.body;
+    const previous = document.activeElement;
+    const area = document.createElement("textarea");
+    area.style.cssText = "position:fixed;inset:0;opacity:0;pointer-events:none";
+    area.value = source;
+    host.append(area);
+    area.select();
+    let copied = false;
+    try { copied = document.execCommand("copy") } catch { /* use manual selection */ }
+    area.remove();
+    previous?.focus({preventScroll:true});
+    if (!copied) {
+      const field = manual.querySelector("textarea");
+      field.value = source;
+      manual.showModal();
+      field.select();
+      return;
+    }
+  }
+  notify("SVG copied · " + number(i));
+}
+function downloadSVG(source,i) {
+  const link = document.createElement("a");
+  link.download = "finepost-avatar-" + number(i) + ".svg";
+  link.href = URL.createObjectURL(new Blob([source],{type:"image/svg+xml;charset=utf-8"}));
+  (inspector.open ? inspector : document.body).append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href),30000);
+}
+function exportSVG(action,i) {
+  const source = svgSource(concepts[i],mask);
+  if (action === "copy") copySVG(source,i);
+  if (action === "download") downloadSVG(source,i);
+}
+gallery.addEventListener("click",event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const i = cards.indexOf(button.closest("article"));
+  if (button.dataset.action) {
+    select(i);
+    exportSVG(button.dataset.action,i);
+  } else inspect(i);
+});
+gallery.addEventListener("focusin",event => {
+  if (!inspecting && event.target.matches("button:focus-visible")) {
+    select(cards.indexOf(event.target.closest("article")));
+  }
+});
+$("#inspector .actions").onclick = event => {
+  const button = event.target.closest("[data-action]");
+  if (button) exportSVG(button.dataset.action,selected);
+};
+
+function cycle(options,current) {
+  const values = Object.keys(options);
+  return values[(values.indexOf(current)+1)%values.length];
+}
+document.addEventListener("keydown",event => {
+  if (event.ctrlKey || event.altKey || event.metaKey || manual.open) return;
+  const key = event.key.toLowerCase();
+  if (key === "?") {
+    event.preventDefault();
+    if (!event.repeat) keys.open ? keys.close() : keys.showModal();
+    return;
+  }
+  if (keys.open) return;
+  if (key === "escape") {
+    if (!inspector.open && selected >= 0) {
+      cards[selected].classList.remove("active");
+      selected = -1;
+      if (gallery.contains(document.activeElement)) document.activeElement.blur();
+    }
+    return; // Native dialogs handle Escape and restore focus.
+  }
+  if (key === "enter") {
+    if (inspector.open || event.target.closest("button")) return;
+    inspect(Math.max(0,selected));
+  } else if (key === "t") changeSurface(cycle(surfaceNames,surface));
+  else if (key === "m") changeMask(cycle(maskNames,mask));
+  else if (/^[0-9]$/.test(key)) select((Number(key)+9)%10,true);
+  else if (["j","arrowright","l"].includes(key)) step(1);
+  else if (["k","arrowleft","h"].includes(key)) step(-1);
+  else if (key === "arrowdown" || key === "arrowup") {
+    const dir = key === "arrowdown" ? 1 : -1;
+    if (inspector.open || selected < 0) step(dir);
+    else {
+      const columns = getComputedStyle(gallery).gridTemplateColumns.split(" ").length;
+      const next = selected + columns * dir;
+      if (next >= 0 && next < count) select(next,true);
+      else if (next >= count && selected < count-1) select(count-1,true);
+    }
+  } else return;
+  event.preventDefault();
+});
+</script>
+</body>
+</html>

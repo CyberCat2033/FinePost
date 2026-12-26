@@ -1630,7 +1630,7 @@ class StudioViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void cyclePreviewChannel() {
+  void cyclePreviewChannel({int delta = 1}) {
     final group = activeGroup;
     final channels = <PlatformKind>[
       for (final p in PlatformKind.values)
@@ -1642,7 +1642,7 @@ class StudioViewModel extends ChangeNotifier {
     ];
     if (channels.length <= 1) return;
     final index = channels.indexOf(activePreviewChannel);
-    _previewChannel = channels[(index + 1) % channels.length];
+    _previewChannel = channels[(index + delta) % channels.length];
     notifyListeners();
   }
 

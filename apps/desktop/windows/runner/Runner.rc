@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "dev.finepost" "\0"
-            VALUE "FileDescription", "finepost_desktop" "\0"
+            VALUE "FileDescription", "FinePost" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "finepost_desktop" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 dev.finepost. All rights reserved." "\0"
             VALUE "OriginalFilename", "finepost_desktop.exe" "\0"
-            VALUE "ProductName", "finepost_desktop" "\0"
+            VALUE "ProductName", "FinePost" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

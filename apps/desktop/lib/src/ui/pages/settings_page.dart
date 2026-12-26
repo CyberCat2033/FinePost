@@ -54,13 +54,16 @@ class _SettingsPageState extends State<SettingsPage> {
           children: cards,
         );
 
+        final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final twoColThreshold = textScale > 1.3 ? 1080.0 : 820.0;
+
         return SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1120),
-              child: constraints.maxWidth >= 820
+              child: constraints.maxWidth >= twoColThreshold
                   ? stack([
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -98,10 +101,13 @@ class _SettingsPageState extends State<SettingsPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [
-              Text(
-                title,
-                style: context.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: context.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               ...children,
@@ -125,6 +131,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _note(l.settingsAppearanceDesc),
       FpSegmentedPill<CanvasModePreference>(
         key: const Key('settings_canvas_switcher'),
+        semanticLabel: l.settingsCanvasSemantics,
         expand: true,
         selected: settings.canvasMode,
         onSelected: vm.setCanvasMode,
@@ -143,6 +150,7 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       FpSegmentedPill<AppBrightnessPreference>(
         key: const Key('settings_brightness_switcher'),
+        semanticLabel: l.settingsBrightnessSemantics,
         expand: true,
         selected: settings.brightness == AppBrightnessPreference.light
             ? AppBrightnessPreference.light
@@ -204,15 +212,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 l.settingsStorageVaultLabel,
                 style: context.textTheme.labelLarge,
               ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: FpStatusBadge(
-                  label: backend ?? l.settingsStatusNotConfigured,
-                  tone: backend == null
-                      ? FpStatusTone.warning
-                      : FpStatusTone.neutral,
-                  icon: Icons.lock_outline,
-                ),
+              FpStatusBadge(
+                label: backend ?? l.settingsStatusNotConfigured,
+                tone: backend == null
+                    ? FpStatusTone.warning
+                    : FpStatusTone.neutral,
+                icon: Icons.lock_outline,
               ),
             ],
           ),
@@ -665,10 +670,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _ when configured => (l.settingsStatusConfigured, FpStatusTone.neutral),
       _ => (l.settingsStatusNotConfigured, FpStatusTone.neutral),
     };
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: FpStatusBadge(label: label, tone: tone),
-    );
+    return FpStatusBadge(label: label, tone: tone);
   }
 
   Widget _check(
@@ -700,10 +702,14 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
         if (result != null)
-          _note(
-            result.messageSafe.isEmpty
-                ? l.noticeConnectionFailed
-                : result.messageSafe,
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: _note(
+              result.messageSafe.isEmpty
+                  ? l.noticeConnectionFailed
+                  : result.messageSafe,
+            ),
           ),
       ],
     );
@@ -867,11 +873,14 @@ class _SiglipModelCard extends StatelessWidget {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
-              Text(
-                l10n.settingsSiglipTitle,
-                style: textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.settingsSiglipTitle,
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
                 ),
               ),
               FpStatusBadge(
@@ -900,40 +909,49 @@ class _SiglipModelCard extends StatelessWidget {
           ),
           if (state == SiglipModelState.downloading) ...<Widget>[
             const SizedBox(height: 12),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: ClipRRect(
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  ClipRRect(
                     borderRadius: AppRadii.pillBorder,
-                    child: LinearProgressIndicator(
+                    child: FpLinearProgress(
                       key: const Key('siglip_download_progress'),
                       minHeight: 6,
                       value: status?.progress,
+                      semanticsLabel: l10n.settingsSiglipStatusDownloading,
                     ),
                   ),
-                ),
-                if (status?.totalBytes != null &&
-                    status!.totalBytes! > 0) ...<Widget>[
-                  const SizedBox(width: 10),
-                  Text(
-                    l10n.siglipDownloadProgress(
-                      (status.bytesDownloaded / (1024 * 1024)).toStringAsFixed(
-                        1,
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      if (status?.totalBytes != null && status!.totalBytes! > 0)
+                        Text(
+                          l10n.siglipDownloadProgress(
+                            (status.bytesDownloaded / (1024 * 1024))
+                                .toStringAsFixed(1),
+                            (status.totalBytes! / (1024 * 1024))
+                                .toStringAsFixed(1),
+                          ),
+                          style: textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      TextButton(
+                        key: const Key('btn_cancel_siglip'),
+                        onPressed: viewModel.cancelSiglipDownload,
+                        child: Text(l10n.actionCancel),
                       ),
-                      (status.totalBytes! / (1024 * 1024)).toStringAsFixed(1),
-                    ),
-                    style: textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    ],
                   ),
                 ],
-                const SizedBox(width: 10),
-                TextButton(
-                  key: const Key('btn_cancel_siglip'),
-                  onPressed: viewModel.cancelSiglipDownload,
-                  child: Text(l10n.actionCancel),
-                ),
-              ],
+              ),
             ),
           ],
           const SizedBox(height: 12),
@@ -962,7 +980,7 @@ class _SiglipModelCard extends StatelessWidget {
                       ? SizedBox(
                           width: 14,
                           height: 14,
-                          child: CircularProgressIndicator(
+                          child: FpCircularProgress(
                             strokeWidth: 2,
                             color: scheme.onSecondaryContainer,
                           ),

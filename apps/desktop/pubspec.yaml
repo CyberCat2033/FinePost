@@ -9,6 +9,7 @@ environment:
 
 dependencies:
   animations: ^2.0.11
+  crypto: ^3.0.6
   file_selector: ^1.0.3
   finepost_ai_client:
     path: ../../packages/ai_client

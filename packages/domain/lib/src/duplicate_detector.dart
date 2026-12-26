@@ -3,11 +3,35 @@ import 'models.dart';
 enum DuplicateReason { exactSha256, perceptualHash }
 
 final class PublishedHashRecord {
-  const PublishedHashRecord({this.sha256, this.pHash, required this.label});
+  const PublishedHashRecord({
+    this.sha256,
+    this.pHash,
+    required this.label,
+    this.platform,
+    this.publishedAt,
+    this.remoteUrl,
+  });
 
   final String? sha256;
   final String? pHash;
   final String label;
+  final PlatformKind? platform;
+  final DateTime? publishedAt;
+  final String? remoteUrl;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PublishedHashRecord &&
+      sha256 == other.sha256 &&
+      pHash == other.pHash &&
+      label == other.label &&
+      platform == other.platform &&
+      publishedAt == other.publishedAt &&
+      remoteUrl == other.remoteUrl;
+
+  @override
+  int get hashCode =>
+      Object.hash(sha256, pHash, label, platform, publishedAt, remoteUrl);
 }
 
 final class DuplicateMatch {

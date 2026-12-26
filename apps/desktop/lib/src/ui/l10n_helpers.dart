@@ -95,7 +95,7 @@ String stylePresetLabel(AppLocalizations l10n, CaptionStylePreset preset) {
 }
 
 String formatGroupTime(AppLocalizations l10n, PostGroup group) {
-  final captured = group.capturedAt;
+  final captured = group.capturedAt?.toLocal();
   if (captured == null) {
     return group.mediaIds.isEmpty
         ? l10n.previewTextOnlyTag
@@ -137,6 +137,11 @@ String deliveryDetailText(
 
 String formatNoticeMessage(AppLocalizations l10n, StudioNotice notice) {
   return switch (notice.kind) {
+    StudioNoticeKind.secretSaved => l10n.noticeSecretSaved,
+    StudioNoticeKind.secretCleared => l10n.noticeSecretCleared,
+    StudioNoticeKind.connectionOk => l10n.noticeConnectionOk,
+    StudioNoticeKind.connectionFailed => l10n.noticeConnectionFailed,
+    StudioNoticeKind.persistenceError => l10n.noticePersistenceError,
     StudioNoticeKind.themeDynamic => l10n.noticeThemeDynamic,
     StudioNoticeKind.themeNeutral => l10n.noticeThemeNeutral,
     StudioNoticeKind.coverSet => l10n.noticeCoverSet(notice.arg1 ?? ''),

@@ -151,4 +151,112 @@ void main() {
     await event;
     await token.onCancel;
   });
+
+  test('platform settings are optional and survive copies', () {
+    const defaults = AppSettings();
+    final settings = defaults.copyWith(
+      telegramChannelId: 'channel',
+      telegramDiscussionGroupId: 'discussion',
+      instagramUserId: 'user',
+      instagramAppId: 'ig',
+      r2AccountId: 'account',
+      r2BucketName: 'bucket',
+      r2PublicBaseUrl: 'https://example.org',
+      cloudflaredBinaryPath: '/bin/cloudflared',
+      pinterestAppId: 'pin',
+      pinterestStandardAccess: true,
+    );
+    expect(settings.copyWith(), settings);
+    expect(settings.telegramChannelId, 'channel');
+    expect(settings.telegramDiscussionGroupId, 'discussion');
+    expect(settings.instagramUserId, 'user');
+    expect(settings.instagramAppId, 'ig');
+    expect(settings.r2AccountId, 'account');
+    expect(settings.r2BucketName, 'bucket');
+    expect(settings.r2PublicBaseUrl, 'https://example.org');
+    expect(settings.cloudflaredBinaryPath, '/bin/cloudflared');
+    expect(settings.pinterestAppId, 'pin');
+    expect(settings.pinterestStandardAccess, isTrue);
+    expect(settings.copyWith(pinterestStandardAccess: false), isNot(settings));
+    expect(
+      settings.copyWith(
+        telegramChannelId: '',
+        telegramDiscussionGroupId: '',
+        instagramUserId: '',
+        instagramAppId: '',
+        r2AccountId: '',
+        r2BucketName: '',
+        r2PublicBaseUrl: '',
+        cloudflaredBinaryPath: '',
+        pinterestAppId: '',
+        pinterestStandardAccess: false,
+      ),
+      defaults,
+    );
+  });
+
+  test('initial runs snapshot title, count and applicable originals', () {
+    final now = DateTime.utc(2026);
+    final group = PostGroup(
+      id: 'g',
+      title: 'Trip',
+      mediaIds: ['a', 'b'],
+      tgAttachOriginals: true,
+    );
+    PublishRun plan(PostGroup source) =>
+        PublishStateMachine.planInitialRun(source, runId: 'r', now: now);
+    final run = plan(group);
+    final empty = PublishRun(
+      id: 'r',
+      groupId: 'g',
+      targets: {},
+      createdAt: now,
+    );
+    expect(
+      run,
+      empty.copyWith(
+        groupTitle: 'Trip',
+        photoCount: 2,
+        tgAttachOriginals: true,
+      ),
+    );
+    expect(run.copyWith(), run);
+    expect(run.copyWith(groupTitle: ''), isNot(run));
+    expect(run.copyWith(photoCount: 0), isNot(run));
+    expect(run.copyWith(tgAttachOriginals: false), isNot(run));
+    expect(plan(group.copyWith(mediaIds: [], title: '')), empty);
+  });
+
+  test('published hash records include publication details in equality', () {
+    const legacy = PublishedHashRecord(label: 'photo');
+    expect(legacy.platform, isNull);
+    expect(legacy.publishedAt, isNull);
+    expect(legacy.remoteUrl, isNull);
+    PublishedHashRecord record(PlatformKind platform) => PublishedHashRecord(
+      label: 'photo',
+      platform: platform,
+      publishedAt: DateTime.utc(2026),
+      remoteUrl: 'https://example.org/post',
+    );
+    expect({record(tg), record(tg), record(pin)}, hasLength(2));
+    expect(record(tg).publishedAt, DateTime.utc(2026));
+    expect(record(tg).remoteUrl, 'https://example.org/post');
+  });
+
+  test('connection checks own immutable model and metadata snapshots', () {
+    final models = ['local'];
+    final metadata = {'tier': 'standard'};
+    final result = ConnectionCheckResult(
+      ok: true,
+      messageSafe: 'OK',
+      discoveredModels: models,
+      metadata: metadata,
+    );
+    models.clear();
+    metadata.clear();
+    expect(result.discoveredModels, ['local']);
+    expect(result.metadata, {'tier': 'standard'});
+    expect(result.discoveredModels.clear, throwsUnsupportedError);
+    expect(result.metadata.clear, throwsUnsupportedError);
+  });
 }

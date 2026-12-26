@@ -17,370 +17,769 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  late final TextEditingController _aiUrlController;
+  final _controllers = <String, TextEditingController>{};
+  StudioViewModel get vm => widget.viewModel;
 
   @override
   void initState() {
     super.initState();
-    _aiUrlController = TextEditingController(
-      text: widget.viewModel.settings.aiBaseUrl,
-    );
-    if (widget.viewModel.siglipStatus == null &&
-        widget.viewModel.isMediaCoreAvailable) {
-      unawaited(widget.viewModel.refreshSiglipStatus());
+    if (vm.siglipStatus == null && vm.isMediaCoreAvailable) {
+      unawaited(vm.refreshSiglipStatus());
     }
   }
 
   @override
   void dispose() {
-    _aiUrlController.dispose();
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
-  void _syncUrlController(String url) {
-    if (_aiUrlController.text != url) {
-      _aiUrlController.value = TextEditingValue(
-        text: url,
-        selection: TextSelection.collapsed(offset: url.length),
-      );
-    }
-  }
-
   @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final scheme = context.colorScheme;
-    final textTheme = context.textTheme;
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: vm,
+    builder: (context, _) => LayoutBuilder(
+      builder: (context, constraints) {
+        final appearance = _appearance();
+        final ai = _ai();
+        final defaults = _defaults();
+        final platforms = _platforms();
+        final staging = _staging();
+        final siglip = _SiglipModelCard(viewModel: vm);
 
-    return ListenableBuilder(
-      listenable: widget.viewModel,
-      builder: (context, _) {
-        final settings = widget.viewModel.settings;
-        _syncUrlController(settings.aiBaseUrl);
-
-        final appearanceCard = FpSurfaceCard(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                l10n.settingsAppearanceTitle,
-                style: textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                l10n.settingsAppearanceDesc,
-                style: textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 14),
-              FpSegmentedPill<CanvasModePreference>(
-                key: const Key('settings_canvas_switcher'),
-                expand: true,
-                selected: settings.canvasMode,
-                onSelected: widget.viewModel.setCanvasMode,
-                items: <FpSegmentItem<CanvasModePreference>>[
-                  FpSegmentItem<CanvasModePreference>(
-                    value: CanvasModePreference.neutral,
-                    label: l10n.settingsCanvasNeutral,
-                  ),
-                  FpSegmentItem<CanvasModePreference>(
-                    value: CanvasModePreference.dynamicMaterialYou,
-                    label: l10n.settingsCanvasDynamic,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: FpSegmentedPill<AppBrightnessPreference>(
-                  key: const Key('settings_brightness_switcher'),
-                  selected: settings.brightness == AppBrightnessPreference.light
-                      ? AppBrightnessPreference.light
-                      : AppBrightnessPreference.dark,
-                  onSelected: widget.viewModel.setBrightness,
-                  items: <FpSegmentItem<AppBrightnessPreference>>[
-                    FpSegmentItem<AppBrightnessPreference>(
-                      value: AppBrightnessPreference.dark,
-                      label: l10n.settingsBrightnessDark,
-                    ),
-                    FpSegmentItem<AppBrightnessPreference>(
-                      value: AppBrightnessPreference.light,
-                      label: l10n.settingsBrightnessLight,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+        Widget stack(List<Widget> cards) => Column(
+          spacing: 16,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: cards,
         );
 
-        final aiCard = FpSurfaceCard(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                l10n.settingsAiTitle,
-                style: textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('settings_ai_url'),
-                controller: _aiUrlController,
-                decoration: InputDecoration(labelText: l10n.settingsAiUrlLabel),
-                onChanged: widget.viewModel.setAiBaseUrl,
-              ),
-              const SizedBox(height: 10),
-              InputDecorator(
-                decoration: InputDecoration(
-                  labelText: l10n.settingsAiModelLabel,
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    key: const Key('settings_ai_model'),
-                    value:
-                        StudioViewModel.availableAiModels.contains(
-                          settings.aiModel,
-                        )
-                        ? settings.aiModel
-                        : StudioViewModel.availableAiModels.first,
-                    isExpanded: true,
-                    isDense: true,
-                    onChanged: (value) {
-                      if (value != null) widget.viewModel.setAiModel(value);
-                    },
-                    items: <DropdownMenuItem<String>>[
-                      DropdownMenuItem<String>(
-                        value: 'gemma4:e4b',
-                        child: Text(
-                          l10n.settingsAiModelGemma4b,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1120),
+              child: constraints.maxWidth >= 820
+                  ? stack([
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 16,
+                        children: [
+                          Expanded(
+                            child: stack([appearance, defaults, platforms]),
+                          ),
+                          Expanded(child: stack([ai, staging])),
+                        ],
                       ),
-                      DropdownMenuItem<String>(
-                        value: 'gemma4:e2b',
-                        child: Text(
-                          l10n.settingsAiModelGemma2b,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      DropdownMenuItem<String>(
-                        value: 'qwen3-vl:4b',
-                        child: Text(
-                          l10n.settingsAiModelQwen4b,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                l10n.settingsAiFootNote,
-                style: textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+                      siglip,
+                    ])
+                  : stack([
+                      appearance,
+                      ai,
+                      defaults,
+                      platforms,
+                      staging,
+                      siglip,
+                    ]),
+            ),
           ),
-        );
-
-        final platformsCard = FpSurfaceCard(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                l10n.settingsPlatformsTitle,
-                style: textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 12),
-              _ConnectionRow(
-                label: l10n.settingsPlatformTgRow,
-                badgeLabel: l10n.settingsStatusConnected,
-                tone: FpStatusTone.ok,
-              ),
-              const SizedBox(height: 10),
-              _ConnectionRow(
-                label: l10n.settingsPlatformIgRow,
-                badgeLabel: l10n.settingsStatusConnected,
-                tone: FpStatusTone.ok,
-              ),
-              const SizedBox(height: 10),
-              _ConnectionRow(
-                label: l10n.settingsPlatformPinRow,
-                badgeLabel: l10n.settingsStatusTrial,
-                tone: FpStatusTone.warning,
-              ),
-            ],
-          ),
-        );
-
-        final stagingCard = FpSurfaceCard(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                l10n.settingsStagingTitle,
-                style: textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 12),
-              InputDecorator(
-                decoration: const InputDecoration(),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<StagingProviderKind>(
-                    key: const Key('settings_staging_provider'),
-                    value: settings.stagingProvider,
-                    isExpanded: true,
-                    isDense: true,
-                    onChanged: (value) {
-                      if (value != null) {
-                        widget.viewModel.setStagingProvider(value);
-                      }
-                    },
-                    items: <DropdownMenuItem<StagingProviderKind>>[
-                      DropdownMenuItem<StagingProviderKind>(
-                        value: StagingProviderKind.cloudflareR2,
-                        child: Text(
-                          l10n.settingsStagingR2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      DropdownMenuItem<StagingProviderKind>(
-                        value: StagingProviderKind.cloudflaredTunnel,
-                        child: Text(
-                          l10n.settingsStagingTunnel,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                l10n.settingsStagingFootNote,
-                style: textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        );
-
-        final siglipCard = _SiglipModelCard(viewModel: widget.viewModel);
-
-        final cards = <Widget>[
-          appearanceCard,
-          aiCard,
-          platformsCard,
-          stagingCard,
-          siglipCard,
-        ];
-
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final twoColumns = constraints.maxWidth >= 780;
-            return Align(
-              alignment: Alignment.topLeft,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 28,
-                  vertical: 22,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1120),
-                  child: twoColumns
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            IntrinsicHeight(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: <Widget>[
-                                  Expanded(child: cards[0]),
-                                  const SizedBox(width: 16),
-                                  Expanded(child: cards[1]),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            IntrinsicHeight(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: <Widget>[
-                                  Expanded(child: cards[2]),
-                                  const SizedBox(width: 16),
-                                  Expanded(child: cards[3]),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            cards[4],
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            for (var i = 0; i < cards.length; i++) ...<Widget>[
-                              if (i > 0) const SizedBox(height: 16),
-                              cards[i],
-                            ],
-                          ],
-                        ),
-                ),
-              ),
-            );
-          },
         );
       },
+    ),
+  );
+
+  Widget _card(String title, List<Widget> children, {Key? key}) =>
+      FpSurfaceCard(
+        key: key,
+        padding: const EdgeInsets.all(18),
+        child: FocusTraversalGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              Text(
+                title,
+                style: context.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              ...children,
+            ],
+          ),
+        ),
+      );
+
+  Widget _note(String text) => Text(
+    text,
+    style: context.textTheme.bodySmall?.copyWith(
+      color: context.colorScheme.onSurfaceVariant,
+    ),
+  );
+
+  Widget _appearance() {
+    final l = context.l10n;
+    final settings = vm.settings;
+    final backend = vm.secretVaultBackendName;
+    return _card(l.settingsAppearanceTitle, [
+      _note(l.settingsAppearanceDesc),
+      FpSegmentedPill<CanvasModePreference>(
+        key: const Key('settings_canvas_switcher'),
+        expand: true,
+        selected: settings.canvasMode,
+        onSelected: vm.setCanvasMode,
+        items: [
+          FpSegmentItem(
+            value: CanvasModePreference.neutral,
+            label: l.settingsCanvasNeutral,
+            tooltip: l.settingsCanvasNeutral,
+          ),
+          FpSegmentItem(
+            value: CanvasModePreference.dynamicMaterialYou,
+            label: l.settingsCanvasDynamic,
+            tooltip: l.settingsCanvasDynamic,
+          ),
+        ],
+      ),
+      FpSegmentedPill<AppBrightnessPreference>(
+        key: const Key('settings_brightness_switcher'),
+        expand: true,
+        selected: settings.brightness == AppBrightnessPreference.light
+            ? AppBrightnessPreference.light
+            : AppBrightnessPreference.dark,
+        onSelected: vm.setBrightness,
+        items: [
+          FpSegmentItem(
+            value: AppBrightnessPreference.dark,
+            label: l.settingsBrightnessDark,
+            icon: Icons.dark_mode_outlined,
+          ),
+          FpSegmentItem(
+            value: AppBrightnessPreference.light,
+            label: l.settingsBrightnessLight,
+            icon: Icons.light_mode_outlined,
+          ),
+        ],
+      ),
+      Text(l.settingsLanguageLabel, style: context.textTheme.labelLarge),
+      FpSegmentedPill<String>(
+        key: const Key('settings_language_switcher'),
+        semanticLabel: l.settingsLanguageLabel,
+        expand: true,
+        selected: settings.localeCode,
+        onSelected: vm.setLocaleCode,
+        items: [
+          FpSegmentItem(value: 'en', label: l.settingsLanguageEn),
+          FpSegmentItem(value: 'ru', label: l.settingsLanguageRu),
+        ],
+      ),
+      const Divider(height: 1),
+      Column(
+        key: const Key('settings_storage_status'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(l.settingsStorageTitle, style: context.textTheme.labelLarge),
+              FpStatusBadge(
+                label: vm.isPersistentStorageActive
+                    ? l.settingsStorageSqliteReady
+                    : l.settingsStorageMemoryOnly,
+                tone: vm.isPersistentStorageActive
+                    ? FpStatusTone.ok
+                    : FpStatusTone.warning,
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                l.settingsStorageVaultLabel,
+                style: context.textTheme.labelLarge,
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: FpStatusBadge(
+                  label: backend ?? l.settingsStatusNotConfigured,
+                  tone: backend == null
+                      ? FpStatusTone.warning
+                      : FpStatusTone.neutral,
+                  icon: Icons.lock_outline,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ]);
+  }
+
+  Widget _input(
+    String id,
+    String label,
+    String value,
+    ValueChanged<String> onChanged, {
+    String? hint,
+  }) {
+    final controller = _controllers.putIfAbsent(
+      id,
+      () => TextEditingController(text: value),
+    );
+    // Keep auto-detected IDs in sync without disturbing an active IME selection.
+    if (controller.text != value) {
+      controller.value = TextEditingValue(
+        text: value,
+        selection: TextSelection.collapsed(offset: value.length),
+      );
+    }
+    return TextField(
+      key: Key(id),
+      controller: controller,
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: hint,
+        helperMaxLines: 3,
+      ),
+      onChanged: onChanged,
+    );
+  }
+
+  Widget _dropdown<T extends Object>(
+    String id,
+    T? value,
+    Map<T, String> labels,
+    ValueChanged<T> onChanged, {
+    String? label,
+  }) => InputDecorator(
+    decoration: InputDecoration(labelText: label),
+    child: DropdownButtonHideUnderline(
+      child: DropdownButton<T>(
+        key: Key(id),
+        value: value,
+        isExpanded: true,
+        isDense: true,
+        onChanged: (next) {
+          if (next != null) onChanged(next);
+        },
+        items: [
+          for (final entry in labels.entries)
+            DropdownMenuItem<T>(
+              value: entry.key,
+              child: Text(
+                entry.value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _secret(String id, String key, String label) => _SecretVaultField(
+    key: ValueKey(key),
+    vm: vm,
+    id: id,
+    secretKey: key,
+    label: label,
+  );
+
+  Widget _ai() {
+    final l = context.l10n;
+    final settings = vm.settings;
+    final custom = _controllers.putIfAbsent(
+      'settings_ai_custom_model',
+      TextEditingController.new,
+    );
+    void submit(String value) {
+      if (value.trim().isEmpty) return;
+      vm.setAiModel(value);
+      custom.clear();
+    }
+
+    return _card(l.settingsAiTitle, [
+      _input(
+        'settings_ai_url',
+        l.settingsAiUrlLabel,
+        settings.aiBaseUrl,
+        vm.setAiBaseUrl,
+      ),
+      _dropdown<String>(
+        'settings_ai_model',
+        settings.aiModel.isEmpty ? null : settings.aiModel,
+        {
+          for (final id in vm.selectableAiModels)
+            id: switch (id) {
+              'gemma4:e4b' => l.settingsAiModelGemma4b,
+              'gemma4:e2b' => l.settingsAiModelGemma2b,
+              'qwen3-vl:4b' => l.settingsAiModelQwen4b,
+              _ => id,
+            },
+        },
+        vm.setAiModel,
+        label: l.settingsAiModelLabel,
+      ),
+      TextField(
+        key: const Key('settings_ai_custom_model'),
+        controller: custom,
+        decoration: InputDecoration(
+          isDense: true,
+          labelText: l.settingsAiCustomModelHint,
+          suffixIcon: IconButton(
+            tooltip: l.actionSave,
+            icon: const Icon(Icons.check_rounded),
+            onPressed: () => submit(custom.text),
+          ),
+        ),
+        onSubmitted: submit,
+      ),
+      _secret(
+        'secret_ai_api_key',
+        SecretKeys.aiApiKey,
+        l.settingsAiApiKeyLabel,
+      ),
+      _check(ConnectionServiceKind.ai, vm.testAiConnection),
+      _note(l.settingsAiFootNote),
+    ]);
+  }
+
+  Widget _defaults() {
+    final l = context.l10n;
+    final s = vm.settings;
+    Widget toggle(
+      String id,
+      String label,
+      bool value,
+      ValueChanged<bool> change,
+    ) => SwitchListTile(
+      key: Key(id),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+      shape: const RoundedRectangleBorder(borderRadius: AppRadii.smBorder),
+      title: Text(label, style: context.textTheme.bodyMedium),
+      value: value,
+      onChanged: change,
+    );
+
+    return _card(l.settingsDefaultsTitle, [
+      _note(l.settingsDefaultsDesc),
+      Column(
+        children: [
+          toggle(
+            'switch_default_strip_gps',
+            l.settingsDefaultStripGps,
+            s.defaultStripGps,
+            vm.setDefaultStripGps,
+          ),
+          toggle(
+            'switch_default_exif_ai',
+            l.settingsDefaultExifToAi,
+            s.defaultIncludeExifInAi,
+            vm.setDefaultIncludeExifInAi,
+          ),
+          toggle(
+            'switch_default_tg_originals',
+            l.settingsDefaultTgOriginals,
+            s.defaultTgAttachOriginals,
+            vm.setDefaultTgAttachOriginals,
+          ),
+          toggle(
+            'switch_default_pinterest_all',
+            l.settingsDefaultPinterestAll,
+            s.pinterestDefaultAllPhotos,
+            vm.setPinterestDefaultAllPhotos,
+          ),
+        ],
+      ),
+    ], key: const Key('settings_defaults_card'));
+  }
+
+  Widget _platforms() {
+    final l = context.l10n;
+    final s = vm.settings;
+    return _card(l.settingsPlatformsTitle, [
+      _tile(ConnectionServiceKind.telegram, l.settingsTgSectionTitle, [
+        _secret(
+          'secret_tg_bot_token',
+          SecretKeys.telegramBotToken,
+          l.settingsTgBotTokenLabel,
+        ),
+        _input(
+          'settings_tg_channel',
+          l.settingsTgChannelLabel,
+          s.telegramChannelId,
+          (value) => vm.setTelegramConfig(channelId: value),
+        ),
+        _input(
+          'settings_tg_discussion',
+          l.settingsTgDiscussionLabel,
+          s.telegramDiscussionGroupId,
+          (value) => vm.setTelegramConfig(discussionGroupId: value),
+          hint: l.settingsTgDiscussionHint,
+        ),
+        _check(ConnectionServiceKind.telegram, vm.testTelegramConnection),
+      ]),
+      _tile(ConnectionServiceKind.instagram, l.settingsIgSectionTitle, [
+        _secret(
+          'secret_ig_token',
+          SecretKeys.instagramAccessToken,
+          l.settingsIgTokenLabel,
+        ),
+        _input(
+          'settings_ig_user_id',
+          l.settingsIgUserIdLabel,
+          s.instagramUserId,
+          (value) => vm.setInstagramConfig(userId: value),
+        ),
+        _input(
+          'settings_ig_app_id',
+          l.settingsIgAppIdLabel,
+          s.instagramAppId,
+          (value) => vm.setInstagramConfig(appId: value),
+        ),
+        _secret(
+          'secret_ig_app_secret',
+          SecretKeys.instagramAppSecret,
+          l.settingsIgAppSecretLabel,
+        ),
+        _check(ConnectionServiceKind.instagram, vm.testInstagramConnection),
+      ]),
+      _tile(ConnectionServiceKind.pinterest, l.settingsPinSectionTitle, [
+        Text(l.settingsPinAccessTierLabel, style: context.textTheme.labelLarge),
+        FpSegmentedPill<bool>(
+          key: const Key('settings_pin_tier_switcher'),
+          expand: true,
+          semanticLabel: l.settingsPinAccessTierLabel,
+          selected: s.pinterestStandardAccess,
+          onSelected: (value) => vm.setPinterestConfig(standardAccess: value),
+          items: [
+            FpSegmentItem(
+              value: false,
+              label: l.settingsPinTierTrial,
+              tooltip: l.settingsPinTierTrial,
+            ),
+            FpSegmentItem(
+              value: true,
+              label: l.settingsPinTierStandard,
+              tooltip: l.settingsPinTierStandard,
+            ),
+          ],
+        ),
+        _input(
+          'settings_pin_app_id',
+          l.settingsPinAppIdLabel,
+          s.pinterestAppId,
+          (value) => vm.setPinterestConfig(appId: value),
+        ),
+        _secret(
+          'secret_pin_app_secret',
+          SecretKeys.pinterestAppSecret,
+          l.settingsPinAppSecretLabel,
+        ),
+        _secret(
+          'secret_pin_token',
+          SecretKeys.pinterestAccessToken,
+          l.settingsPinTokenLabel,
+        ),
+        _check(ConnectionServiceKind.pinterest, vm.testPinterestConnection),
+      ]),
+    ], key: const Key('settings_platforms_card'));
+  }
+
+  Widget _tile(
+    ConnectionServiceKind service,
+    String title,
+    List<Widget> children,
+  ) {
+    final l = context.l10n;
+    final duration = AppMotion.duration(context, AppMotion.medium);
+    return Material(
+      color: context.colorScheme.surfaceContainer,
+      clipBehavior: Clip.antiAlias,
+      borderRadius: AppRadii.smBorder,
+      child: ExpansionTile(
+        key: Key('platform_tile_${service.name}'),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        expansionAnimationStyle: AnimationStyle(
+          duration: duration,
+          reverseDuration: duration,
+          curve: AppMotion.standard,
+        ),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        title: Wrap(
+          spacing: 10,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(title, style: context.textTheme.titleSmall),
+            _status(service),
+            if (service == ConnectionServiceKind.pinterest)
+              FpStatusBadge(
+                label: vm.settings.pinterestStandardAccess
+                    ? l.settingsStatusStandard
+                    : l.settingsStatusTrial,
+                tone: vm.settings.pinterestStandardAccess
+                    ? FpStatusTone.neutral
+                    : FpStatusTone.warning,
+                showDot: false,
+              ),
+          ],
+        ),
+        children: [
+          Column(
+            spacing: 12,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _staging() {
+    final l = context.l10n;
+    final s = vm.settings;
+    return _card(l.settingsStagingTitle, [
+      _dropdown<StagingProviderKind>(
+        'settings_staging_provider',
+        s.stagingProvider,
+        {
+          StagingProviderKind.cloudflareR2: l.settingsStagingR2,
+          StagingProviderKind.cloudflaredTunnel: l.settingsStagingTunnel,
+        },
+        vm.setStagingProvider,
+      ),
+      if (s.stagingProvider == StagingProviderKind.cloudflareR2) ...[
+        _input(
+          'settings_r2_account_id',
+          l.settingsR2AccountIdLabel,
+          s.r2AccountId,
+          (value) => vm.setR2Config(accountId: value),
+        ),
+        _input(
+          'settings_r2_bucket',
+          l.settingsR2BucketLabel,
+          s.r2BucketName,
+          (value) => vm.setR2Config(bucketName: value),
+        ),
+        _input(
+          'settings_r2_public_url',
+          l.settingsR2PublicUrlLabel,
+          s.r2PublicBaseUrl,
+          (value) => vm.setR2Config(publicBaseUrl: value),
+        ),
+        _secret(
+          'secret_r2_access_key',
+          SecretKeys.r2AccessKeyId,
+          l.settingsR2AccessKeyLabel,
+        ),
+        _secret(
+          'secret_r2_secret_key',
+          SecretKeys.r2SecretAccessKey,
+          l.settingsR2SecretKeyLabel,
+        ),
+      ] else
+        _input(
+          'settings_cloudflared_path',
+          l.settingsCloudflaredPathLabel,
+          s.cloudflaredBinaryPath,
+          vm.setCloudflaredBinaryPath,
+          hint: l.settingsCloudflaredPathHint,
+        ),
+      _check(ConnectionServiceKind.staging, vm.testStagingConnection),
+      _note(l.settingsStagingFootNote),
+    ], key: const Key('settings_staging_card'));
+  }
+
+  Widget _status(ConnectionServiceKind service) {
+    final l = context.l10n;
+    final s = vm.settings;
+    final result = vm.connectionResult(service);
+    final configured = switch (service) {
+      ConnectionServiceKind.ai => s.aiBaseUrl.trim().isNotEmpty,
+      ConnectionServiceKind.telegram => vm.hasSecret(
+        SecretKeys.telegramBotToken,
+      ),
+      ConnectionServiceKind.instagram => vm.hasSecret(
+        SecretKeys.instagramAccessToken,
+      ),
+      ConnectionServiceKind.pinterest =>
+        vm.hasSecret(SecretKeys.pinterestAccessToken) ||
+            (s.pinterestAppId.isNotEmpty &&
+                vm.hasSecret(SecretKeys.pinterestAppSecret)),
+      ConnectionServiceKind.staging =>
+        s.stagingProvider == StagingProviderKind.cloudflaredTunnel ||
+            (s.r2AccountId.isNotEmpty &&
+                s.r2BucketName.isNotEmpty &&
+                s.r2PublicBaseUrl.isNotEmpty &&
+                vm.hasSecret(SecretKeys.r2AccessKeyId) &&
+                vm.hasSecret(SecretKeys.r2SecretAccessKey)),
+    };
+    final (label, tone) = switch (result) {
+      ConnectionCheckResult(ok: false) => (
+        l.settingsStatusError,
+        FpStatusTone.error,
+      ),
+      ConnectionCheckResult(:final metadata)
+          when metadata['mode'] != 'app_only' =>
+        (l.settingsStatusConnected, FpStatusTone.ok),
+      _ when configured => (l.settingsStatusConfigured, FpStatusTone.neutral),
+      _ => (l.settingsStatusNotConfigured, FpStatusTone.neutral),
+    };
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: FpStatusBadge(label: label, tone: tone),
+    );
+  }
+
+  Widget _check(
+    ConnectionServiceKind service,
+    Future<ConnectionCheckResult> Function() test,
+  ) {
+    final l = context.l10n;
+    final busy = vm.isTestingConnection(service);
+    final result = vm.connectionResult(service);
+    return Column(
+      spacing: 8,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.tonal(
+              key: Key('btn_test_${service.name}'),
+              onPressed: busy ? null : test,
+              child: Text(
+                busy ? l.actionTestingConnection : l.actionTestConnection,
+              ),
+            ),
+            if (service == ConnectionServiceKind.ai ||
+                service == ConnectionServiceKind.staging)
+              _status(service),
+          ],
+        ),
+        if (result != null)
+          _note(
+            result.messageSafe.isEmpty
+                ? l.noticeConnectionFailed
+                : result.messageSafe,
+          ),
+      ],
     );
   }
 }
 
-class _ConnectionRow extends StatelessWidget {
-  const _ConnectionRow({
+class _SecretVaultField extends StatefulWidget {
+  const _SecretVaultField({
+    super.key,
+    required this.vm,
+    required this.id,
+    required this.secretKey,
     required this.label,
-    required this.badgeLabel,
-    required this.tone,
   });
 
+  final StudioViewModel vm;
+  final String id;
+  final String secretKey;
   final String label;
-  final String badgeLabel;
-  final FpStatusTone tone;
+
+  @override
+  State<_SecretVaultField> createState() => _SecretVaultFieldState();
+}
+
+class _SecretVaultFieldState extends State<_SecretVaultField> {
+  final _controller = TextEditingController();
+  bool _obscure = true;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _update({bool clear = false}) async {
+    if (_busy || (!clear && _controller.text.trim().isEmpty)) return;
+    setState(() {
+      _busy = true;
+      _obscure = true;
+    });
+    final ok = clear
+        ? await widget.vm.clearSecret(widget.secretKey)
+        : await widget.vm.saveSecret(widget.secretKey, _controller.text);
+    if (!mounted) return;
+    if (ok) _controller.clear();
+    setState(() => _busy = false);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.colorScheme;
-    final textTheme = context.textTheme;
-
-    return Row(
-      children: <Widget>[
-        Expanded(
-          child: Text(
-            label,
-            style: textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
+    final l = context.l10n;
+    final saved = widget.vm.hasSecret(widget.secretKey);
+    return Column(
+      spacing: 6,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: Key(widget.id),
+          controller: _controller,
+          enabled: !_busy,
+          obscureText: _obscure,
+          autocorrect: false,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
+          onSubmitted: (_) => _update(),
+          decoration: InputDecoration(
+            labelText: widget.label,
+            hintText: saved ? l.settingsSecretPlaceholderSaved : null,
+            suffixIcon: IconButton(
+              tooltip: _obscure ? l.actionShowSecret : l.actionHideSecret,
+              icon: Icon(
+                _obscure
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+              ),
+              onPressed: _busy
+                  ? null
+                  : () => setState(() => _obscure = !_obscure),
+            ),
           ),
         ),
-        const SizedBox(width: 10),
-        FpStatusBadge(label: badgeLabel, tone: tone),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FpStatusBadge(
+              label: saved ? l.settingsSecretSaved : l.settingsSecretNotSet,
+              tone: saved ? FpStatusTone.ok : FpStatusTone.neutral,
+            ),
+            ValueListenableBuilder(
+              valueListenable: _controller,
+              builder: (context, value, _) => FilledButton.tonal(
+                key: Key('btn_save_${widget.id}'),
+                onPressed: _busy || value.text.trim().isEmpty ? null : _update,
+                child: Text(l.actionSave),
+              ),
+            ),
+            if (saved)
+              TextButton(
+                key: Key('btn_clear_${widget.id}'),
+                onPressed: _busy ? null : () => _update(clear: true),
+                child: Text(l.actionClear),
+              ),
+          ],
+        ),
       ],
     );
   }

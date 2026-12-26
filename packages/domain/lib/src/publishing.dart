@@ -34,6 +34,9 @@ abstract final class PublishStateMachine {
   }) => PublishRun(
     id: runId,
     groupId: group.id,
+    groupTitle: group.title,
+    photoCount: group.mediaIds.length,
+    tgAttachOriginals: group.tgAttachOriginals && group.mediaIds.isNotEmpty,
     createdAt: now,
     targets: {
       for (final platform in eligibleTargets(group))

@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:finepost_design_system/finepost_design_system.dart';
 import 'package:finepost_domain/finepost_domain.dart';
 import 'package:finepost_media_core/finepost_media_core.dart';
+import 'package:finepost_storage/finepost_storage.dart'
+    show CompositeSecretVault, SqliteWorkspaceRepository;
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import 'services/service_connection_tester.dart';
 import 'state/studio_view_model.dart';
 import 'ui/l10n_helpers.dart';
 import 'ui/shell/desktop_shell.dart';
@@ -32,21 +35,37 @@ class _FinePostAppState extends State<FinePostApp> {
   late StudioViewModel _viewModel;
   late bool _ownsViewModel;
   MediaCoreClient? _ownedMediaCore;
+  WorkspaceRepository? _ownedRepository;
 
   StudioViewModel _createOwnedViewModel() {
     final mediaCore = NativeMediaCoreClient.open();
     _ownedMediaCore = mediaCore;
+    try {
+      _ownedRepository = SqliteWorkspaceRepository.open();
+    } catch (_) {
+      _ownedRepository = null;
+    }
     final vm = StudioViewModel(
+      repository: _ownedRepository,
+      secretVaultFactory: () => CompositeSecretVault.open(),
+      connectionTester: LiveServiceConnectionTester(),
       mediaCore: mediaCore,
       thumbnailCacheDir: defaultThumbnailCacheDir(),
     );
+    unawaited(vm.hydrate());
     unawaited(vm.refreshSiglipStatus());
     return vm;
   }
 
   void _disposeOwned() {
     if (_ownsViewModel) {
-      _viewModel.dispose();
+      final vm = _viewModel;
+      final repo = _ownedRepository;
+      _ownedRepository = null;
+      vm.dispose();
+      if (repo != null) {
+        unawaited(vm.flushPersistence().whenComplete(repo.close));
+      }
     }
     _ownedMediaCore?.dispose();
     _ownedMediaCore = null;
@@ -108,7 +127,7 @@ class _FinePostAppState extends State<FinePostApp> {
 
         return MaterialApp(
           debugShowCheckedModeBanner: false,
-          locale: widget.locale ?? const Locale('en'),
+          locale: widget.locale ?? Locale(_viewModel.settings.localeCode),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           onGenerateTitle: (context) => context.l10n.appName,
@@ -126,11 +145,13 @@ class _FinePostAppState extends State<FinePostApp> {
               child: child ?? const SizedBox.shrink(),
             );
           },
-          home: DesktopShell(
-            viewModel: _viewModel,
-            onPickFiles: widget.onPickFiles,
-            onPickFolder: widget.onPickFolder,
-          ),
+          home: _ownsViewModel && !_viewModel.isHydrated
+              ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+              : DesktopShell(
+                  viewModel: _viewModel,
+                  onPickFiles: widget.onPickFiles,
+                  onPickFolder: widget.onPickFolder,
+                ),
         );
       },
     );

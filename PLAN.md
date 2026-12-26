@@ -7,7 +7,7 @@
 | 0 | Инициализация, правила, архитектура, HTML-макет, памятка по API | `done` |
 | 1 | Каркас Flutter Workspace, `domain`, `design_system` и UI-оболочка | `done` |
 | 2 | Rust `media_core` (EXIF, миниатюры, кроп, хэши, SigLIP ONNX) + группировка и DnD | `done` |
-| 3 | Локальное хранилище SQLite, зашифрованный Vault и экран Settings | `pending` |
+| 3 | Локальное хранилище SQLite, зашифрованный Vault и экран Settings | `done` |
 | 4 | Локальный ИИ-клиент (Ollama / OpenAI-совместимый VLM) и генерация подписей | `pending` |
 | 5 | Платформенные адаптеры (TG, IG + R2/`cloudflared`, Pinterest) и движок публикации | `pending` |
 | 6 | Кроссплатформенная полировка, доступность, клавиатурный аудит и сборки | `pending` |
@@ -51,7 +51,7 @@
   - Реализовать `packages/storage`: SQLite-схему (`media_items`, `post_groups`, `platform_drafts`, `publish_runs`, `publish_targets`, `cached_boards`, `app_settings`) и миграции.
   - Реализовать `SecretVault`: системный keyring (`libsecret` на Linux, Credential Manager на Windows, Keychain на macOS) с зашифрованным локальным fallback-хранилищем (`0600`).
   - Реализовать экран Settings: переключение Neutral Canvas ↔ Dynamic Material You, выбор ИИ-сервера/модели и проверка соединения, настройка ключей Telegram / Instagram / Cloudflare R2 / `cloudflared` / Pinterest с кнопкой «Test connection», настройки EXIF и поведения Pinterest.
-- **Критерий выхода**: черновики, группы, история и настройки переживают перезапуск; тест проверяет отсутствие утечки секретов в БД и логах.
+- **Критерий выхода**: выполнен — `dart format`, `flutter analyze --no-pub`, `python3 tool/check_workspace.py` (11/11), все 159 тестов по 7 пакетам workspace пройдены (включая перезапуск с файловым SQLite + AES-256-GCM `vault.enc` и проверку отсутствия plaintext-секретов в `.sqlite`/`.sqlite-wal`/`vault.enc` и логах); проверена сборка Linux, создание всех 9 таблиц SQLite, fallback Vault (`0600`) на Hyprland и скриншоты живого окна + расширенного экрана Settings.
 
 ## Этап 4 — Локальный ИИ-клиент (Ollama / OpenAI-compatible VLM)
 - **Цель**: генерация качественных подписей, хештегов и рекомендаций досок Pinterest с локальной VLM.

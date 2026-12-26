@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'duplicate_detector.dart';
 import 'models.dart';
 
 abstract interface class CancelToken {
@@ -26,15 +27,49 @@ final class _CancelToken implements CancelToken {
 }
 
 final class ConnectionCheckResult {
-  const ConnectionCheckResult({
+  ConnectionCheckResult({
     required this.ok,
     required this.messageSafe,
     this.accessTier,
-  });
+    List<String> discoveredModels = const <String>[],
+    Map<String, String> metadata = const <String, String>{},
+  }) : discoveredModels = List.unmodifiable(discoveredModels),
+       metadata = Map.unmodifiable(metadata);
 
   final bool ok;
   final String messageSafe;
   final String? accessTier;
+  final List<String> discoveredModels;
+  final Map<String, String> metadata;
+}
+
+abstract interface class ServiceConnectionTester {
+  Future<ConnectionCheckResult> testAi({
+    required String baseUrl,
+    String? apiKey,
+  });
+  Future<ConnectionCheckResult> testTelegram({
+    required String botToken,
+    String channelId = '',
+  });
+  Future<ConnectionCheckResult> testInstagram({
+    required String accessToken,
+    String userId = '',
+  });
+  Future<ConnectionCheckResult> testR2({
+    required String accountId,
+    required String bucketName,
+    required String publicBaseUrl,
+    required String accessKeyId,
+    required String secretAccessKey,
+  });
+  Future<ConnectionCheckResult> testCloudflared({String binaryPath = ''});
+  Future<ConnectionCheckResult> testPinterest({
+    String accessToken = '',
+    String appId = '',
+    String appSecret = '',
+    bool standardAccess = false,
+  });
 }
 
 final class PublishJob {
@@ -137,7 +172,32 @@ abstract interface class VlmClient {
   );
 }
 
+abstract final class SecretKeys {
+  static const telegramBotToken = 'telegram.bot_token';
+  static const instagramAccessToken = 'instagram.access_token';
+  static const instagramAppSecret = 'instagram.app_secret';
+  static const r2AccessKeyId = 'r2.access_key_id';
+  static const r2SecretAccessKey = 'r2.secret_access_key';
+  static const pinterestAppSecret = 'pinterest.app_secret';
+  static const pinterestAccessToken = 'pinterest.access_token';
+  static const pinterestRefreshToken = 'pinterest.refresh_token';
+  static const aiApiKey = 'ai.api_key';
+
+  static const List<String> all = [
+    telegramBotToken,
+    instagramAccessToken,
+    instagramAppSecret,
+    r2AccessKeyId,
+    r2SecretAccessKey,
+    pinterestAppSecret,
+    pinterestAccessToken,
+    pinterestRefreshToken,
+    aiApiKey,
+  ];
+}
+
 abstract interface class SecretVault {
+  String get backendName;
   Future<String?> read(String key);
   Future<void> write(String key, String value);
   Future<void> delete(String key);
@@ -145,6 +205,13 @@ abstract interface class SecretVault {
 }
 
 abstract interface class WorkspaceRepository {
+  Future<List<MediaItem>> loadMediaItems();
+  Future<void> saveMediaItems(List<MediaItem> items);
+  Future<void> deleteMediaItem(String mediaId);
+  Future<void> replaceWorkspace({
+    required List<MediaItem> mediaItems,
+    required List<PostGroup> groups,
+  });
   Future<List<PostGroup>> loadGroups();
   Future<void> saveGroup(PostGroup group);
   Future<void> deleteGroup(String groupId);
@@ -152,7 +219,11 @@ abstract interface class WorkspaceRepository {
   Future<void> saveSettings(AppSettings settings);
   Future<List<PublishRun>> loadPublishHistory();
   Future<void> savePublishRun(PublishRun run);
+  Future<List<PublishedHashRecord>> loadPublishedHashes();
+  Future<void> savePublishedHashes(List<PublishedHashRecord> records);
   Future<List<PinterestBoard>> loadCachedBoards();
+  Future<void> saveCachedBoards(List<PinterestBoard> boards);
+  Future<void> close();
 }
 
 /// Supported image file extensions for MVP import (no `.jxl`).

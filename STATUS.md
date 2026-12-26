@@ -4,6 +4,52 @@
 
 ---
 
+## Стадия 3 — Локальное хранилище SQLite, зашифрованный Vault и Settings (`done`)
+
+**Дата**: 2026-12-26
+
+### Сделано
+- Расширен чистый Dart-слой `packages/domain`:
+  - добавлены несекретные поля настроек площадок и стейджинга в `AppSettings` (`telegramChannelId`, `telegramDiscussionGroupId`, `instagramUserId`, `instagramAppId`, `r2AccountId`, `r2BucketName`, `r2PublicBaseUrl`, `cloudflaredBinaryPath`, `pinterestAppId`, `pinterestStandardAccess`), снапшот-поля в `PublishRun` (`groupTitle`, `photoCount`, `tgAttachOriginals`) и метаданные в `PublishedHashRecord`;
+  - добавлены `SecretKeys` (канонические ключи секретов), `SecretSanitizer.redact` (редактирование известных секретов, URL-encoded форм, Telegram bot token, Bearer/Basic, AWS/R2 ключей, PEM и query-параметров), `ServiceConnectionTester` и расширенный контракт `WorkspaceRepository`.
+- Реализован адаптер `packages/storage` (`finepost_storage`, чистый Dart на `sqlite3: ^2.9.4` + `cryptography: ^2.9.0`):
+  - `SqliteWorkspaceRepository` (`storage_paths.dart`, `schema.dart`, `settings.dart`, `sqlite_workspace_repository.dart`): WAL-режим, `PRAGMA foreign_keys = ON`, миграция `PRAGMA user_version = 1` со всеми 9 таблицами из `ARCHITECTURE.md` (`media_items`, `post_groups`, `post_group_items`, `platform_drafts`, `publish_runs`, `publish_targets`, `published_media_hashes`, `cached_boards`, `app_settings`), компактная упаковка эмбеддингов в `Float32` little-endian `BLOB`, транзакционный `replaceWorkspace` и жёсткий allowlist + проверка на утечку секретов в `app_settings`;
+  - `SecretVault` (`secret_vault.dart`, `keyring.dart`, `windows_credentials.dart`, `private_files.dart`): `CompositeSecretVault` с приоритетом системного keyring (`LinuxLibsecretBackend` через `secret-tool` с передачей секрета строго через `stdin`, `MacOsKeychainBackend` через `/usr/bin/security -i`, `WindowsCredentialBackend` через нативный FFI `advapi32.dll`) и автоматическим fallback на `EncryptedFileSecretVault` (AES-256-GCM со свежим 96-битным nonce на каждую запись, атомарной записью и правами `0600` на `vault.enc`/`vault.key` до записи ключа, `0700` на каталог).
+- Реализована read-only диагностика подключений в `apps/desktop/lib/src/services/service_connection_tester.dart` (`LiveServiceConnectionTester`): проверка AI (`/models` + `/api/tags` с автосбором списка моделей), Telegram (`getMe` + `getChat` с автоопределением `linked_chat_id`), Instagram (`GET /me?fields=id,username` по Bearer), Cloudflare R2 (read-only AWS SigV4 `HEAD` по бакету без загрузки файлов), `cloudflared --version` и Pinterest (`GET /v5/user_account` с учётом Trial/Standard) — все ошибки прогоняются через `SecretSanitizer`.
+- Связаны `StudioViewModel`, `FinePostApp` и расширенный экран `SettingsPage` (+57 новых ключей EN/RU в `l10n`):
+  - гидратация из SQLite и `CompositeSecretVault` на старте, сериализованная очередь сохранения (`flushPersistence`), запись хэшей опубликованных фото в индекс дублей, переключение языка EN/RU;
+  - в `Settings`: переключатель языка, статус SQLite и бэкенда Vault, карточка дефолтов EXIF/публикации (`defaultStripGps`, `defaultIncludeExifInAi`, `defaultTgAttachOriginals`, `pinterestDefaultAllPhotos`), выбор/ручной ввод VLM-модели + опциональный API key, раскрывающиеся секции Telegram/Instagram/Pinterest и R2/`cloudflared` с маскируемыми полями Vault (`Save`/`Clear`/показ) и кнопками «Test connection».
+
+### Проверено
+- `dart format --output=none --set-exit-if-changed apps packages` — 0 расхождений (72 файла).
+- `flutter analyze --no-pub` по всему workspace — 0 замечаний.
+- `python3 tool/check_workspace.py` — 0 нарушений; `python3 -m unittest -v tool/test_check_workspace.py` — 11/11 passed.
+- Единый полный прогон всех Dart/Flutter тестов workspace (лог в scratch) — **159/159 passed**:
+  - `packages/domain`: 46/46 passed (включая `secret_sanitizer_test.dart`);
+  - `packages/design_system`: 9/9 passed;
+  - `packages/media_core`: 18/18 passed;
+  - `packages/storage`: 18/18 passed (файловый перезапуск SQLite, миграции, AES-256-GCM, права `0600`, детекция подмены шифротекста, проверка отсутствия plaintext-секретов в `.sqlite`/`.sqlite-wal`/`vault.enc`, fallback `CompositeSecretVault`, а также проверка Linux-адаптера с подменным `secret-tool` на передачу секрета через `stdin`);
+  - `packages/ai_client`, `packages/platforms`: 2/2 passed;
+  - `apps/desktop`: 66/66 passed (33 прежних + 23 локальных mock-HTTP/process теста `LiveServiceConnectionTester` + 10 сквозных тестов перезапуска SQLite/Vault, отсутствия секретов в БД и UI-тестов `SettingsPage` на `960×700`/`1280×800`/`1600×900` в EN/RU и масштабе 1.5x).
+- Живая сборка и запуск на Linux/Hyprland (`flutter build linux --debug` с изолированным `XDG_DATA_HOME`):
+  - подтверждено создание каталога `0700` и БД `finepost.sqlite` (WAL, `user_version = 1`, все 9 таблиц) и одновременная загрузка `libfinepost_media_core.so` и `libsqlite3.so` в `/proc/<pid>/maps`;
+  - подтверждён автоматический fallback `CompositeSecretVault` на `Encrypted File Vault (AES-256-GCM · 0600)` при отсутствии активного `org.freedesktop.secrets` (`vault.enc` и `vault.key` созданы с правами `0600`);
+  - визуально проверены скриншоты живого окна (`stage3_live_window.png`) и расширенного экрана настроек (`stage3_settings_render.png`, 1280×1020) — чистая вёрстка, без переполнений и артефактов.
+
+### Не проверено
+- Живые внешние API (Telegram, Instagram, Cloudflare R2, Pinterest, Ollama) — проверки проводились строго на локальных mock-HTTP серверах и без реальной отправки постов/файлов.
+- Живой системный `org.freedesktop.secrets` (на текущей сессии Hyprland сервис не запущен; Linux-адаптер `secret-tool` проверен на подменном бинарнике), а также нативные keyring/сборки на Windows (Credential Manager FFI) и macOS (Keychain).
+- Второй ПК (AMD Cezanne ноутбук).
+
+### Риски
+- На Windows при сборке релиза (Стадия 6) понадобится упаковать `sqlite3.dll` рядом с исполняемым файлом (аналогично `finepost_media_core.dll`), так как `packages/storage` использует легковесный `sqlite3: ^2.9.4` без сетевой загрузки C-исходников в CMake.
+- Если пользователь включает/выключает системный `gnome-keyring` между запусками на Linux, секреты, сохранённые в `vault.enc`, не мигрируются автоматически в keyring (хранилища независимы — осознанно для простоты без двойного хранения).
+
+### Следующий шаг
+- **Стадия 4**: реализовать `packages/ai_client` (OpenAI-совместимый VLM-клиент `/v1/chat/completions` для Ollama / `llama-server`, последовательная очередь concurrency = 1, отмена, in-memory ресайз ≤768 px, структурированный JSON-ответ для TG/IG/Pinterest с пресетами, контекстом, опциональным EXIF и подбором доски) и подключить к кнопке генерации и точечной перегенерации в Studio.
+
+---
+
 ## Стадия 2 — Rust `native/media_core`, FFI-мост, реальный импорт, DnD и SigLIP ONNX (`done`)
 
 **Дата**: 2026-12-26

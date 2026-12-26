@@ -444,6 +444,184 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get settingsLanguageLabel => 'Язык';
+
+  @override
+  String get settingsLanguageEn => 'Английский';
+
+  @override
+  String get settingsLanguageRu => 'Русский';
+
+  @override
+  String get settingsStorageTitle => 'Локальное хранилище';
+
+  @override
+  String get settingsStorageVaultLabel => 'Хранилище секретов';
+
+  @override
+  String get settingsStorageSqliteReady => 'SQLite готова';
+
+  @override
+  String get settingsStorageMemoryOnly => 'Только в памяти';
+
+  @override
+  String get settingsDefaultsTitle => 'Публикация и EXIF по умолчанию';
+
+  @override
+  String get settingsDefaultsDesc =>
+      'Эти настройки применяются к новым постам.';
+
+  @override
+  String get settingsDefaultStripGps => 'Удалять GPS-координаты';
+
+  @override
+  String get settingsDefaultExifToAi => 'Передавать ИИ данные EXIF камеры';
+
+  @override
+  String get settingsDefaultTgOriginals =>
+      'Прикреплять оригиналы в комментариях Telegram';
+
+  @override
+  String get settingsDefaultPinterestAll =>
+      'Создавать отдельный пин для каждого фото';
+
+  @override
+  String get settingsAiApiKeyLabel => 'Ключ API (необязательно)';
+
+  @override
+  String get settingsAiCustomModelHint => 'Введите название модели';
+
+  @override
+  String get actionTestConnection => 'Проверить подключение';
+
+  @override
+  String get actionTestingConnection => 'Проверка подключения…';
+
+  @override
+  String get actionSave => 'Сохранить';
+
+  @override
+  String get actionClear => 'Очистить';
+
+  @override
+  String get actionShowSecret => 'Показать секрет';
+
+  @override
+  String get actionHideSecret => 'Скрыть секрет';
+
+  @override
+  String get settingsSecretSaved => 'Сохранено';
+
+  @override
+  String get settingsSecretNotSet => 'Не задано';
+
+  @override
+  String get settingsSecretPlaceholderSaved =>
+      'Введите новое значение для замены сохранённого';
+
+  @override
+  String get settingsTgSectionTitle => 'Бот Telegram';
+
+  @override
+  String get settingsTgBotTokenLabel => 'Токен бота';
+
+  @override
+  String get settingsTgChannelLabel => '@username или ID канала';
+
+  @override
+  String get settingsTgDiscussionLabel => 'ID группы обсуждений';
+
+  @override
+  String get settingsTgDiscussionHint =>
+      'Определяется при проверке подключения к каналу';
+
+  @override
+  String get settingsIgSectionTitle => 'Instagram';
+
+  @override
+  String get settingsIgTokenLabel => 'Долгосрочный токен доступа';
+
+  @override
+  String get settingsIgUserIdLabel => 'ID пользователя Instagram';
+
+  @override
+  String get settingsIgAppIdLabel => 'ID приложения Instagram';
+
+  @override
+  String get settingsIgAppSecretLabel => 'Секрет приложения Instagram';
+
+  @override
+  String get settingsPinSectionTitle => 'Pinterest';
+
+  @override
+  String get settingsPinAppIdLabel => 'ID приложения Pinterest';
+
+  @override
+  String get settingsPinAppSecretLabel => 'Секрет приложения Pinterest';
+
+  @override
+  String get settingsPinTokenLabel => 'Токен доступа';
+
+  @override
+  String get settingsPinAccessTierLabel => 'Уровень доступа';
+
+  @override
+  String get settingsPinTierTrial => 'Пробный (песочница)';
+
+  @override
+  String get settingsPinTierStandard => 'Стандартный';
+
+  @override
+  String get settingsR2AccountIdLabel => 'ID аккаунта Cloudflare';
+
+  @override
+  String get settingsR2BucketLabel => 'Имя бакета';
+
+  @override
+  String get settingsR2PublicUrlLabel => 'Публичный базовый URL (HTTPS)';
+
+  @override
+  String get settingsR2AccessKeyLabel => 'ID ключа доступа';
+
+  @override
+  String get settingsR2SecretKeyLabel => 'Секретный ключ доступа';
+
+  @override
+  String get settingsCloudflaredPathLabel => 'Путь к cloudflared';
+
+  @override
+  String get settingsCloudflaredPathHint =>
+      'Оставьте поле пустым для поиска cloudflared в PATH';
+
+  @override
+  String get settingsStatusConfigured => 'Настроено';
+
+  @override
+  String get settingsStatusNotConfigured => 'Не настроено';
+
+  @override
+  String get settingsStatusStandard => 'Стандартный доступ';
+
+  @override
+  String get settingsStatusError => 'Ошибка';
+
+  @override
+  String get noticeSecretSaved => 'Секрет сохранён';
+
+  @override
+  String get noticeSecretCleared => 'Секрет удалён';
+
+  @override
+  String get noticeConnectionOk => 'Подключение установлено';
+
+  @override
+  String get noticeConnectionFailed => 'Не удалось подключиться';
+
+  @override
+  String get noticePersistenceError =>
+      'Не удалось сохранить изменения на устройстве';
+
+  @override
   String get settingsAppearanceTitle => 'Оформление и точность цвета';
 
   @override

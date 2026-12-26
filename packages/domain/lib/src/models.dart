@@ -374,6 +374,16 @@ final class AppSettings extends _Value {
     this.stagingProvider = StagingProviderKind.cloudflareR2,
     this.pinterestDefaultAllPhotos = false,
     this.localeCode = 'en',
+    this.telegramChannelId = '',
+    this.telegramDiscussionGroupId = '',
+    this.instagramUserId = '',
+    this.instagramAppId = '',
+    this.r2AccountId = '',
+    this.r2BucketName = '',
+    this.r2PublicBaseUrl = '',
+    this.cloudflaredBinaryPath = '',
+    this.pinterestAppId = '',
+    this.pinterestStandardAccess = false,
   }) : assert(clusteringSensitivity >= 0 && clusteringSensitivity <= 1);
 
   final CanvasModePreference canvasMode;
@@ -387,6 +397,16 @@ final class AppSettings extends _Value {
   final StagingProviderKind stagingProvider;
   final bool pinterestDefaultAllPhotos;
   final String localeCode;
+  final String telegramChannelId;
+  final String telegramDiscussionGroupId;
+  final String instagramUserId;
+  final String instagramAppId;
+  final String r2AccountId;
+  final String r2BucketName;
+  final String r2PublicBaseUrl;
+  final String cloudflaredBinaryPath;
+  final String pinterestAppId;
+  final bool pinterestStandardAccess;
 
   AppSettings copyWith({
     CanvasModePreference? canvasMode,
@@ -400,6 +420,16 @@ final class AppSettings extends _Value {
     StagingProviderKind? stagingProvider,
     bool? pinterestDefaultAllPhotos,
     String? localeCode,
+    String? telegramChannelId,
+    String? telegramDiscussionGroupId,
+    String? instagramUserId,
+    String? instagramAppId,
+    String? r2AccountId,
+    String? r2BucketName,
+    String? r2PublicBaseUrl,
+    String? cloudflaredBinaryPath,
+    String? pinterestAppId,
+    bool? pinterestStandardAccess,
   }) => AppSettings(
     canvasMode: canvasMode ?? this.canvasMode,
     brightness: brightness ?? this.brightness,
@@ -415,6 +445,18 @@ final class AppSettings extends _Value {
     pinterestDefaultAllPhotos:
         pinterestDefaultAllPhotos ?? this.pinterestDefaultAllPhotos,
     localeCode: localeCode ?? this.localeCode,
+    telegramChannelId: telegramChannelId ?? this.telegramChannelId,
+    telegramDiscussionGroupId:
+        telegramDiscussionGroupId ?? this.telegramDiscussionGroupId,
+    instagramUserId: instagramUserId ?? this.instagramUserId,
+    instagramAppId: instagramAppId ?? this.instagramAppId,
+    r2AccountId: r2AccountId ?? this.r2AccountId,
+    r2BucketName: r2BucketName ?? this.r2BucketName,
+    r2PublicBaseUrl: r2PublicBaseUrl ?? this.r2PublicBaseUrl,
+    cloudflaredBinaryPath: cloudflaredBinaryPath ?? this.cloudflaredBinaryPath,
+    pinterestAppId: pinterestAppId ?? this.pinterestAppId,
+    pinterestStandardAccess:
+        pinterestStandardAccess ?? this.pinterestStandardAccess,
   );
 
   @override
@@ -430,6 +472,16 @@ final class AppSettings extends _Value {
     stagingProvider,
     pinterestDefaultAllPhotos,
     localeCode,
+    telegramChannelId,
+    telegramDiscussionGroupId,
+    instagramUserId,
+    instagramAppId,
+    r2AccountId,
+    r2BucketName,
+    r2PublicBaseUrl,
+    cloudflaredBinaryPath,
+    pinterestAppId,
+    pinterestStandardAccess,
   ];
 }
 
@@ -530,6 +582,9 @@ final class PublishRun extends _Value {
   PublishRun({
     required this.id,
     required this.groupId,
+    this.groupTitle = '',
+    this.photoCount = 0,
+    this.tgAttachOriginals = false,
     required Map<PlatformKind, PublishTargetState> targets,
     required this.createdAt,
     this.completedAt,
@@ -537,6 +592,9 @@ final class PublishRun extends _Value {
 
   final String id;
   final String groupId;
+  final String groupTitle;
+  final int photoCount;
+  final bool tgAttachOriginals;
   final Map<PlatformKind, PublishTargetState> targets;
   final DateTime createdAt;
   final DateTime? completedAt;
@@ -562,12 +620,18 @@ final class PublishRun extends _Value {
   PublishRun copyWith({
     String? id,
     String? groupId,
+    String? groupTitle,
+    int? photoCount,
+    bool? tgAttachOriginals,
     Map<PlatformKind, PublishTargetState>? targets,
     DateTime? createdAt,
     Object? completedAt = _Field.omitted,
   }) => PublishRun(
     id: id ?? this.id,
     groupId: groupId ?? this.groupId,
+    groupTitle: groupTitle ?? this.groupTitle,
+    photoCount: photoCount ?? this.photoCount,
+    tgAttachOriginals: tgAttachOriginals ?? this.tgAttachOriginals,
     targets: targets ?? this.targets,
     createdAt: createdAt ?? this.createdAt,
     completedAt: _replace(completedAt, this.completedAt),
@@ -577,6 +641,9 @@ final class PublishRun extends _Value {
   List<Object?> get _fields => [
     id,
     groupId,
+    groupTitle,
+    photoCount,
+    tgAttachOriginals,
     createdAt,
     completedAt,
     for (final platform in PlatformKind.values) targets[platform],

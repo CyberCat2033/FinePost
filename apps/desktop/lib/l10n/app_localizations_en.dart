@@ -442,6 +442,182 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get settingsLanguageLabel => 'Language';
+
+  @override
+  String get settingsLanguageEn => 'English';
+
+  @override
+  String get settingsLanguageRu => 'Russian';
+
+  @override
+  String get settingsStorageTitle => 'Local storage';
+
+  @override
+  String get settingsStorageVaultLabel => 'Secret vault';
+
+  @override
+  String get settingsStorageSqliteReady => 'SQLite ready';
+
+  @override
+  String get settingsStorageMemoryOnly => 'In memory only';
+
+  @override
+  String get settingsDefaultsTitle => 'Publishing & EXIF defaults';
+
+  @override
+  String get settingsDefaultsDesc => 'These settings apply to new posts.';
+
+  @override
+  String get settingsDefaultStripGps => 'Remove GPS coordinates';
+
+  @override
+  String get settingsDefaultExifToAi => 'Include camera EXIF in AI prompts';
+
+  @override
+  String get settingsDefaultTgOriginals =>
+      'Attach originals in Telegram comments';
+
+  @override
+  String get settingsDefaultPinterestAll =>
+      'Create a separate pin for each photo';
+
+  @override
+  String get settingsAiApiKeyLabel => 'API key (optional)';
+
+  @override
+  String get settingsAiCustomModelHint => 'Enter a model name';
+
+  @override
+  String get actionTestConnection => 'Test connection';
+
+  @override
+  String get actionTestingConnection => 'Testing connection…';
+
+  @override
+  String get actionSave => 'Save';
+
+  @override
+  String get actionClear => 'Clear';
+
+  @override
+  String get actionShowSecret => 'Show secret';
+
+  @override
+  String get actionHideSecret => 'Hide secret';
+
+  @override
+  String get settingsSecretSaved => 'Saved';
+
+  @override
+  String get settingsSecretNotSet => 'Not set';
+
+  @override
+  String get settingsSecretPlaceholderSaved =>
+      'Enter a new value to replace the saved one';
+
+  @override
+  String get settingsTgSectionTitle => 'Telegram bot';
+
+  @override
+  String get settingsTgBotTokenLabel => 'Bot token';
+
+  @override
+  String get settingsTgChannelLabel => 'Channel @username or ID';
+
+  @override
+  String get settingsTgDiscussionLabel => 'Discussion group ID';
+
+  @override
+  String get settingsTgDiscussionHint =>
+      'Detected when you test the channel connection';
+
+  @override
+  String get settingsIgSectionTitle => 'Instagram';
+
+  @override
+  String get settingsIgTokenLabel => 'Long-lived access token';
+
+  @override
+  String get settingsIgUserIdLabel => 'Instagram user ID';
+
+  @override
+  String get settingsIgAppIdLabel => 'Instagram app ID';
+
+  @override
+  String get settingsIgAppSecretLabel => 'Instagram app secret';
+
+  @override
+  String get settingsPinSectionTitle => 'Pinterest';
+
+  @override
+  String get settingsPinAppIdLabel => 'Pinterest app ID';
+
+  @override
+  String get settingsPinAppSecretLabel => 'Pinterest app secret';
+
+  @override
+  String get settingsPinTokenLabel => 'Access token';
+
+  @override
+  String get settingsPinAccessTierLabel => 'Access level';
+
+  @override
+  String get settingsPinTierTrial => 'Trial (sandbox)';
+
+  @override
+  String get settingsPinTierStandard => 'Standard';
+
+  @override
+  String get settingsR2AccountIdLabel => 'Cloudflare account ID';
+
+  @override
+  String get settingsR2BucketLabel => 'Bucket name';
+
+  @override
+  String get settingsR2PublicUrlLabel => 'Public base URL (HTTPS)';
+
+  @override
+  String get settingsR2AccessKeyLabel => 'Access key ID';
+
+  @override
+  String get settingsR2SecretKeyLabel => 'Secret access key';
+
+  @override
+  String get settingsCloudflaredPathLabel => 'Path to cloudflared';
+
+  @override
+  String get settingsCloudflaredPathHint =>
+      'Leave blank to find cloudflared in PATH';
+
+  @override
+  String get settingsStatusConfigured => 'Configured';
+
+  @override
+  String get settingsStatusNotConfigured => 'Not configured';
+
+  @override
+  String get settingsStatusStandard => 'Standard Access';
+
+  @override
+  String get settingsStatusError => 'Error';
+
+  @override
+  String get noticeSecretSaved => 'Secret saved';
+
+  @override
+  String get noticeSecretCleared => 'Secret removed';
+
+  @override
+  String get noticeConnectionOk => 'Connection successful';
+
+  @override
+  String get noticeConnectionFailed => 'Connection failed';
+
+  @override
+  String get noticePersistenceError => 'Could not save changes locally';
+
+  @override
   String get settingsAppearanceTitle => 'Appearance & Color Accuracy';
 
   @override

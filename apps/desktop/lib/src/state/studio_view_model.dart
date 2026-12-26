@@ -7,6 +7,8 @@ import 'package:path/path.dart' as p;
 
 enum AppSection { studio, history, settings }
 
+enum ConnectionServiceKind { ai, telegram, instagram, staging, pinterest }
+
 enum PreviewDeviceMode { phone, wide }
 
 enum GroupStatusKind {
@@ -46,6 +48,11 @@ enum StudioNoticeKind {
   siglipReady,
   siglipDownloadCancelled,
   siglipReembedded,
+  secretSaved,
+  secretCleared,
+  connectionOk,
+  connectionFailed,
+  persistenceError,
 }
 
 @immutable
@@ -93,11 +100,19 @@ class StudioViewModel extends ChangeNotifier {
     MediaCoreClient? mediaCore,
     String? thumbnailCacheDir,
     List<PublishedHashRecord>? publishedHashes,
+    WorkspaceRepository? repository,
+    SecretVault? secretVault,
+    Future<SecretVault> Function()? secretVaultFactory,
+    ServiceConnectionTester? connectionTester,
     bool loadDemoData = true,
   }) : _settings = initialSettings ?? const AppSettings(),
        _mediaCore = mediaCore,
        _thumbnailCacheDir = thumbnailCacheDir,
-       _publishedHashes = List<PublishedHashRecord>.unmodifiable(
+       _repository = repository,
+       _secretVault = secretVault,
+       _secretVaultFactory = secretVaultFactory,
+       _connectionTester = connectionTester,
+       _publishedHashes = List<PublishedHashRecord>.of(
          publishedHashes ?? const <PublishedHashRecord>[],
        ) {
     if (loadDemoData) {
@@ -144,6 +159,20 @@ class StudioViewModel extends ChangeNotifier {
   ];
 
   AppSettings _settings;
+  WorkspaceRepository? _repository;
+  SecretVault? _secretVault;
+  final Future<SecretVault> Function()? _secretVaultFactory;
+  final ServiceConnectionTester? _connectionTester;
+  final _savedSecretKeys = <String>{};
+  final _testingServices = <ConnectionServiceKind>{};
+  final _connectionResults = <ConnectionServiceKind, ConnectionCheckResult>{};
+  final _invalidatedTests = <ConnectionServiceKind>{};
+  List<String> _discoveredAiModels = const [];
+  List<PinterestBoard> _boards = defaultBoards;
+  bool _hydrated = false;
+  Future<void>? _hydration;
+  Future<void> _persistTail = Future<void>.value();
+
   final MediaCoreClient? _mediaCore;
   final String? _thumbnailCacheDir;
   final List<PublishedHashRecord> _publishedHashes;
@@ -213,7 +242,21 @@ class StudioViewModel extends ChangeNotifier {
   bool get hasManualLockedPhotoGroups =>
       _groups.any((g) => g.isManualLocked && g.mediaIds.isNotEmpty);
 
-  List<PinterestBoard> get boards => defaultBoards;
+  bool get isPersistentStorageActive => _repository != null;
+  String? get secretVaultBackendName => _secretVault?.backendName;
+  bool get isHydrated => _hydrated;
+  bool hasSecret(String key) => _savedSecretKeys.contains(key);
+  bool isTestingConnection(ConnectionServiceKind service) =>
+      _testingServices.contains(service);
+  ConnectionCheckResult? connectionResult(ConnectionServiceKind service) =>
+      _connectionResults[service];
+  List<String> get discoveredAiModels => List.unmodifiable(_discoveredAiModels);
+  List<String> get selectableAiModels => List.unmodifiable(<String>{
+    ...availableAiModels,
+    ..._discoveredAiModels,
+    if (_settings.aiModel.isNotEmpty) _settings.aiModel,
+  });
+  List<PinterestBoard> get boards => _boards;
   List<PostGroup> get groups => List<PostGroup>.unmodifiable(_groups);
   List<PublishHistoryEntry> get historyEntries =>
       List<PublishHistoryEntry>.unmodifiable(_historyEntries);
@@ -309,11 +352,11 @@ class StudioViewModel extends ChangeNotifier {
 
   PinterestBoard boardById(String? id) {
     if (id != null) {
-      for (final board in defaultBoards) {
+      for (final board in boards) {
         if (board.id == id) return board;
       }
     }
-    return defaultBoards.first;
+    return boards.first;
   }
 
   List<String> relatedAssetsForBoard(String? boardId) {
@@ -332,6 +375,159 @@ class StudioViewModel extends ChangeNotifier {
       ],
       _ => const <String>['assets/demo/autumn2.png', 'assets/demo/autumn3.png'],
     };
+  }
+
+  // --- Local workspace and vault ---
+
+  Future<void> hydrate() => _hydration ??= _hydrate();
+
+  Future<void> _hydrate() async {
+    await Future.wait([_loadWorkspace(), _loadVault()]);
+    if (_disposed) return;
+    _hydrated = true;
+    notifyListeners();
+  }
+
+  Future<void> _loadVault() async {
+    try {
+      _secretVault ??= await _secretVaultFactory?.call();
+      final vault = _secretVault;
+      if (vault == null) return;
+      for (final key in SecretKeys.all) {
+        if (_disposed) return;
+        try {
+          if (await vault.containsKey(key)) _savedSecretKeys.add(key);
+        } catch (_) {
+          _emitNotice(StudioNoticeKind.persistenceError);
+        }
+      }
+    } catch (_) {
+      _emitNotice(StudioNoticeKind.persistenceError);
+    }
+  }
+
+  Future<void> _loadWorkspace() async {
+    final repo = _repository;
+    if (repo == null) return;
+    try {
+      final (settings, boards, hashes, runs, media, groups) = await (
+        repo.loadSettings(),
+        repo.loadCachedBoards(),
+        repo.loadPublishedHashes(),
+        repo.loadPublishHistory(),
+        repo.loadMediaItems(),
+        repo.loadGroups(),
+      ).wait;
+      if (_disposed) return;
+      _settings = settings;
+      if (boards.isNotEmpty) _boards = List.unmodifiable(boards);
+      _publishedHashes
+        ..clear()
+        ..addAll(hashes);
+
+      if (runs.isNotEmpty) {
+        _historyEntries.clear();
+        // SQLite returns newest first, including ties on creation time.
+        for (final run in runs) {
+          final current = _publishRuns[run.groupId];
+          if (current == null || run.createdAt.isAfter(current.createdAt)) {
+            _publishRuns[run.groupId] = run;
+          }
+          _historyEntries.add(_historyEntry(run));
+        }
+      }
+      // History can outlive a removed group and its original media.
+      final groupIds = [
+        ...groups.map((g) => g.id),
+        ...runs.map((r) => r.groupId),
+      ];
+      _runSeq = _maxSuffix(runs.map((r) => r.id));
+      _textPostSeq = _maxSuffix(groupIds.where((id) => id.startsWith('gt_')));
+      _manualGroupSeq = _maxSuffix(
+        groupIds.where((id) => id.startsWith('g_manual_')),
+      );
+      _importSeq = _maxSuffix([
+        ...media.map((item) => item.id),
+        ...groupIds.where(
+          (id) => id.startsWith('auto-m_') || id.startsWith('g_demo_'),
+        ),
+      ]);
+
+      if (groups.isEmpty && media.isEmpty) return;
+      _isDemoDataOnly = false;
+      _mediaOrder
+        ..clear()
+        ..addAll(media);
+      _mediaById
+        ..clear()
+        ..addEntries(media.map((item) => MapEntry(item.id, item)));
+      _groups = List.of(groups);
+      _templatesByLeadMedia.clear();
+      for (final group in groups) {
+        _rememberTemplate(group);
+      }
+      _selectedGroupId = groups.firstOrNull?.id ?? '';
+      _selectedPhotoId = coverPhotoOf(activeGroup)?.id;
+    } catch (_) {
+      // Never replace an unreadable workspace with a snapshot of the demo.
+      _repository = null;
+      _emitNotice(StudioNoticeKind.persistenceError);
+    }
+  }
+
+  static int _maxSuffix(Iterable<String> ids) {
+    final suffix = RegExp(r'\d+$');
+    var max = 0;
+    for (final id in ids) {
+      final match = suffix.firstMatch(id);
+      if (match == null) continue;
+      final value = int.tryParse(match[0]!) ?? 0;
+      if (value > max) max = value;
+    }
+    return max;
+  }
+
+  Future<void> flushPersistence() => _persistTail;
+
+  void _enqueuePersist(Future<void> Function() task) {
+    if (_repository == null) return;
+    _persistTail = _persistTail.then((_) async {
+      try {
+        await task();
+      } catch (_) {
+        _persistenceError();
+      }
+    });
+  }
+
+  void _persistenceError() {
+    if (_disposed) return;
+    _emitNotice(StudioNoticeKind.persistenceError);
+    notifyListeners();
+  }
+
+  void _persistSettings() {
+    final settings = _settings;
+    _enqueuePersist(() => _repository!.saveSettings(settings));
+  }
+
+  void _persistGroup(PostGroup group) {
+    if (_isDemoDataOnly) {
+      _persistWorkspaceSnapshot();
+    } else {
+      _enqueuePersist(() => _repository!.saveGroup(group));
+    }
+  }
+
+  void _persistWorkspaceSnapshot() {
+    final repo = _repository;
+    if (repo == null) return;
+    _isDemoDataOnly = false;
+    final media = List.of(_mediaOrder);
+    final groups = List.of(_groups);
+    _enqueuePersist(
+      () => repo.replaceWorkspace(mediaItems: media, groups: groups),
+    );
   }
 
   // --- Navigation & selection ---
@@ -465,7 +661,7 @@ class StudioViewModel extends ChangeNotifier {
           enabled: group.drafts[platform]?.enabled ?? true,
           boardId: platform == PlatformKind.pinterest
               ? (group.drafts[PlatformKind.pinterest]?.boardId ??
-                    defaultBoards.first.id)
+                    boards.first.id)
               : null,
           pinterestAllPhotos: platform == PlatformKind.pinterest
               ? (group.drafts[PlatformKind.pinterest]?.pinterestAllPhotos ??
@@ -503,6 +699,7 @@ class StudioViewModel extends ChangeNotifier {
     _rememberTemplate(rightGroup);
     _selectedGroupId = rightGroup.id;
     _selectedPhotoId = rightIds.first;
+    _persistWorkspaceSnapshot();
     _emitNotice(StudioNoticeKind.groupSplit, arg1: rightGroup.title);
     notifyListeners();
   }
@@ -548,6 +745,7 @@ class StudioViewModel extends ChangeNotifier {
     _rememberTemplate(merged);
     _selectedGroupId = merged.id;
     _selectedPhotoId ??= nextCover;
+    _persistWorkspaceSnapshot();
     _emitNotice(
       StudioNoticeKind.groupMerged,
       arg1: target.title,
@@ -565,6 +763,7 @@ class StudioViewModel extends ChangeNotifier {
             : group.copyWith(isManualLocked: false),
     ];
     _reclusterWithCurrentSensitivity(emitClusterNotice: false);
+    _persistWorkspaceSnapshot();
     _emitNotice(StudioNoticeKind.groupsUnlocked, arg1: '${_groups.length}');
     notifyListeners();
   }
@@ -625,6 +824,7 @@ class StudioViewModel extends ChangeNotifier {
 
     _selectedGroupId = updatedTarget.id;
     _selectedPhotoId = photoId;
+    _persistWorkspaceSnapshot();
     _emitNotice(
       StudioNoticeKind.movedPhoto,
       arg1: photo.fileName,
@@ -650,7 +850,10 @@ class StudioViewModel extends ChangeNotifier {
     final clamped = value.clamp(0.50, 0.95);
     if ((_settings.clusteringSensitivity - clamped).abs() < 0.0005) return;
     _settings = _settings.copyWith(clusteringSensitivity: clamped);
+    _persistSettings();
+    final before = _groups;
     _reclusterWithCurrentSensitivity(emitClusterNotice: true);
+    if (!listEquals(before, _groups)) _persistWorkspaceSnapshot();
     notifyListeners();
   }
 
@@ -910,6 +1113,7 @@ class StudioViewModel extends ChangeNotifier {
 
     _reclusterWithCurrentSensitivity(emitClusterNotice: false);
 
+    _persistWorkspaceSnapshot();
     if (importedIds.isNotEmpty) {
       final firstImportedId = importedIds.first;
       for (final group in _groups) {
@@ -1122,6 +1326,7 @@ class StudioViewModel extends ChangeNotifier {
         notifyListeners();
       }
       _reclusterWithCurrentSensitivity(emitClusterNotice: false);
+      _persistWorkspaceSnapshot();
       _emitNotice(
         StudioNoticeKind.siglipReembedded,
         arg1: '${_mediaOrder.length}',
@@ -1175,6 +1380,7 @@ class StudioViewModel extends ChangeNotifier {
       _selectedGroupId = created.id;
       _selectedPhotoId = id;
       _section = AppSection.studio;
+      _persistWorkspaceSnapshot();
       _emitNotice(StudioNoticeKind.importedPhoto);
       notifyListeners();
       return;
@@ -1219,7 +1425,7 @@ class StudioViewModel extends ChangeNotifier {
       mediaIds: <String>[...group.mediaIds, id],
       coverMediaId: group.mediaIds.isEmpty ? id : group.coverMediaId,
     );
-    _replaceGroup(updated);
+    _replaceGroup(updated, mediaChanged: true);
     _selectedPhotoId = id;
     _section = AppSection.studio;
     _emitNotice(StudioNoticeKind.importedPhoto);
@@ -1237,8 +1443,8 @@ class StudioViewModel extends ChangeNotifier {
       stylePreset: CaptionStylePreset.minimal,
       contextHint: 'Short update for Telegram subscribers',
       tgAttachOriginals: false,
-      stripGps: true,
-      includeExifInAi: false,
+      stripGps: _settings.defaultStripGps,
+      includeExifInAi: _settings.defaultIncludeExifInAi,
       paletteSeed: 'alpine',
       drafts: <PlatformKind, PlatformDraft>{
         PlatformKind.telegram: PlatformDraft(
@@ -1260,7 +1466,8 @@ class StudioViewModel extends ChangeNotifier {
             PlatformKind.pinterest,
             hasMedia: false,
           ),
-          boardId: defaultBoards.first.id,
+          boardId: boards.first.id,
+          pinterestAllPhotos: _settings.pinterestDefaultAllPhotos,
         ),
       },
     );
@@ -1275,6 +1482,7 @@ class StudioViewModel extends ChangeNotifier {
     _selectedPhotoId = null;
     _searchQuery = '';
     _section = AppSection.studio;
+    _persistWorkspaceSnapshot();
     _emitNotice(StudioNoticeKind.createdTextPost);
     notifyListeners();
   }
@@ -1371,7 +1579,7 @@ class StudioViewModel extends ChangeNotifier {
         group.drafts[PlatformKind.pinterest] ??
         PlatformDraft(
           platform: PlatformKind.pinterest,
-          boardId: defaultBoards.first.id,
+          boardId: boards.first.id,
         );
     _replaceGroup(
       group.copyWith(
@@ -1514,7 +1722,7 @@ class StudioViewModel extends ChangeNotifier {
         current.drafts[PlatformKind.pinterest] ??
         PlatformDraft(
           platform: PlatformKind.pinterest,
-          boardId: defaultBoards.first.id,
+          boardId: boards.first.id,
         );
 
     final updated = current.copyWith(
@@ -1703,7 +1911,10 @@ class StudioViewModel extends ChangeNotifier {
     }
 
     _publishRuns[group.id] = run;
-    _recordHistoryEntry(group, run);
+    _historyEntries.removeWhere((entry) => entry.id == run.id);
+    _historyEntries.insert(0, _historyEntry(run, justNow: true));
+    _enqueuePersist(() => _repository!.savePublishRun(run));
+    _recordPublishedHashes(group, run, activePlatforms);
 
     final anyFailed = run.targets.values.any((t) => t.status.canRetry);
     _emitNotice(
@@ -1719,6 +1930,7 @@ class StudioViewModel extends ChangeNotifier {
   void setCanvasMode(CanvasModePreference mode) {
     if (_settings.canvasMode == mode) return;
     _settings = _settings.copyWith(canvasMode: mode);
+    _persistSettings();
     _emitNotice(
       mode == CanvasModePreference.dynamicMaterialYou
           ? StudioNoticeKind.themeDynamic
@@ -1735,28 +1947,277 @@ class StudioViewModel extends ChangeNotifier {
     );
   }
 
-  void setBrightness(AppBrightnessPreference brightness) {
-    if (_settings.brightness == brightness) return;
-    _settings = _settings.copyWith(brightness: brightness);
+  void _updateSettings(AppSettings next, [ConnectionServiceKind? service]) {
+    if (next == _settings) return;
+    // Reject pasted credentials before a URL or model ID reaches state or notices.
+    for (final url in [next.aiBaseUrl, next.r2PublicBaseUrl]) {
+      final uri = Uri.tryParse(url);
+      if (uri == null ||
+          uri.userInfo.isNotEmpty ||
+          uri.hasQuery ||
+          uri.hasFragment) {
+        _persistenceError();
+        return;
+      }
+    }
+    for (final value in [
+      next.aiBaseUrl,
+      next.aiModel,
+      next.telegramChannelId,
+      next.telegramDiscussionGroupId,
+      next.instagramUserId,
+      next.instagramAppId,
+      next.r2AccountId,
+      next.r2BucketName,
+      next.r2PublicBaseUrl,
+      next.cloudflaredBinaryPath,
+      next.pinterestAppId,
+    ]) {
+      if (SecretSanitizer.redact(value) != value) {
+        _persistenceError();
+        return;
+      }
+    }
+    _settings = next;
+    if (service != null) _invalidateConnection(service);
+    _persistSettings();
     notifyListeners();
   }
 
-  void setAiBaseUrl(String url) {
-    if (_settings.aiBaseUrl == url) return;
-    _settings = _settings.copyWith(aiBaseUrl: url);
-    notifyListeners();
+  void setBrightness(AppBrightnessPreference brightness) =>
+      _updateSettings(_settings.copyWith(brightness: brightness));
+
+  void setLocaleCode(String code) {
+    if (code == 'en' || code == 'ru') {
+      _updateSettings(_settings.copyWith(localeCode: code));
+    }
   }
+
+  void setDefaultStripGps(bool value) =>
+      _updateSettings(_settings.copyWith(defaultStripGps: value));
+
+  void setDefaultIncludeExifInAi(bool value) =>
+      _updateSettings(_settings.copyWith(defaultIncludeExifInAi: value));
+
+  void setDefaultTgAttachOriginals(bool value) =>
+      _updateSettings(_settings.copyWith(defaultTgAttachOriginals: value));
+
+  void setPinterestDefaultAllPhotos(bool value) =>
+      _updateSettings(_settings.copyWith(pinterestDefaultAllPhotos: value));
+
+  void setAiBaseUrl(String url) => _updateSettings(
+    _settings.copyWith(aiBaseUrl: url),
+    ConnectionServiceKind.ai,
+  );
 
   void setAiModel(String model) {
-    if (_settings.aiModel == model) return;
-    _settings = _settings.copyWith(aiModel: model);
-    notifyListeners();
+    final id = model.trim();
+    if (id.isNotEmpty) _updateSettings(_settings.copyWith(aiModel: id));
   }
 
-  void setStagingProvider(StagingProviderKind provider) {
-    if (_settings.stagingProvider == provider) return;
-    _settings = _settings.copyWith(stagingProvider: provider);
+  void setTelegramConfig({String? channelId, String? discussionGroupId}) =>
+      _updateSettings(
+        _settings.copyWith(
+          telegramChannelId: channelId,
+          telegramDiscussionGroupId: discussionGroupId,
+        ),
+        ConnectionServiceKind.telegram,
+      );
+
+  void setInstagramConfig({String? userId, String? appId}) => _updateSettings(
+    _settings.copyWith(instagramUserId: userId, instagramAppId: appId),
+    ConnectionServiceKind.instagram,
+  );
+
+  void setStagingProvider(StagingProviderKind provider) => _updateSettings(
+    _settings.copyWith(stagingProvider: provider),
+    ConnectionServiceKind.staging,
+  );
+
+  void setR2Config({
+    String? accountId,
+    String? bucketName,
+    String? publicBaseUrl,
+  }) => _updateSettings(
+    _settings.copyWith(
+      r2AccountId: accountId,
+      r2BucketName: bucketName,
+      r2PublicBaseUrl: publicBaseUrl,
+    ),
+    ConnectionServiceKind.staging,
+  );
+
+  void setCloudflaredBinaryPath(String path) => _updateSettings(
+    _settings.copyWith(cloudflaredBinaryPath: path),
+    ConnectionServiceKind.staging,
+  );
+
+  void setPinterestConfig({String? appId, bool? standardAccess}) =>
+      _updateSettings(
+        _settings.copyWith(
+          pinterestAppId: appId,
+          pinterestStandardAccess: standardAccess,
+        ),
+        ConnectionServiceKind.pinterest,
+      );
+
+  void _invalidateConnection(ConnectionServiceKind service) {
+    _connectionResults.remove(service);
+    if (_testingServices.contains(service)) _invalidatedTests.add(service);
+    if (service == ConnectionServiceKind.ai) _discoveredAiModels = const [];
+  }
+
+  Future<bool> saveSecret(String key, String value) async {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return false;
+    return _changeSecret(key, trimmed);
+  }
+
+  Future<bool> clearSecret(String key) => _changeSecret(key, null);
+
+  Future<bool> _changeSecret(String key, String? value) async {
+    final service = switch (key) {
+      SecretKeys.aiApiKey => ConnectionServiceKind.ai,
+      SecretKeys.telegramBotToken => ConnectionServiceKind.telegram,
+      SecretKeys.instagramAccessToken ||
+      SecretKeys.instagramAppSecret => ConnectionServiceKind.instagram,
+      SecretKeys.r2AccessKeyId ||
+      SecretKeys.r2SecretAccessKey => ConnectionServiceKind.staging,
+      SecretKeys.pinterestAppSecret ||
+      SecretKeys.pinterestAccessToken ||
+      SecretKeys.pinterestRefreshToken => ConnectionServiceKind.pinterest,
+      _ => null,
+    };
+    if (service == null || _disposed) return false;
+    final vault = _secretVault;
+    if (vault == null) {
+      _persistenceError();
+      return false;
+    }
+    try {
+      if (value == null) {
+        await vault.delete(key);
+        _savedSecretKeys.remove(key);
+      } else {
+        await vault.write(key, value);
+        _savedSecretKeys.add(key);
+      }
+    } catch (_) {
+      _persistenceError();
+      return false;
+    }
+    _invalidateConnection(service);
+    _emitNotice(
+      value == null
+          ? StudioNoticeKind.secretCleared
+          : StudioNoticeKind.secretSaved,
+    );
     notifyListeners();
+    return true;
+  }
+
+  Future<String> _secret(String key) async =>
+      await _secretVault?.read(key) ?? '';
+
+  Future<ConnectionCheckResult> testAiConnection() => _testConnection(
+    ConnectionServiceKind.ai,
+    (tester, settings) async => tester.testAi(
+      baseUrl: settings.aiBaseUrl,
+      apiKey: await _secretVault?.read(SecretKeys.aiApiKey),
+    ),
+  );
+
+  Future<ConnectionCheckResult> testTelegramConnection() => _testConnection(
+    ConnectionServiceKind.telegram,
+    (tester, settings) async => tester.testTelegram(
+      botToken: await _secret(SecretKeys.telegramBotToken),
+      channelId: settings.telegramChannelId,
+    ),
+  );
+
+  Future<ConnectionCheckResult> testInstagramConnection() => _testConnection(
+    ConnectionServiceKind.instagram,
+    (tester, settings) async => tester.testInstagram(
+      accessToken: await _secret(SecretKeys.instagramAccessToken),
+      userId: settings.instagramUserId,
+    ),
+  );
+
+  Future<ConnectionCheckResult> testStagingConnection() => _testConnection(
+    ConnectionServiceKind.staging,
+    (tester, settings) async => switch (settings.stagingProvider) {
+      StagingProviderKind.cloudflaredTunnel => tester.testCloudflared(
+        binaryPath: settings.cloudflaredBinaryPath,
+      ),
+      StagingProviderKind.cloudflareR2 => tester.testR2(
+        accountId: settings.r2AccountId,
+        bucketName: settings.r2BucketName,
+        publicBaseUrl: settings.r2PublicBaseUrl,
+        accessKeyId: await _secret(SecretKeys.r2AccessKeyId),
+        secretAccessKey: await _secret(SecretKeys.r2SecretAccessKey),
+      ),
+    },
+  );
+
+  Future<ConnectionCheckResult> testPinterestConnection() => _testConnection(
+    ConnectionServiceKind.pinterest,
+    (tester, settings) async => tester.testPinterest(
+      appId: settings.pinterestAppId,
+      standardAccess: settings.pinterestStandardAccess,
+      accessToken: await _secret(SecretKeys.pinterestAccessToken),
+      appSecret: await _secret(SecretKeys.pinterestAppSecret),
+    ),
+  );
+
+  Future<ConnectionCheckResult> _testConnection(
+    ConnectionServiceKind service,
+    Future<ConnectionCheckResult> Function(ServiceConnectionTester, AppSettings)
+    probe,
+  ) async {
+    final failure = ConnectionCheckResult(ok: false, messageSafe: '');
+    if (_disposed || !_testingServices.add(service)) return failure;
+    _connectionResults.remove(service);
+    notifyListeners();
+    final tester = _connectionTester;
+    ConnectionCheckResult result;
+    try {
+      result = tester == null ? failure : await probe(tester, _settings);
+    } catch (_) {
+      // Exceptions can contain authorization headers, arguments or full URLs.
+      result = failure;
+    }
+    _testingServices.remove(service);
+    if (_disposed) return result;
+    if (_invalidatedTests.remove(service)) {
+      notifyListeners();
+      return result;
+    }
+    _connectionResults[service] = result;
+    if (service == ConnectionServiceKind.ai) {
+      _discoveredAiModels = result.ok ? result.discoveredModels : const [];
+    }
+    if (result.ok) {
+      final next = switch (service) {
+        ConnectionServiceKind.telegram => _settings.copyWith(
+          telegramDiscussionGroupId: result.metadata['discussionGroupId'],
+        ),
+        ConnectionServiceKind.instagram => _settings.copyWith(
+          instagramUserId: result.metadata['instagramUserId'],
+        ),
+        _ => _settings,
+      };
+      if (next != _settings) {
+        _settings = next;
+        _persistSettings();
+      }
+    }
+    _emitNotice(
+      result.ok
+          ? StudioNoticeKind.connectionOk
+          : StudioNoticeKind.connectionFailed,
+    );
+    notifyListeners();
+    return result;
   }
 
   // --- Helpers ---
@@ -1782,13 +2243,18 @@ class StudioViewModel extends ChangeNotifier {
     );
   }
 
-  void _replaceGroup(PostGroup updated) {
+  void _replaceGroup(PostGroup updated, {bool mediaChanged = false}) {
     final index = _groups.indexWhere((g) => g.id == updated.id);
     if (index == -1) return;
     final next = List<PostGroup>.of(_groups);
     next[index] = updated;
     _groups = next;
     _rememberTemplate(updated);
+    if (mediaChanged) {
+      _persistWorkspaceSnapshot();
+    } else {
+      _persistGroup(updated);
+    }
   }
 
   void _rememberTemplate(PostGroup group) {
@@ -1797,23 +2263,45 @@ class StudioViewModel extends ChangeNotifier {
     }
   }
 
-  void _recordHistoryEntry(PostGroup group, PublishRun run) {
-    final entry = PublishHistoryEntry(
-      id: run.id,
-      title: group.title,
-      photoCount: group.mediaIds.length,
-      dateLabel: 'Just now',
-      targets: <PlatformKind, PublishTargetStatus>{
-        for (final t in run.targets.entries) t.key: t.value.status,
-      },
-      tgAttachOriginals: group.tgAttachOriginals && group.mediaIds.isNotEmpty,
-      isWarning: run.targets.values.any((t) => t.status.canRetry),
-    );
-    final existingIdx = _historyEntries.indexWhere((e) => e.id == run.id);
-    if (existingIdx != -1) {
-      _historyEntries.removeAt(existingIdx);
+  PublishHistoryEntry _historyEntry(PublishRun run, {bool justNow = false}) =>
+      PublishHistoryEntry(
+        id: run.id,
+        title: run.groupTitle,
+        photoCount: run.photoCount,
+        dateLabel: justNow
+            ? 'Just now'
+            : run.createdAt.toLocal().toString().substring(0, 16),
+        targets: run.targets.map((key, target) => MapEntry(key, target.status)),
+        tgAttachOriginals: run.tgAttachOriginals,
+        isWarning: run.targets.values.any((t) => t.status.canRetry),
+      );
+
+  void _recordPublishedHashes(
+    PostGroup group,
+    PublishRun run,
+    List<PlatformKind> active,
+  ) {
+    final records = <PublishedHashRecord>[];
+    for (final platform in active) {
+      final target = run.targets[platform]!;
+      if (target.status != PublishTargetStatus.published) continue;
+      for (final item in orderedPhotosOf(group)) {
+        if ((item.sha256 ?? '').isEmpty && (item.pHash ?? '').isEmpty) continue;
+        records.add(
+          PublishedHashRecord(
+            sha256: item.sha256,
+            pHash: item.pHash,
+            label: run.groupTitle,
+            platform: platform,
+            publishedAt: target.updatedAt,
+            remoteUrl: target.remoteUrl,
+          ),
+        );
+      }
     }
-    _historyEntries.insert(0, entry);
+    if (records.isEmpty) return;
+    _publishedHashes.addAll(records);
+    _enqueuePersist(() => _repository!.savePublishedHashes(records));
   }
 
   bool _matchesSearch(PostGroup group, String query) {
@@ -1837,7 +2325,7 @@ class StudioViewModel extends ChangeNotifier {
     return false;
   }
 
-  static Map<PlatformKind, PlatformDraft> _defaultPhotoDrafts({
+  Map<PlatformKind, PlatformDraft> _defaultPhotoDrafts({
     bool pinterestAllPhotos = false,
   }) => <PlatformKind, PlatformDraft>{
     PlatformKind.telegram: PlatformDraft(
@@ -1851,7 +2339,7 @@ class StudioViewModel extends ChangeNotifier {
     PlatformKind.pinterest: PlatformDraft(
       platform: PlatformKind.pinterest,
       enabled: true,
-      boardId: defaultBoards.first.id,
+      boardId: boards.first.id,
       pinterestAllPhotos: pinterestAllPhotos,
     ),
   };

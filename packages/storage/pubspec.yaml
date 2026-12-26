@@ -1,5 +1,5 @@
 name: finepost_storage
-description: Local SQLite persistence and encrypted SecretVault adapter (implemented in Stage 3).
+description: Local SQLite persistence and encrypted SecretVault adapter.
 version: 0.1.0
 publish_to: none
 resolution: workspace
@@ -8,8 +8,13 @@ environment:
   sdk: ^3.11.0
 
 dependencies:
+  cryptography: ^2.9.0
+  ffi: ^2.1.0
   finepost_domain:
     path: ../domain
+  meta: ^1.16.0
+  path: ^1.9.0
+  sqlite3: ^2.9.4
 
 dev_dependencies:
   lints: ^6.0.0

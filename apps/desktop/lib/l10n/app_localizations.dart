@@ -872,6 +872,348 @@ abstract class AppLocalizations {
   /// **'{platform} Failed'**
   String historyTargetFailed(String platform);
 
+  /// No description provided for @settingsLanguageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get settingsLanguageLabel;
+
+  /// No description provided for @settingsLanguageEn.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get settingsLanguageEn;
+
+  /// No description provided for @settingsLanguageRu.
+  ///
+  /// In en, this message translates to:
+  /// **'Russian'**
+  String get settingsLanguageRu;
+
+  /// No description provided for @settingsStorageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local storage'**
+  String get settingsStorageTitle;
+
+  /// No description provided for @settingsStorageVaultLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Secret vault'**
+  String get settingsStorageVaultLabel;
+
+  /// No description provided for @settingsStorageSqliteReady.
+  ///
+  /// In en, this message translates to:
+  /// **'SQLite ready'**
+  String get settingsStorageSqliteReady;
+
+  /// No description provided for @settingsStorageMemoryOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'In memory only'**
+  String get settingsStorageMemoryOnly;
+
+  /// No description provided for @settingsDefaultsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishing & EXIF defaults'**
+  String get settingsDefaultsTitle;
+
+  /// No description provided for @settingsDefaultsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'These settings apply to new posts.'**
+  String get settingsDefaultsDesc;
+
+  /// No description provided for @settingsDefaultStripGps.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove GPS coordinates'**
+  String get settingsDefaultStripGps;
+
+  /// No description provided for @settingsDefaultExifToAi.
+  ///
+  /// In en, this message translates to:
+  /// **'Include camera EXIF in AI prompts'**
+  String get settingsDefaultExifToAi;
+
+  /// No description provided for @settingsDefaultTgOriginals.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach originals in Telegram comments'**
+  String get settingsDefaultTgOriginals;
+
+  /// No description provided for @settingsDefaultPinterestAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a separate pin for each photo'**
+  String get settingsDefaultPinterestAll;
+
+  /// No description provided for @settingsAiApiKeyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'API key (optional)'**
+  String get settingsAiApiKeyLabel;
+
+  /// No description provided for @settingsAiCustomModelHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a model name'**
+  String get settingsAiCustomModelHint;
+
+  /// No description provided for @actionTestConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Test connection'**
+  String get actionTestConnection;
+
+  /// No description provided for @actionTestingConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing connection…'**
+  String get actionTestingConnection;
+
+  /// No description provided for @actionSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get actionSave;
+
+  /// No description provided for @actionClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get actionClear;
+
+  /// No description provided for @actionShowSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Show secret'**
+  String get actionShowSecret;
+
+  /// No description provided for @actionHideSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide secret'**
+  String get actionHideSecret;
+
+  /// No description provided for @settingsSecretSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get settingsSecretSaved;
+
+  /// No description provided for @settingsSecretNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get settingsSecretNotSet;
+
+  /// No description provided for @settingsSecretPlaceholderSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a new value to replace the saved one'**
+  String get settingsSecretPlaceholderSaved;
+
+  /// No description provided for @settingsTgSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram bot'**
+  String get settingsTgSectionTitle;
+
+  /// No description provided for @settingsTgBotTokenLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Bot token'**
+  String get settingsTgBotTokenLabel;
+
+  /// No description provided for @settingsTgChannelLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel @username or ID'**
+  String get settingsTgChannelLabel;
+
+  /// No description provided for @settingsTgDiscussionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Discussion group ID'**
+  String get settingsTgDiscussionLabel;
+
+  /// No description provided for @settingsTgDiscussionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Detected when you test the channel connection'**
+  String get settingsTgDiscussionHint;
+
+  /// No description provided for @settingsIgSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram'**
+  String get settingsIgSectionTitle;
+
+  /// No description provided for @settingsIgTokenLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Long-lived access token'**
+  String get settingsIgTokenLabel;
+
+  /// No description provided for @settingsIgUserIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram user ID'**
+  String get settingsIgUserIdLabel;
+
+  /// No description provided for @settingsIgAppIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram app ID'**
+  String get settingsIgAppIdLabel;
+
+  /// No description provided for @settingsIgAppSecretLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram app secret'**
+  String get settingsIgAppSecretLabel;
+
+  /// No description provided for @settingsPinSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinterest'**
+  String get settingsPinSectionTitle;
+
+  /// No description provided for @settingsPinAppIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinterest app ID'**
+  String get settingsPinAppIdLabel;
+
+  /// No description provided for @settingsPinAppSecretLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinterest app secret'**
+  String get settingsPinAppSecretLabel;
+
+  /// No description provided for @settingsPinTokenLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Access token'**
+  String get settingsPinTokenLabel;
+
+  /// No description provided for @settingsPinAccessTierLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Access level'**
+  String get settingsPinAccessTierLabel;
+
+  /// No description provided for @settingsPinTierTrial.
+  ///
+  /// In en, this message translates to:
+  /// **'Trial (sandbox)'**
+  String get settingsPinTierTrial;
+
+  /// No description provided for @settingsPinTierStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get settingsPinTierStandard;
+
+  /// No description provided for @settingsR2AccountIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare account ID'**
+  String get settingsR2AccountIdLabel;
+
+  /// No description provided for @settingsR2BucketLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Bucket name'**
+  String get settingsR2BucketLabel;
+
+  /// No description provided for @settingsR2PublicUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Public base URL (HTTPS)'**
+  String get settingsR2PublicUrlLabel;
+
+  /// No description provided for @settingsR2AccessKeyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Access key ID'**
+  String get settingsR2AccessKeyLabel;
+
+  /// No description provided for @settingsR2SecretKeyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Secret access key'**
+  String get settingsR2SecretKeyLabel;
+
+  /// No description provided for @settingsCloudflaredPathLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Path to cloudflared'**
+  String get settingsCloudflaredPathLabel;
+
+  /// No description provided for @settingsCloudflaredPathHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank to find cloudflared in PATH'**
+  String get settingsCloudflaredPathHint;
+
+  /// No description provided for @settingsStatusConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'Configured'**
+  String get settingsStatusConfigured;
+
+  /// No description provided for @settingsStatusNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'Not configured'**
+  String get settingsStatusNotConfigured;
+
+  /// No description provided for @settingsStatusStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard Access'**
+  String get settingsStatusStandard;
+
+  /// No description provided for @settingsStatusError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get settingsStatusError;
+
+  /// No description provided for @noticeSecretSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Secret saved'**
+  String get noticeSecretSaved;
+
+  /// No description provided for @noticeSecretCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Secret removed'**
+  String get noticeSecretCleared;
+
+  /// No description provided for @noticeConnectionOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection successful'**
+  String get noticeConnectionOk;
+
+  /// No description provided for @noticeConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection failed'**
+  String get noticeConnectionFailed;
+
+  /// No description provided for @noticePersistenceError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save changes locally'**
+  String get noticePersistenceError;
+
   /// No description provided for @settingsAppearanceTitle.
   ///
   /// In en, this message translates to:

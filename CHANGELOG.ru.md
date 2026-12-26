@@ -6,3 +6,4 @@
 
 ### Добавлено
 - Инициализация проекта, правила разработки, архитектурная спецификация, памятка по настройке API-ключей и интерактивный HTML-макет интерфейса (утверждён Вариант F — «Примерка на площадке» / Platform Lab).
+- Стадия 1 — каркас Dart Pub Workspace (`apps/desktop`, чистый Dart `packages/domain`, дизайн-система Material 3 `packages/design_system` с режимами Neutral Canvas ↔ Dynamic Material You и Dark/Light, каркасы адаптеров, `tool/check_workspace.py`), полная локализация EN/RU и десктопная UI-оболочка Варианта F (клавиатурная навигация и справка `?`, drag-and-drop между группами, живой ползунок автогруппировки, примерка Telegram/Instagram/Pinterest в режимах `Phone`/`Wide` и идемпотентный частичный ретрай публикации).

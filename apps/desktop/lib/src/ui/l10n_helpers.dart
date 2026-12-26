@@ -1,0 +1,174 @@
+import 'package:finepost_design_system/finepost_design_system.dart';
+import 'package:finepost_domain/finepost_domain.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../l10n/app_localizations.dart';
+import '../state/studio_view_model.dart';
+
+extension FpL10nContext on BuildContext {
+  AppLocalizations get l10n => AppLocalizations.of(this)!;
+}
+
+Color seedColorForGroup(PostGroup group) {
+  return switch (group.paletteSeed) {
+    'autumn' => FpPaletteSeeds.autumn,
+    'neon' => FpPaletteSeeds.neon,
+    'alpine' => FpPaletteSeeds.alpine,
+    _ => FpPaletteSeeds.defaultSeed,
+  };
+}
+
+String platformLabel(AppLocalizations l10n, PlatformKind platform) {
+  return switch (platform) {
+    PlatformKind.telegram => l10n.platformTelegram,
+    PlatformKind.instagram => l10n.platformInstagram,
+    PlatformKind.pinterest => l10n.platformPinterest,
+  };
+}
+
+IconData platformIcon(PlatformKind platform) {
+  return switch (platform) {
+    PlatformKind.telegram => Icons.send_rounded,
+    PlatformKind.instagram => Icons.photo_camera_outlined,
+    PlatformKind.pinterest => Icons.push_pin_outlined,
+  };
+}
+
+String cropModeLabel(AppLocalizations l10n, InstagramCropMode mode) {
+  return switch (mode) {
+    InstagramCropMode.original => l10n.cropOriginal,
+    InstagramCropMode.crop4x5 => l10n.crop4x5,
+    InstagramCropMode.crop1x1 => l10n.crop1x1,
+    InstagramCropMode.fitWhite => l10n.cropFitWhite,
+    InstagramCropMode.fitBlur => l10n.cropFitBlur,
+  };
+}
+
+String stylePresetLabel(AppLocalizations l10n, CaptionStylePreset preset) {
+  return switch (preset) {
+    CaptionStylePreset.editorial => l10n.styleEditorial,
+    CaptionStylePreset.minimal => l10n.styleMinimal,
+    CaptionStylePreset.storytelling => l10n.styleStorytelling,
+    CaptionStylePreset.photojournalism => l10n.stylePhotojournalism,
+    CaptionStylePreset.custom => l10n.styleCustom,
+  };
+}
+
+(String, FpStatusTone) groupStatusPresentation(
+  AppLocalizations l10n,
+  GroupStatusKind status,
+) {
+  return switch (status) {
+    GroupStatusKind.ready => (l10n.statusReady, FpStatusTone.ok),
+    GroupStatusKind.published => (l10n.statusPublished, FpStatusTone.ok),
+    GroupStatusKind.sending => (l10n.statusSending, FpStatusTone.neutral),
+    GroupStatusKind.failed => (l10n.statusFailed, FpStatusTone.error),
+    GroupStatusKind.reviewDuplicate => (
+      l10n.statusReviewDuplicate,
+      FpStatusTone.warning,
+    ),
+    GroupStatusKind.noTargets => (l10n.statusNoTargets, FpStatusTone.neutral),
+  };
+}
+
+String formatGroupTime(AppLocalizations l10n, PostGroup group) {
+  final captured = group.capturedAt;
+  if (captured == null) {
+    return group.mediaIds.isEmpty
+        ? l10n.previewTextOnlyTag
+        : l10n.previewJustNow;
+  }
+  final date = DateFormat('MMM dd', l10n.localeName).format(captured);
+  final time = DateFormat('HH:mm', l10n.localeName).format(captured);
+  return '$date · $time';
+}
+
+String formatFileSizeMb(AppLocalizations l10n, int bytes) {
+  final mb = bytes / (1024 * 1024);
+  return l10n.fileSizeMb(mb.toStringAsFixed(1));
+}
+
+String deliveryDetailText(
+  AppLocalizations l10n,
+  StudioViewModel vm,
+  PostGroup group,
+  PlatformKind platform,
+  PublishTargetState? state,
+) {
+  if (state == null) return platformLabel(l10n, platform);
+  return switch (state.detail) {
+    'staging_r2' => l10n.deliveryStagingR2,
+    'uploading' => l10n.deliveryUploading,
+    'ig_timeout' => l10n.deliveryIgTimeout,
+    'tg_posted' =>
+      group.tgAttachOriginals && group.mediaIds.isNotEmpty
+          ? l10n.deliveryTgPostedWithOriginals(group.mediaIds.length)
+          : l10n.deliveryTgPosted,
+    'ig_published' => l10n.deliveryIgPublished,
+    'pin_published' => l10n.deliveryPinPublished(
+      vm.boardById(group.drafts[PlatformKind.pinterest]?.boardId).name,
+    ),
+    _ => state.errorMessageSafe ?? platformLabel(l10n, platform),
+  };
+}
+
+String formatNoticeMessage(AppLocalizations l10n, StudioNotice notice) {
+  return switch (notice.kind) {
+    StudioNoticeKind.themeDynamic => l10n.noticeThemeDynamic,
+    StudioNoticeKind.themeNeutral => l10n.noticeThemeNeutral,
+    StudioNoticeKind.coverSet => l10n.noticeCoverSet(notice.arg1 ?? ''),
+    StudioNoticeKind.clusterSplit => l10n.noticeClusterSplit,
+    StudioNoticeKind.clusterMerged => l10n.noticeClusterMerged,
+    StudioNoticeKind.movedPhoto => l10n.noticeMovedPhoto(
+      notice.arg1 ?? '',
+      notice.arg2 ?? '',
+    ),
+    StudioNoticeKind.importedPhoto => l10n.noticeImportedPhoto,
+    StudioNoticeKind.createdTextPost => l10n.noticeCreatedTextPost,
+    StudioNoticeKind.aiGenerating => l10n.noticeAiGenerating(
+      stylePresetLabel(
+        l10n,
+        notice.stylePreset ?? CaptionStylePreset.editorial,
+      ),
+      notice.arg1 ?? '',
+    ),
+    StudioNoticeKind.aiUpdated => l10n.noticeAiUpdated,
+    StudioNoticeKind.noTargets => l10n.noticeNoTargets,
+    StudioNoticeKind.noPending => l10n.noticeNoPending,
+    StudioNoticeKind.publishPartial => l10n.noticePublishPartial,
+    StudioNoticeKind.publishSuccess => l10n.noticePublishSuccess,
+  };
+}
+
+String formatHistorySummary(AppLocalizations l10n, PublishHistoryEntry entry) {
+  final parts = <String>[];
+  for (final platform in PlatformKind.values) {
+    final status = entry.targets[platform];
+    if (status == null) continue;
+    if (status.canRetry) {
+      if (platform == PlatformKind.instagram) {
+        parts.add(l10n.historyTargetIgFailed);
+      } else {
+        parts.add(l10n.historyTargetFailed(platformLabel(l10n, platform)));
+      }
+      continue;
+    }
+    if (platform == PlatformKind.telegram) {
+      if (entry.isWarning) {
+        parts.add(l10n.historyTargetTgOk);
+      } else {
+        parts.add(
+          entry.tgAttachOriginals
+              ? l10n.historyTargetTgOrig
+              : l10n.historyTargetTg,
+        );
+      }
+    } else if (platform == PlatformKind.instagram) {
+      parts.add(l10n.historyTargetIg);
+    } else {
+      parts.add(l10n.historyTargetPin);
+    }
+  }
+  return parts.join(' · ');
+}

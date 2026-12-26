@@ -15,12 +15,18 @@
 ## 2. Дизайн-макеты (`design/`)
 - [`design/ui-options.html`](../design/ui-options.html) — интерактивный HTML-макет главного окна (Варианты A–F, переключатель Neutral Canvas ↔ Dynamic Material You, Dark/Light, DnD, превью TG/IG/Pinterest, клавиатура + `?`). **Утверждён Вариант F («Platform Lab» / «Примерка на площадке»).**
 
-## 3. Планируемая структура кода (со Стадии 1–2)
-- `apps/desktop/` — Flutter Desktop приложение (Linux, Windows, macOS), экраны, ViewModels, `lib/l10n/app_en.arb`, `app_ru.arb`.
-- `packages/domain/` — чистый Dart: модели, кластеризация, стейт-машина публикаций, интерфейсы адаптеров.
-- `packages/design_system/` — `AppTheme.create` (M3 + Neutral/Dynamic), `AppMotion`, общие M3-компоненты.
-- `packages/storage/` — SQLite + `SecretVault`.
-- `packages/ai_client/` — OpenAI-совместимый клиент локального VLM (Ollama / `llama-server`).
-- `packages/platforms/` — `TelegramPublisher`, `InstagramPublisher` + `MediaStagingProvider` (`CloudflareR2Staging`, `CloudflaredTunnelStaging`), `PinterestPublisher`.
-- `native/media_core/` — Rust FFI crate (EXIF, чистка GPS, CPU-миниатюры, кроп/рамки, SHA-256/pHash, SigLIP ONNX).
-- `tool/check_workspace.py` — автоматическая проверка границ пакетов, правил `design_system` и ключей l10n.
+## 3. Структура кода (актуально после Стадии 1)
+- `pubspec.yaml` / `analysis_options.yaml` — корневой Dart Pub Workspace (6 пакетов) и строгие правила анализа (`strict-casts`, `strict-inference`, `strict-raw-types`).
+- `apps/desktop/` (`finepost_desktop`) — Flutter Desktop приложение (Linux, Windows, macOS):
+  - `lib/main.dart`, `lib/src/app.dart` — точка входа и `FinePostApp` с `AnimatedTheme` поверх `AppTheme.create`.
+  - `lib/src/state/studio_view_model.dart` — `StudioViewModel` (`ChangeNotifier`) с `PhotoClusterer`, `PublishStateMachine`, поиском, DnD, демо-ИИ и историей.
+  - `lib/src/ui/shell/desktop_shell.dart` — верхняя панель, `NavigationRail`, глобальные хоткеи и изоляция ввода.
+  - `lib/src/ui/studio/platform_lab_view.dart`, `platform_preview_stage.dart` — главный экран Варианта F (лента групп, редактор, сцена `Phone`/`Wide` с превью TG/IG/Pinterest).
+  - `lib/src/ui/pages/history_page.dart`, `settings_page.dart`, `lib/src/ui/dialogs/shortcuts_dialog.dart` — история, настройки, оверлей `?`.
+  - `lib/l10n/app_en.arb`, `app_ru.arb` (+ сгенерированные `app_localizations*.dart`) и `assets/demo/*.png`.
+  - `test/studio_shell_test.dart`, `test/studio_view_model_test.dart` — 25 widget/ViewModel-тестов.
+- `packages/domain/` (`finepost_domain`) — чистый Dart: `lib/src/models.dart`, `publishing.dart` (`PlatformRules`, `PublishStateMachine`), `photo_clusterer.dart` (`PhotoClusterer`), `contracts.dart` + 27 unit-тестов.
+- `packages/design_system/` (`finepost_design_system`) — `AppTheme.create` (M3 Dark/Light + Neutral Canvas / Dynamic Material You), `AppSemanticColors`, `FpPaletteSeeds`, `AppRadii`, `AppMotion`, `FpSurfaceCard`, `FpStatusBadge`, `FpSelectableTile`, `FpSegmentedPill`, `FpFilterChip`, `FpStudioBackdrop`, `FpKbdBadge`, `FpEmptyState` + 9 widget-тестов.
+- `packages/storage/` (`finepost_storage`), `packages/ai_client/` (`finepost_ai_client`), `packages/platforms/` (`finepost_platforms`) — каркасы адаптеров (реализация на Стадиях 3–5).
+- `tool/check_workspace.py` (+ `tool/test_check_workspace.py`) — проверка чистоты `domain`, границ зависимостей, запрета хардкодных цветов/`fontSize`/`ThemeData`, паритета EN/RU в `l10n` и утечек секретов.
+- `native/media_core/` *(планируется на Стадии 2)* — Rust FFI crate (EXIF, чистка GPS, CPU-миниатюры, кроп/рамки, SHA-256/pHash, SigLIP ONNX).

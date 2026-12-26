@@ -1,0 +1,15 @@
+name: finepost_domain
+description: Pure Dart domain entities, clustering, publishing state machine, and adapter contracts.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  meta: ^1.16.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

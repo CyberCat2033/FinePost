@@ -1,0 +1,574 @@
+import 'package:meta/meta.dart';
+
+enum PlatformKind { telegram, instagram, pinterest }
+
+enum InstagramCropMode { original, crop4x5, crop1x1, fitWhite, fitBlur }
+
+enum CaptionStylePreset {
+  editorial,
+  minimal,
+  storytelling,
+  photojournalism,
+  custom,
+}
+
+enum CanvasModePreference { neutral, dynamicMaterialYou }
+
+enum AppBrightnessPreference { dark, light, system }
+
+enum StagingProviderKind { cloudflareR2, cloudflaredTunnel }
+
+// Omitted nullable fields keep their value. An explicit null clears them.
+enum _Field { omitted }
+
+T? _replace<T>(Object? value, T? current) =>
+    identical(value, _Field.omitted) ? current : value as T?;
+
+@immutable
+abstract class _Value {
+  const _Value();
+
+  List<Object?> get _fields;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! _Value || other.runtimeType != runtimeType) return false;
+    final a = _fields;
+    final b = other._fields;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(runtimeType, Object.hashAll(_fields));
+}
+
+final class ExifSummary extends _Value {
+  const ExifSummary({
+    this.cameraModel,
+    this.lensModel,
+    this.focalLengthMm,
+    this.aperture,
+    this.iso,
+    this.hasGps = false,
+  });
+
+  final String? cameraModel;
+  final String? lensModel;
+  final double? focalLengthMm;
+  final double? aperture;
+  final int? iso;
+  final bool hasGps;
+
+  ExifSummary copyWith({
+    Object? cameraModel = _Field.omitted,
+    Object? lensModel = _Field.omitted,
+    Object? focalLengthMm = _Field.omitted,
+    Object? aperture = _Field.omitted,
+    Object? iso = _Field.omitted,
+    bool? hasGps,
+  }) => ExifSummary(
+    cameraModel: _replace(cameraModel, this.cameraModel),
+    lensModel: _replace(lensModel, this.lensModel),
+    focalLengthMm: _replace(focalLengthMm, this.focalLengthMm),
+    aperture: _replace(aperture, this.aperture),
+    iso: _replace(iso, this.iso),
+    hasGps: hasGps ?? this.hasGps,
+  );
+
+  @override
+  List<Object?> get _fields => [
+    cameraModel,
+    lensModel,
+    focalLengthMm,
+    aperture,
+    iso,
+    hasGps,
+  ];
+}
+
+final class MediaItem extends _Value {
+  MediaItem({
+    required this.id,
+    required this.sourcePath,
+    required this.fileName,
+    this.fileSizeBytes = 0,
+    this.width = 0,
+    this.height = 0,
+    this.capturedAt,
+    this.exif = const ExifSummary(),
+    this.sha256,
+    this.pHash,
+    this.thumbnailPath,
+    List<double>? embedding,
+    this.isDuplicate = false,
+    this.duplicateNote,
+    this.artAssetPath,
+  }) : embedding = embedding == null ? null : List.unmodifiable(embedding);
+
+  final String id;
+  final String sourcePath;
+  final String fileName;
+  final int fileSizeBytes;
+  final int width;
+  final int height;
+  final DateTime? capturedAt;
+  final ExifSummary exif;
+  final String? sha256;
+  final String? pHash;
+  final String? thumbnailPath;
+
+  /// L2-normalized by the media adapter.
+  final List<double>? embedding;
+  final bool isDuplicate;
+  final String? duplicateNote;
+  final String? artAssetPath;
+
+  MediaItem copyWith({
+    String? id,
+    String? sourcePath,
+    String? fileName,
+    int? fileSizeBytes,
+    int? width,
+    int? height,
+    Object? capturedAt = _Field.omitted,
+    ExifSummary? exif,
+    Object? sha256 = _Field.omitted,
+    Object? pHash = _Field.omitted,
+    Object? thumbnailPath = _Field.omitted,
+    Object? embedding = _Field.omitted,
+    bool? isDuplicate,
+    Object? duplicateNote = _Field.omitted,
+    Object? artAssetPath = _Field.omitted,
+  }) => MediaItem(
+    id: id ?? this.id,
+    sourcePath: sourcePath ?? this.sourcePath,
+    fileName: fileName ?? this.fileName,
+    fileSizeBytes: fileSizeBytes ?? this.fileSizeBytes,
+    width: width ?? this.width,
+    height: height ?? this.height,
+    capturedAt: _replace(capturedAt, this.capturedAt),
+    exif: exif ?? this.exif,
+    sha256: _replace(sha256, this.sha256),
+    pHash: _replace(pHash, this.pHash),
+    thumbnailPath: _replace(thumbnailPath, this.thumbnailPath),
+    embedding: _replace(embedding, this.embedding),
+    isDuplicate: isDuplicate ?? this.isDuplicate,
+    duplicateNote: _replace(duplicateNote, this.duplicateNote),
+    artAssetPath: _replace(artAssetPath, this.artAssetPath),
+  );
+
+  @override
+  List<Object?> get _fields => [
+    id,
+    sourcePath,
+    fileName,
+    fileSizeBytes,
+    width,
+    height,
+    capturedAt,
+    exif,
+    sha256,
+    pHash,
+    thumbnailPath,
+    isDuplicate,
+    duplicateNote,
+    artAssetPath,
+    embedding?.length,
+    ...?embedding,
+  ];
+}
+
+final class PlatformDraft extends _Value {
+  PlatformDraft({
+    required this.platform,
+    this.enabled = false,
+    this.caption = '',
+    this.title = '',
+    List<String> hashtags = const [],
+    this.boardId,
+    this.pinterestAllPhotos = false,
+  }) : hashtags = List.unmodifiable(hashtags);
+
+  final PlatformKind platform;
+  final bool enabled;
+  final String caption;
+  final String title;
+  final List<String> hashtags;
+  final String? boardId;
+  final bool pinterestAllPhotos;
+
+  PlatformDraft copyWith({
+    PlatformKind? platform,
+    bool? enabled,
+    String? caption,
+    String? title,
+    List<String>? hashtags,
+    Object? boardId = _Field.omitted,
+    bool? pinterestAllPhotos,
+  }) => PlatformDraft(
+    platform: platform ?? this.platform,
+    enabled: enabled ?? this.enabled,
+    caption: caption ?? this.caption,
+    title: title ?? this.title,
+    hashtags: hashtags ?? this.hashtags,
+    boardId: _replace(boardId, this.boardId),
+    pinterestAllPhotos: pinterestAllPhotos ?? this.pinterestAllPhotos,
+  );
+
+  @override
+  List<Object?> get _fields => [
+    platform,
+    enabled,
+    caption,
+    title,
+    boardId,
+    pinterestAllPhotos,
+    ...hashtags,
+  ];
+}
+
+final class PostGroup extends _Value {
+  PostGroup({
+    required this.id,
+    this.title = '',
+    List<String> mediaIds = const [],
+    this.coverMediaId,
+    this.isManualLocked = false,
+    this.sortOrder = 0,
+    this.capturedAt,
+    this.stylePreset = CaptionStylePreset.editorial,
+    this.contextHint = '',
+    this.tgAttachOriginals = false,
+    this.igCropMode = InstagramCropMode.original,
+    this.stripGps = true,
+    this.includeExifInAi = false,
+    Map<PlatformKind, PlatformDraft> drafts = const {},
+    this.paletteSeed,
+  }) : mediaIds = List.unmodifiable(mediaIds),
+       drafts = Map.unmodifiable(drafts);
+
+  final String id;
+  final String title;
+  final List<String> mediaIds;
+  final String? coverMediaId;
+  final bool isManualLocked;
+  final int sortOrder;
+  final DateTime? capturedAt;
+  final CaptionStylePreset stylePreset;
+  final String contextHint;
+  final bool tgAttachOriginals;
+  final InstagramCropMode igCropMode;
+  final bool stripGps;
+  final bool includeExifInAi;
+  final Map<PlatformKind, PlatformDraft> drafts;
+  final String? paletteSeed;
+
+  PostGroup copyWith({
+    String? id,
+    String? title,
+    List<String>? mediaIds,
+    Object? coverMediaId = _Field.omitted,
+    bool? isManualLocked,
+    int? sortOrder,
+    Object? capturedAt = _Field.omitted,
+    CaptionStylePreset? stylePreset,
+    String? contextHint,
+    bool? tgAttachOriginals,
+    InstagramCropMode? igCropMode,
+    bool? stripGps,
+    bool? includeExifInAi,
+    Map<PlatformKind, PlatformDraft>? drafts,
+    Object? paletteSeed = _Field.omitted,
+  }) => PostGroup(
+    id: id ?? this.id,
+    title: title ?? this.title,
+    mediaIds: mediaIds ?? this.mediaIds,
+    coverMediaId: _replace(coverMediaId, this.coverMediaId),
+    isManualLocked: isManualLocked ?? this.isManualLocked,
+    sortOrder: sortOrder ?? this.sortOrder,
+    capturedAt: _replace(capturedAt, this.capturedAt),
+    stylePreset: stylePreset ?? this.stylePreset,
+    contextHint: contextHint ?? this.contextHint,
+    tgAttachOriginals: tgAttachOriginals ?? this.tgAttachOriginals,
+    igCropMode: igCropMode ?? this.igCropMode,
+    stripGps: stripGps ?? this.stripGps,
+    includeExifInAi: includeExifInAi ?? this.includeExifInAi,
+    drafts: drafts ?? this.drafts,
+    paletteSeed: _replace(paletteSeed, this.paletteSeed),
+  );
+
+  @override
+  List<Object?> get _fields => [
+    id,
+    title,
+    coverMediaId,
+    isManualLocked,
+    sortOrder,
+    capturedAt,
+    stylePreset,
+    contextHint,
+    tgAttachOriginals,
+    igCropMode,
+    stripGps,
+    includeExifInAi,
+    paletteSeed,
+    for (final platform in PlatformKind.values) drafts[platform],
+    ...mediaIds,
+  ];
+}
+
+final class PinterestBoard extends _Value {
+  const PinterestBoard({
+    required this.id,
+    required this.name,
+    this.description = '',
+    this.privacy = '',
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final String privacy;
+
+  PinterestBoard copyWith({
+    String? id,
+    String? name,
+    String? description,
+    String? privacy,
+  }) => PinterestBoard(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    description: description ?? this.description,
+    privacy: privacy ?? this.privacy,
+  );
+
+  @override
+  List<Object?> get _fields => [id, name, description, privacy];
+}
+
+final class AppSettings extends _Value {
+  const AppSettings({
+    this.canvasMode = CanvasModePreference.neutral,
+    this.brightness = AppBrightnessPreference.dark,
+    this.aiBaseUrl = 'http://127.0.0.1:11434/v1',
+    this.aiModel = 'gemma4:e4b',
+    this.clusteringSensitivity = 0.72,
+    this.defaultStripGps = true,
+    this.defaultIncludeExifInAi = false,
+    this.defaultTgAttachOriginals = false,
+    this.stagingProvider = StagingProviderKind.cloudflareR2,
+    this.pinterestDefaultAllPhotos = false,
+    this.localeCode = 'en',
+  }) : assert(clusteringSensitivity >= 0 && clusteringSensitivity <= 1);
+
+  final CanvasModePreference canvasMode;
+  final AppBrightnessPreference brightness;
+  final String aiBaseUrl;
+  final String aiModel;
+  final double clusteringSensitivity;
+  final bool defaultStripGps;
+  final bool defaultIncludeExifInAi;
+  final bool defaultTgAttachOriginals;
+  final StagingProviderKind stagingProvider;
+  final bool pinterestDefaultAllPhotos;
+  final String localeCode;
+
+  AppSettings copyWith({
+    CanvasModePreference? canvasMode,
+    AppBrightnessPreference? brightness,
+    String? aiBaseUrl,
+    String? aiModel,
+    double? clusteringSensitivity,
+    bool? defaultStripGps,
+    bool? defaultIncludeExifInAi,
+    bool? defaultTgAttachOriginals,
+    StagingProviderKind? stagingProvider,
+    bool? pinterestDefaultAllPhotos,
+    String? localeCode,
+  }) => AppSettings(
+    canvasMode: canvasMode ?? this.canvasMode,
+    brightness: brightness ?? this.brightness,
+    aiBaseUrl: aiBaseUrl ?? this.aiBaseUrl,
+    aiModel: aiModel ?? this.aiModel,
+    clusteringSensitivity: clusteringSensitivity ?? this.clusteringSensitivity,
+    defaultStripGps: defaultStripGps ?? this.defaultStripGps,
+    defaultIncludeExifInAi:
+        defaultIncludeExifInAi ?? this.defaultIncludeExifInAi,
+    defaultTgAttachOriginals:
+        defaultTgAttachOriginals ?? this.defaultTgAttachOriginals,
+    stagingProvider: stagingProvider ?? this.stagingProvider,
+    pinterestDefaultAllPhotos:
+        pinterestDefaultAllPhotos ?? this.pinterestDefaultAllPhotos,
+    localeCode: localeCode ?? this.localeCode,
+  );
+
+  @override
+  List<Object?> get _fields => [
+    canvasMode,
+    brightness,
+    aiBaseUrl,
+    aiModel,
+    clusteringSensitivity,
+    defaultStripGps,
+    defaultIncludeExifInAi,
+    defaultTgAttachOriginals,
+    stagingProvider,
+    pinterestDefaultAllPhotos,
+    localeCode,
+  ];
+}
+
+enum PublishTargetStatus {
+  draft,
+  queued,
+  preparingMedia,
+  staging,
+  publishing,
+  postActions,
+  published,
+  partialFailed,
+  failed;
+
+  bool get isInFlight => switch (this) {
+    queued || preparingMedia || staging || publishing || postActions => true,
+    _ => false,
+  };
+
+  bool get canRetry => this == failed || this == partialFailed;
+}
+
+enum CommentDeliveryStatus { notApplicable, pending, delivered, failed }
+
+enum PublishRunStatus {
+  draft,
+  inProgress,
+  published,
+  partiallyPublished,
+  failed,
+}
+
+final class PublishTargetState extends _Value {
+  const PublishTargetState({
+    required this.platform,
+    this.status = PublishTargetStatus.draft,
+    this.remotePostId,
+    this.remoteUrl,
+    this.commentStatus = CommentDeliveryStatus.notApplicable,
+    this.errorCode,
+    this.errorMessageSafe,
+    this.attemptCount = 1,
+    this.detail,
+    required this.updatedAt,
+  });
+
+  final PlatformKind platform;
+  final PublishTargetStatus status;
+  final String? remotePostId;
+  final String? remoteUrl;
+  final CommentDeliveryStatus commentStatus;
+  final String? errorCode;
+  final String? errorMessageSafe;
+  final int attemptCount;
+  final String? detail;
+  final DateTime updatedAt;
+
+  PublishTargetState copyWith({
+    PlatformKind? platform,
+    PublishTargetStatus? status,
+    Object? remotePostId = _Field.omitted,
+    Object? remoteUrl = _Field.omitted,
+    CommentDeliveryStatus? commentStatus,
+    Object? errorCode = _Field.omitted,
+    Object? errorMessageSafe = _Field.omitted,
+    int? attemptCount,
+    Object? detail = _Field.omitted,
+    DateTime? updatedAt,
+  }) => PublishTargetState(
+    platform: platform ?? this.platform,
+    status: status ?? this.status,
+    remotePostId: _replace(remotePostId, this.remotePostId),
+    remoteUrl: _replace(remoteUrl, this.remoteUrl),
+    commentStatus: commentStatus ?? this.commentStatus,
+    errorCode: _replace(errorCode, this.errorCode),
+    errorMessageSafe: _replace(errorMessageSafe, this.errorMessageSafe),
+    attemptCount: attemptCount ?? this.attemptCount,
+    detail: _replace(detail, this.detail),
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+
+  @override
+  List<Object?> get _fields => [
+    platform,
+    status,
+    remotePostId,
+    remoteUrl,
+    commentStatus,
+    errorCode,
+    errorMessageSafe,
+    attemptCount,
+    detail,
+    updatedAt,
+  ];
+}
+
+final class PublishRun extends _Value {
+  PublishRun({
+    required this.id,
+    required this.groupId,
+    required Map<PlatformKind, PublishTargetState> targets,
+    required this.createdAt,
+    this.completedAt,
+  }) : targets = Map.unmodifiable(targets);
+
+  final String id;
+  final String groupId;
+  final Map<PlatformKind, PublishTargetState> targets;
+  final DateTime createdAt;
+  final DateTime? completedAt;
+
+  PublishRunStatus get overallStatus {
+    final statuses = targets.values.map((target) => target.status);
+    if (statuses.any((status) => status.isInFlight)) {
+      return PublishRunStatus.inProgress;
+    }
+    if (statuses.every((status) => status == PublishTargetStatus.draft)) {
+      return PublishRunStatus.draft;
+    }
+    if (statuses.every((status) => status == PublishTargetStatus.published)) {
+      return PublishRunStatus.published;
+    }
+    if (statuses.contains(PublishTargetStatus.published) ||
+        statuses.contains(PublishTargetStatus.partialFailed)) {
+      return PublishRunStatus.partiallyPublished;
+    }
+    return PublishRunStatus.failed;
+  }
+
+  PublishRun copyWith({
+    String? id,
+    String? groupId,
+    Map<PlatformKind, PublishTargetState>? targets,
+    DateTime? createdAt,
+    Object? completedAt = _Field.omitted,
+  }) => PublishRun(
+    id: id ?? this.id,
+    groupId: groupId ?? this.groupId,
+    targets: targets ?? this.targets,
+    createdAt: createdAt ?? this.createdAt,
+    completedAt: _replace(completedAt, this.completedAt),
+  );
+
+  @override
+  List<Object?> get _fields => [
+    id,
+    groupId,
+    createdAt,
+    completedAt,
+    for (final platform in PlatformKind.values) targets[platform],
+  ];
+}

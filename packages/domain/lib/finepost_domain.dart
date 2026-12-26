@@ -1,0 +1,7 @@
+/// Pure Dart domain layer for FinePost.
+library;
+
+export 'src/contracts.dart';
+export 'src/models.dart';
+export 'src/photo_clusterer.dart';
+export 'src/publishing.dart';

@@ -1,0 +1,154 @@
+import 'package:finepost_domain/finepost_domain.dart';
+import 'package:test/test.dart';
+
+void main() {
+  const tg = PlatformKind.telegram;
+  const pin = PlatformKind.pinterest;
+  const exif = ExifSummary(cameraModel: 'Camera', iso: 100, hasGps: true);
+
+  test('media snapshots embeddings and allows clearing optional fields', () {
+    final vector = [1.0, 0.0];
+    final item = MediaItem(
+      id: 'a',
+      sourcePath: '/a.jpg',
+      fileName: 'a.jpg',
+      embedding: vector,
+      exif: exif,
+      isDuplicate: true,
+      duplicateNote: 'Seen',
+      artAssetPath: 'mock',
+    );
+    vector.clear();
+    expect(item.embedding, [1, 0]);
+    expect(() => item.embedding!.add(2), throwsUnsupportedError);
+    expect(item.copyWith(), item);
+    expect(item.copyWith().hashCode, item.hashCode);
+    final edited = item.copyWith(
+      isDuplicate: false,
+      duplicateNote: null,
+      embedding: null,
+    );
+    expect(edited.isDuplicate, isFalse);
+    expect(edited.duplicateNote, isNull);
+    expect(edited.embedding, isNull);
+    expect(edited.artAssetPath, 'mock');
+    expect(item.duplicateNote, 'Seen');
+    expect(
+      edited.exif.copyWith(iso: null),
+      const ExifSummary(cameraModel: 'Camera', hasGps: true),
+    );
+  });
+
+  test('group and draft snapshots are deeply immutable', () {
+    final tags = ['#test'];
+    final draft = PlatformDraft(platform: pin, boardId: 'b', hashtags: tags);
+    final drafts = {pin: draft};
+    final ids = ['a', 'b'];
+    final group = PostGroup(
+      id: 'g',
+      mediaIds: ids,
+      coverMediaId: 'b',
+      drafts: drafts,
+    );
+    tags.clear();
+    drafts.clear();
+    ids.clear();
+    expect(group.mediaIds, ['a', 'b']);
+    expect(group.drafts[pin]!.hashtags, ['#test']);
+    expect(() => group.mediaIds.removeLast(), throwsUnsupportedError);
+    expect(() => group.drafts.clear(), throwsUnsupportedError);
+    expect(() => draft.hashtags.clear(), throwsUnsupportedError);
+    expect(group.copyWith(coverMediaId: null).coverMediaId, isNull);
+    expect(draft.copyWith(boardId: null).boardId, isNull);
+    expect(group.coverMediaId, 'b');
+    expect(group.copyWith(mediaIds: ['b', 'a']), isNot(group));
+  });
+
+  test('draft map equality and hash ignore insertion order', () {
+    final telegram = PlatformDraft(platform: tg);
+    final pinterest = PlatformDraft(platform: pin);
+    final group = PostGroup(id: 'g', drafts: {tg: telegram, pin: pinterest});
+    final copy = group.copyWith(
+      drafts: {pin: pinterest.copyWith(), tg: telegram.copyWith()},
+    );
+    expect(copy, group);
+    expect({group, copy}, hasLength(1));
+  });
+
+  test('settings and post defaults protect GPS and exclude EXIF from AI', () {
+    const settings = AppSettings();
+    final group = PostGroup(id: 'g');
+    expect(settings.defaultStripGps && group.stripGps, isTrue);
+    expect(settings.defaultIncludeExifInAi || group.includeExifInAi, isFalse);
+    expect(settings.stagingProvider, StagingProviderKind.cloudflareR2);
+    expect(
+      settings.copyWith(localeCode: 'ru'),
+      const AppSettings(localeCode: 'ru'),
+    );
+    expect(settings.localeCode, 'en');
+  });
+
+  test('run and job own their target and media snapshots', () {
+    final now = DateTime.utc(2026);
+    final targets = {
+      tg: PublishTargetState(
+        platform: tg,
+        status: PublishTargetStatus.queued,
+        updatedAt: now,
+      ),
+    };
+    final run = PublishRun(
+      id: 'r',
+      groupId: 'g',
+      targets: targets,
+      createdAt: now,
+    );
+    final items = <MediaItem>[];
+    final job = PublishJob(
+      runId: 'r',
+      group: PostGroup(id: 'g'),
+      targets: targets,
+      mediaItems: items,
+    );
+    targets.clear();
+    items.add(MediaItem(id: 'a', sourcePath: '/a', fileName: 'a'));
+    expect(job.mediaItems, isEmpty);
+    expect(job.targets, run.targets);
+    expect(run.targets.keys, [tg]);
+    expect(run.copyWith(), run);
+    expect(() => run.targets.clear(), throwsUnsupportedError);
+    expect(() => job.targets.clear(), throwsUnsupportedError);
+    expect(() => job.mediaItems.clear(), throwsUnsupportedError);
+  });
+
+  test('VLM requests copy image bytes and include EXIF only by opt-in', () {
+    final bytes = [1, 2, 3];
+    final group = PostGroup(id: 'g');
+    final request = VlmGenerationRequest(
+      group: group,
+      images: [bytes],
+      exif: [exif],
+    );
+    bytes.clear();
+    expect(request.images.single, [1, 2, 3]);
+    expect(() => request.images.single.clear(), throwsUnsupportedError);
+    expect(request.exif, isEmpty);
+    final optedIn = VlmGenerationRequest(
+      group: group.copyWith(includeExifInAi: true),
+      images: [],
+      exif: [exif],
+    );
+    expect(optedIn.exif, [exif]);
+  });
+
+  test('cancellation is idempotent and observable by late listeners', () async {
+    final token = CancelToken();
+    expect(token.isCancelled, isFalse);
+    final event = token.onCancel;
+    token.cancel();
+    token.cancel();
+    expect(token.isCancelled, isTrue);
+    await event;
+    await token.onCancel;
+  });
+}

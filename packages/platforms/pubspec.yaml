@@ -1,0 +1,16 @@
+name: finepost_platforms
+description: Platform publishers (Telegram, Instagram + R2/cloudflared, Pinterest) (implemented in Stage 5).
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  finepost_domain:
+    path: ../domain
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

@@ -1,0 +1,37 @@
+name: finepost_desktop
+description: Cross-platform desktop photo and text multi-platform publisher.
+publish_to: none
+version: 0.1.0+1
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  animations: ^2.0.11
+  finepost_ai_client:
+    path: ../../packages/ai_client
+  finepost_design_system:
+    path: ../../packages/design_system
+  finepost_domain:
+    path: ../../packages/domain
+  finepost_platforms:
+    path: ../../packages/platforms
+  finepost_storage:
+    path: ../../packages/storage
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  generate: true
+  uses-material-design: true
+  assets:
+    - assets/demo/

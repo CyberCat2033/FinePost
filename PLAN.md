@@ -5,7 +5,7 @@
 | Этап | Название | Статус |
 |---|---|---|
 | 0 | Инициализация, правила, архитектура, HTML-макет, памятка по API | `done` |
-| 1 | Каркас Flutter Workspace, `domain`, `design_system` и UI-оболочка | `pending` |
+| 1 | Каркас Flutter Workspace, `domain`, `design_system` и UI-оболочка | `done` |
 | 2 | Rust `media_core` (EXIF, миниатюры, кроп, хэши, SigLIP ONNX) + группировка и DnD | `pending` |
 | 3 | Локальное хранилище SQLite, зашифрованный Vault и экран Settings | `pending` |
 | 4 | Локальный ИИ-клиент (Ollama / OpenAI-совместимый VLM) и генерация подписей | `pending` |
@@ -32,7 +32,7 @@
   - Реализовать `packages/design_system`: `AppTheme.create` (Material 3, Dark/Light, переключатель Neutral Canvas ↔ Dynamic Material You), `AppMotion`, общие M3-виджеты и обрезку ink/selection.
   - Подключить l10n (`app_en.arb` + `app_ru.arb`) и написать `tool/check_workspace.py` (проверка чистоты `domain`, отсутствия хардкодных цветов/`fontSize`, совпадения ключей l10n).
   - Собрать главный экран `apps/desktop` строго по утверждённому **Варианту F («Platform Lab»)** из `design/ui-options.html` (левая лента групп, средняя колонка редактора, правая сцена живой примерки `Phone`/`Wide` с переключением площадок, клавиатурная навигация, единый курсор и оверлей `?`).
-- **Критерий выхода**: `flutter analyze --no-pub`, `python3 tool/check_workspace.py`, unit/widget-тесты проходят, скриншот окна Linux проверен и соответствует макету.
+- **Критерий выхода**: выполнен — `dart format`, `flutter analyze --no-pub`, `python3 tool/check_workspace.py`, все 73 unit/widget-теста пройдены, Linux-сборка запущена и живой скриншот окна проверен на соответствие Варианту F.
 
 ## Этап 2 — Rust `native/media_core` + автогруппировка и Drag-and-Drop
 - **Цель**: быстрый импорт реальных фото, CPU-обработка без пробуждения dGPU, мгновенная автогруппировка и ручная курация.

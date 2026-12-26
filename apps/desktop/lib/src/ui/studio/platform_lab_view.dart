@@ -1,0 +1,1266 @@
+import 'dart:async';
+
+import 'package:finepost_design_system/finepost_design_system.dart';
+import 'package:finepost_domain/finepost_domain.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../state/studio_view_model.dart';
+import '../l10n_helpers.dart';
+import 'platform_preview_stage.dart';
+
+class PlatformLabView extends StatefulWidget {
+  const PlatformLabView({super.key, required this.viewModel});
+
+  final StudioViewModel viewModel;
+
+  @override
+  State<PlatformLabView> createState() => _PlatformLabViewState();
+}
+
+class _PlatformLabViewState extends State<PlatformLabView> {
+  final TextEditingController _contextHintController = TextEditingController();
+  final TextEditingController _tgCaptionController = TextEditingController();
+  final TextEditingController _igCaptionController = TextEditingController();
+  final TextEditingController _igTagsController = TextEditingController();
+  final TextEditingController _pinTitleController = TextEditingController();
+  final TextEditingController _pinDescController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _syncControllers(widget.viewModel.activeGroup);
+  }
+
+  @override
+  void dispose() {
+    _contextHintController.dispose();
+    _tgCaptionController.dispose();
+    _igCaptionController.dispose();
+    _igTagsController.dispose();
+    _pinTitleController.dispose();
+    _pinDescController.dispose();
+    super.dispose();
+  }
+
+  void _syncExact(TextEditingController controller, String target) {
+    if (controller.text != target) {
+      controller.value = TextEditingValue(
+        text: target,
+        selection: TextSelection.collapsed(offset: target.length),
+      );
+    }
+  }
+
+  void _syncControllers(PostGroup group) {
+    _syncExact(_contextHintController, group.contextHint);
+    _syncExact(
+      _tgCaptionController,
+      group.drafts[PlatformKind.telegram]?.caption ?? '',
+    );
+    final igDraft = group.drafts[PlatformKind.instagram];
+    _syncExact(_igCaptionController, igDraft?.caption ?? '');
+
+    final desiredTags = igDraft?.hashtags ?? const <String>[];
+    final currentTags = StudioViewModel.parseHashtags(_igTagsController.text);
+    if (!listEquals(currentTags, desiredTags)) {
+      _syncExact(_igTagsController, desiredTags.join(' '));
+    }
+
+    final pinDraft = group.drafts[PlatformKind.pinterest];
+    _syncExact(_pinTitleController, pinDraft?.title ?? '');
+    _syncExact(_pinDescController, pinDraft?.caption ?? '');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = widget.viewModel;
+
+    return ListenableBuilder(
+      listenable: vm,
+      builder: (context, _) {
+        final visibleGroups = vm.filteredGroups;
+        final activeGroup = vm.activeGroup;
+        _syncControllers(activeGroup);
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final reelWidth = constraints.maxWidth < 1050 ? 88.0 : 96.0;
+            final maxEditor = (constraints.maxWidth - reelWidth - 280).clamp(
+              280.0,
+              520.0,
+            );
+            final minEditor = maxEditor < 360.0 ? maxEditor : 360.0;
+            final editorWidth = (constraints.maxWidth * 0.42).clamp(
+              minEditor,
+              maxEditor,
+            );
+
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                // Zone 1: Left Group Reel with drag-target drop support
+                SizedBox(
+                  width: reelWidth,
+                  child: _GroupReel(
+                    viewModel: vm,
+                    groups: visibleGroups,
+                    activeGroupId: activeGroup.id,
+                  ),
+                ),
+                const VerticalDivider(width: 1, thickness: 1),
+
+                // Zone 2: Center Editor Column
+                SizedBox(
+                  width: editorWidth,
+                  child: visibleGroups.isEmpty
+                      ? ColoredBox(
+                          color: context.colorScheme.surfaceContainerLow,
+                          child: FpEmptyState(
+                            icon: Icons.search_off_rounded,
+                            title: context.l10n.noMatches,
+                            subtitle: context.l10n.noMatchesSubtitle,
+                            action: FilledButton.tonal(
+                              onPressed: () => vm.setSearchQuery(''),
+                              child: Text(context.l10n.actionClearFilter),
+                            ),
+                          ),
+                        )
+                      : _CenterEditorColumn(
+                          viewModel: vm,
+                          group: activeGroup,
+                          contextHintController: _contextHintController,
+                          tgCaptionController: _tgCaptionController,
+                          igCaptionController: _igCaptionController,
+                          igTagsController: _igTagsController,
+                          pinTitleController: _pinTitleController,
+                          pinDescController: _pinDescController,
+                        ),
+                ),
+                const VerticalDivider(width: 1, thickness: 1),
+
+                // Zone 3: Right Live Preview Stage
+                Expanded(child: PlatformPreviewStage(viewModel: vm)),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _GroupReel extends StatelessWidget {
+  const _GroupReel({
+    required this.viewModel,
+    required this.groups,
+    required this.activeGroupId,
+  });
+
+  final StudioViewModel viewModel;
+  final List<PostGroup> groups;
+  final String activeGroupId;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+
+    return ColoredBox(
+      color: scheme.surfaceContainerLow,
+      child: Column(
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.only(top: 16, bottom: 10),
+            child: Text(
+              l10n.groupsLabel,
+              style: textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Expanded(
+            child: groups.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      l10n.noMatches,
+                      textAlign: TextAlign.center,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(8, 2, 8, 16),
+                    itemCount: groups.length,
+                    separatorBuilder: (context, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final group = groups[index];
+                      final cover = viewModel.coverPhotoOf(group);
+                      final hasDup = viewModel.groupHasDuplicates(group);
+                      final isSelected = group.id == activeGroupId;
+                      final tooltip = group.mediaIds.isEmpty
+                          ? l10n.groupTooltipTextOnly(group.title)
+                          : l10n.groupTooltip(
+                              group.title,
+                              group.mediaIds.length,
+                            );
+
+                      return DragTarget<String>(
+                        onWillAcceptWithDetails: (details) =>
+                            !group.mediaIds.contains(details.data),
+                        onAcceptWithDetails: (details) =>
+                            viewModel.movePhotoToGroup(details.data, group.id),
+                        builder: (context, candidateData, rejectedData) {
+                          return Center(
+                            child: FpSelectableTile(
+                              key: Key('group_tile_${group.id}'),
+                              selected: isSelected,
+                              isDragTargetActive: candidateData.isNotEmpty,
+                              borderRadius: AppRadii.mdBorder,
+                              padding: const EdgeInsets.all(5),
+                              tooltip: tooltip,
+                              semanticLabel: tooltip,
+                              onTap: () => viewModel.selectGroup(group.id),
+                              child: SizedBox(
+                                width: 62,
+                                height: 62,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: <Widget>[
+                                    ClipRRect(
+                                      borderRadius: AppRadii.smBorder,
+                                      child: cover?.artAssetPath != null
+                                          ? Image.asset(
+                                              cover!.artAssetPath!,
+                                              fit: BoxFit.cover,
+                                            )
+                                          : ColoredBox(
+                                              color:
+                                                  scheme.surfaceContainerHigh,
+                                              child: Center(
+                                                child: Text(
+                                                  '¶',
+                                                  style: textTheme.titleMedium
+                                                      ?.copyWith(
+                                                        color: scheme
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                              ),
+                                            ),
+                                    ),
+                                    Positioned(
+                                      right: 3,
+                                      bottom: 3,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: scheme.scrim.withValues(
+                                            alpha: 0.72,
+                                          ),
+                                          borderRadius: AppRadii.pillBorder,
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                            vertical: 1,
+                                          ),
+                                          child: Text(
+                                            group.mediaIds.isEmpty
+                                                ? l10n.groupTextShort
+                                                : '${group.mediaIds.length}',
+                                            style: textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: semantic.photoPaper,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    if (hasDup)
+                                      Positioned(
+                                        top: 3,
+                                        right: 3,
+                                        child: Tooltip(
+                                          message: l10n.duplicatePhotoTooltip,
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: semantic.warning,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: SizedBox(
+                                              width: 16,
+                                              height: 16,
+                                              child: Center(
+                                                child: Text(
+                                                  '!',
+                                                  style: textTheme.labelSmall
+                                                      ?.copyWith(
+                                                        color: scheme.onPrimary,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                      ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CenterEditorColumn extends StatelessWidget {
+  const _CenterEditorColumn({
+    required this.viewModel,
+    required this.group,
+    required this.contextHintController,
+    required this.tgCaptionController,
+    required this.igCaptionController,
+    required this.igTagsController,
+    required this.pinTitleController,
+    required this.pinDescController,
+  });
+
+  final StudioViewModel viewModel;
+  final PostGroup group;
+  final TextEditingController contextHintController;
+  final TextEditingController tgCaptionController;
+  final TextEditingController igCaptionController;
+  final TextEditingController igTagsController;
+  final TextEditingController pinTitleController;
+  final TextEditingController pinDescController;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final textTheme = context.textTheme;
+    final photos = viewModel.orderedPhotosOf(group);
+    final activePhoto = viewModel.activePhotoOf(group);
+    final hasMedia = photos.isNotEmpty;
+    final status = viewModel.statusOf(group);
+    final (statusText, statusTone) = groupStatusPresentation(l10n, status);
+    final channel = viewModel.activePreviewChannel;
+    final otherGroups = viewModel.groups
+        .where((g) => g.id != group.id)
+        .toList();
+    final pinDraft = group.drafts[PlatformKind.pinterest];
+
+    return ColoredBox(
+      color: scheme.surfaceContainerLow,
+      child: Column(
+        children: <Widget>[
+          // Header: timestamp + group title + status badge
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        formatGroupTime(l10n, group),
+                        style: textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        group.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FpStatusBadge(label: statusText, tone: statusTone),
+              ],
+            ),
+          ),
+
+          // Scrollable editor body
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 18),
+              children: <Widget>[
+                // Sensitivity slider row
+                Row(
+                  children: <Widget>[
+                    Text(
+                      l10n.autoGroupLabel,
+                      style: textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FpStatusBadge(
+                      label: l10n.autoGroupPercent(
+                        (viewModel.settings.clusteringSensitivity * 100)
+                            .round(),
+                      ),
+                      showDot: false,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Semantics(
+                        label: l10n.autoGroupSliderSemantics,
+                        child: Slider(
+                          key: const Key('sensitivity_slider'),
+                          min: 0.50,
+                          max: 0.95,
+                          divisions: 45,
+                          value: viewModel.settings.clusteringSensitivity,
+                          onChanged: viewModel.setSensitivity,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // Filmstrip + photo tools + IG frame controls (when group has media)
+                if (hasMedia && activePhoto != null) ...<Widget>[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 82,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: photos.length,
+                      separatorBuilder: (context, _) =>
+                          const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final photo = photos[index];
+                        final isSelected = photo.id == activePhoto.id;
+                        final isCover =
+                            photo.id == viewModel.coverPhotoOf(group)?.id;
+
+                        Widget buildThumb({required bool isFeedback}) {
+                          return SizedBox(
+                            width: 102,
+                            height: 74,
+                            child: ClipRRect(
+                              borderRadius: AppRadii.smBorder,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: <Widget>[
+                                  if (photo.artAssetPath != null)
+                                    Image.asset(
+                                      photo.artAssetPath!,
+                                      fit: BoxFit.cover,
+                                    )
+                                  else
+                                    ColoredBox(
+                                      color: scheme.surfaceContainerHigh,
+                                    ),
+                                  if (isCover)
+                                    Positioned(
+                                      top: 4,
+                                      left: 4,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: scheme.scrim.withValues(
+                                            alpha: 0.72,
+                                          ),
+                                          borderRadius: AppRadii.pillBorder,
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                            vertical: 1,
+                                          ),
+                                          child: Text(
+                                            '★',
+                                            style: textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: semantic.photoPaper,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (photo.isDuplicate && !isFeedback)
+                                    Positioned(
+                                      left: 4,
+                                      bottom: 4,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: semantic.warning,
+                                          borderRadius: AppRadii.xsBorder,
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                            vertical: 1,
+                                          ),
+                                          child: Text(
+                                            l10n.duplicateBadgeShort,
+                                            style: textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: scheme.onPrimary,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+
+                        final tile = FpSelectableTile(
+                          key: Key('filmstrip_photo_${photo.id}'),
+                          selected: isSelected,
+                          borderRadius: AppRadii.smBorder,
+                          padding: const EdgeInsets.all(2),
+                          tooltip: l10n.photoDragTooltip(photo.fileName),
+                          semanticLabel: photo.fileName,
+                          onTap: () =>
+                              viewModel.selectPhoto(group.id, photo.id),
+                          child: buildThumb(isFeedback: false),
+                        );
+
+                        return Draggable<String>(
+                          data: photo.id,
+                          feedback: Material(
+                            elevation: 6,
+                            color: Colors.transparent,
+                            borderRadius: AppRadii.smBorder,
+                            clipBehavior: Clip.antiAlias,
+                            child: buildThumb(isFeedback: true),
+                          ),
+                          childWhenDragging: Opacity(
+                            opacity: 0.35,
+                            child: tile,
+                          ),
+                          child: tile,
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  // Photo tools row: filename, Duplicate badge, Set Cover, Move to...
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        activePhoto.fileName,
+                        style: textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      if (activePhoto.isDuplicate)
+                        FpStatusBadge(
+                          label: l10n.duplicateBadge,
+                          tone: FpStatusTone.warning,
+                          showDot: false,
+                        ),
+                      TextButton.icon(
+                        key: const Key('btn_set_cover'),
+                        onPressed:
+                            activePhoto.id == viewModel.coverPhotoOf(group)?.id
+                            ? null
+                            : viewModel.setActivePhotoAsCover,
+                        icon: const Icon(Icons.star_rounded, size: 16),
+                        label: Text(
+                          activePhoto.id == viewModel.coverPhotoOf(group)?.id
+                              ? l10n.actionCover
+                              : l10n.actionSetCover,
+                        ),
+                      ),
+                      if (otherGroups.isNotEmpty)
+                        Semantics(
+                          label: l10n.moveToSemantics,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 170),
+                            child: InputDecorator(
+                              decoration: const InputDecoration(
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                              ),
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<String>(
+                                  key: const Key('dropdown_move_photo'),
+                                  value: null,
+                                  isDense: true,
+                                  isExpanded: true,
+                                  hint: Text(
+                                    l10n.moveToPlaceholder,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.labelMedium?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  onChanged: (targetId) {
+                                    if (targetId != null) {
+                                      viewModel.movePhotoToGroup(
+                                        activePhoto.id,
+                                        targetId,
+                                      );
+                                    }
+                                  },
+                                  items: <DropdownMenuItem<String>>[
+                                    for (final target in otherGroups)
+                                      DropdownMenuItem<String>(
+                                        value: target.id,
+                                        child: Text(
+                                          target.title,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  // Instagram frame crop chips + rule-of-thirds grid toggle
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        l10n.igFrameShort,
+                        style: textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      for (final mode in InstagramCropMode.values)
+                        FpFilterChip(
+                          key: Key('crop_chip_${mode.name}'),
+                          label: cropModeLabel(l10n, mode),
+                          selected: group.igCropMode == mode,
+                          onSelected: (_) => viewModel.setCropMode(mode),
+                        ),
+                      FpSelectableTile(
+                        key: const Key('crop_grid_toggle'),
+                        selected: viewModel.showCropGrid,
+                        borderRadius: AppRadii.pillBorder,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        tooltip: l10n.cropGridTooltip,
+                        semanticLabel: l10n.cropGridTooltip,
+                        onTap: viewModel.toggleCropGrid,
+                        child: Icon(
+                          Icons.grid_on_rounded,
+                          size: 16,
+                          color: viewModel.showCropGrid
+                              ? scheme.onPrimaryContainer
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Divider(height: 1),
+                ],
+
+                // Publish to section
+                const SizedBox(height: 14),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        l10n.publishToLabel,
+                        style: textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    _InlineCheckbox(
+                      key: const Key('checkbox_demo_ig_error'),
+                      label: l10n.demoIgError,
+                      value: viewModel.simulateIgError,
+                      onChanged: viewModel.setSimulateIgError,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final platform in PlatformKind.values)
+                      Builder(
+                        builder: (context) {
+                          final eligible = PlatformRules.isPlatformEligible(
+                            platform,
+                            hasMedia: hasMedia,
+                          );
+                          final selected =
+                              eligible &&
+                              group.drafts[platform]?.enabled == true;
+                          return FpFilterChip(
+                            key: Key('platform_chip_${platform.name}'),
+                            label: platformLabel(l10n, platform),
+                            icon: selected
+                                ? Icons.check_rounded
+                                : Icons.add_rounded,
+                            selected: selected,
+                            enabled: eligible,
+                            tooltip: eligible
+                                ? null
+                                : l10n.platformDisabledNoPhoto,
+                            onSelected: eligible
+                                ? (_) => viewModel.togglePlatform(platform)
+                                : null,
+                          );
+                        },
+                      ),
+                  ],
+                ),
+                if (hasMedia) ...<Widget>[
+                  const SizedBox(height: 8),
+                  _InlineCheckbox(
+                    key: const Key('checkbox_tg_originals'),
+                    label: l10n.optionTgOriginals,
+                    value: group.tgAttachOriginals,
+                    onChanged: viewModel.setTgOriginals,
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 14,
+                    runSpacing: 4,
+                    children: <Widget>[
+                      _InlineCheckbox(
+                        key: const Key('checkbox_strip_gps'),
+                        label: l10n.optionStripGps,
+                        value: group.stripGps,
+                        onChanged: viewModel.setStripGps,
+                      ),
+                      _InlineCheckbox(
+                        key: const Key('checkbox_exif_to_ai'),
+                        label: l10n.optionExifToAi,
+                        value: group.includeExifInAi,
+                        onChanged: viewModel.setIncludeExifInAi,
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 14),
+                const Divider(height: 1),
+
+                // Local AI Card
+                const SizedBox(height: 14),
+                FpSurfaceCard(
+                  tone: FpSurfaceCardTone.wash,
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Semantics(
+                              label: l10n.aiStyleSemantics,
+                              child: InputDecorator(
+                                decoration: const InputDecoration(
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<CaptionStylePreset>(
+                                    key: const Key('dropdown_ai_style'),
+                                    value: group.stylePreset,
+                                    isDense: true,
+                                    isExpanded: true,
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: scheme.onSurface,
+                                    ),
+                                    onChanged: (preset) {
+                                      if (preset != null) {
+                                        viewModel.setStylePreset(preset);
+                                      }
+                                    },
+                                    items:
+                                        <DropdownMenuItem<CaptionStylePreset>>[
+                                          for (final preset
+                                              in CaptionStylePreset.values)
+                                            DropdownMenuItem<
+                                              CaptionStylePreset
+                                            >(
+                                              value: preset,
+                                              child: Text(
+                                                stylePresetLabel(l10n, preset),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                        ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.tonalIcon(
+                            key: const Key('btn_generate_ai'),
+                            onPressed: viewModel.aiLoading
+                                ? null
+                                : () =>
+                                      unawaited(viewModel.generateAiCaptions()),
+                            icon: viewModel.aiLoading
+                                ? SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: scheme.onSecondaryContainer,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.auto_awesome_rounded,
+                                    size: 16,
+                                  ),
+                            label: Text(
+                              viewModel.aiLoading
+                                  ? l10n.actionGeneratingAi
+                                  : l10n.actionGenerateAi,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        key: const Key('input_ai_context'),
+                        controller: contextHintController,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                        onChanged: viewModel.setContextHint,
+                        decoration: InputDecoration(
+                          hintText: l10n.aiContextHintPlaceholder,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Divider(height: 1),
+
+                // Channel Editor Section
+                const SizedBox(height: 14),
+                FpSegmentedPill<PlatformKind>(
+                  key: const Key('channel_switcher_editor'),
+                  expand: true,
+                  compact: true,
+                  selected: channel,
+                  onSelected: viewModel.setPreviewChannel,
+                  items: <FpSegmentItem<PlatformKind>>[
+                    for (final platform in PlatformKind.values)
+                      FpSegmentItem<PlatformKind>(
+                        value: platform,
+                        label: platformLabel(l10n, platform),
+                        enabled: PlatformRules.isPlatformEligible(
+                          platform,
+                          hasMedia: hasMedia,
+                        ),
+                        tooltip:
+                            PlatformRules.isPlatformEligible(
+                              platform,
+                              hasMedia: hasMedia,
+                            )
+                            ? null
+                            : l10n.platformDisabledNoPhoto,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (channel == PlatformKind.telegram)
+                  TextField(
+                    key: const Key('input_telegram_caption'),
+                    controller: tgCaptionController,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurface,
+                    ),
+                    minLines: 3,
+                    maxLines: 5,
+                    onChanged: (value) => viewModel.updateDraftCaption(
+                      PlatformKind.telegram,
+                      value,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: l10n.telegramCaptionLabel,
+                      alignLabelWithHint: true,
+                    ),
+                  )
+                else if (channel == PlatformKind.instagram)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      TextField(
+                        key: const Key('input_instagram_caption'),
+                        controller: igCaptionController,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                        minLines: 2,
+                        maxLines: 4,
+                        onChanged: (value) => viewModel.updateDraftCaption(
+                          PlatformKind.instagram,
+                          value,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: l10n.instagramCaptionLabel,
+                          alignLabelWithHint: true,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        key: const Key('input_instagram_hashtags'),
+                        controller: igTagsController,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                        onChanged: (value) => viewModel.updateDraftHashtags(
+                          PlatformKind.instagram,
+                          value,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: l10n.hashtagsLabel,
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      TextField(
+                        key: const Key('input_pin_title'),
+                        controller: pinTitleController,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                        onChanged: (value) => viewModel.updateDraftTitle(
+                          PlatformKind.pinterest,
+                          value,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: l10n.pinTitleLabel,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        key: const Key('input_pin_description'),
+                        controller: pinDescController,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                        minLines: 2,
+                        maxLines: 4,
+                        onChanged: (value) => viewModel.updateDraftCaption(
+                          PlatformKind.pinterest,
+                          value,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: l10n.pinDescriptionLabel,
+                          alignLabelWithHint: true,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Semantics(
+                        label: l10n.pinBoardSemantics,
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: l10n.pinBoardSemantics,
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              key: const Key('dropdown_pin_board'),
+                              value: viewModel.boardById(pinDraft?.boardId).id,
+                              isDense: true,
+                              isExpanded: true,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: scheme.onSurface,
+                              ),
+                              onChanged: (boardId) {
+                                if (boardId != null) {
+                                  viewModel.updateDraftBoard(boardId);
+                                }
+                              },
+                              items: <DropdownMenuItem<String>>[
+                                for (final board in viewModel.boards)
+                                  DropdownMenuItem<String>(
+                                    value: board.id,
+                                    child: Text(
+                                      board.name,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      _InlineCheckbox(
+                        key: const Key('checkbox_pinterest_all'),
+                        label: l10n.optionPinterestAll,
+                        value: pinDraft?.pinterestAllPhotos == true,
+                        onChanged: viewModel.setPinterestAllPhotos,
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+
+          // Pinned bottom lab-send bar
+          _PublishSendBar(viewModel: viewModel, group: group, status: status),
+        ],
+      ),
+    );
+  }
+}
+
+class _PublishSendBar extends StatelessWidget {
+  const _PublishSendBar({
+    required this.viewModel,
+    required this.group,
+    required this.status,
+  });
+
+  final StudioViewModel viewModel;
+  final PostGroup group;
+  final GroupStatusKind status;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final eligible = PublishStateMachine.eligibleTargets(group);
+    final run = viewModel.publishRunFor(group.id);
+
+    final isRetry = status == GroupStatusKind.failed;
+    final isDisabled =
+        status == GroupStatusKind.published ||
+        status == GroupStatusKind.sending ||
+        status == GroupStatusKind.noTargets;
+    final (statusLabel, _) = groupStatusPresentation(l10n, status);
+
+    Widget actionButton;
+    if (isRetry) {
+      actionButton = FilledButton.tonalIcon(
+        key: const Key('btn_publish'),
+        style: FilledButton.styleFrom(
+          backgroundColor: scheme.errorContainer,
+          foregroundColor: scheme.onErrorContainer,
+          minimumSize: const Size(144, 40),
+        ),
+        onPressed: () =>
+            unawaited(viewModel.publishActiveGroup(retryFailedOnly: true)),
+        icon: const Icon(Icons.refresh_rounded, size: 18),
+        label: Text(l10n.actionRetryFailedOnly),
+      );
+    } else if (isDisabled) {
+      actionButton = FilledButton(
+        key: const Key('btn_publish'),
+        style: FilledButton.styleFrom(minimumSize: const Size(136, 40)),
+        onPressed: null,
+        child: Text(statusLabel),
+      );
+    } else {
+      actionButton = FilledButton.icon(
+        key: const Key('btn_publish'),
+        style: FilledButton.styleFrom(minimumSize: const Size(136, 40)),
+        onPressed: () => unawaited(viewModel.publishActiveGroup()),
+        icon: const Icon(Icons.send_rounded, size: 17),
+        label: Text(l10n.actionPublish),
+      );
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  for (final platform in eligible)
+                    Builder(
+                      builder: (context) {
+                        final targetState = run?.targets[platform];
+                        final targetStatus = targetState?.status;
+                        final detail = deliveryDetailText(
+                          l10n,
+                          viewModel,
+                          group,
+                          platform,
+                          targetState,
+                        );
+                        final Color iconColor;
+                        Widget? trailing;
+                        if (targetStatus == PublishTargetStatus.published) {
+                          iconColor = semantic.ok;
+                          trailing = Icon(
+                            Icons.check_rounded,
+                            size: 13,
+                            color: semantic.ok,
+                          );
+                        } else if (targetStatus != null &&
+                            targetStatus.canRetry) {
+                          iconColor = scheme.error;
+                          trailing = Icon(
+                            Icons.error_outline_rounded,
+                            size: 13,
+                            color: scheme.error,
+                          );
+                        } else if (targetStatus != null &&
+                            targetStatus.isInFlight) {
+                          iconColor = scheme.primary;
+                          trailing = SizedBox(
+                            width: 11,
+                            height: 11,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.8,
+                              color: scheme.primary,
+                            ),
+                          );
+                        } else {
+                          iconColor = scheme.onSurfaceVariant;
+                        }
+
+                        return Tooltip(
+                          message: detail,
+                          child: DecoratedBox(
+                            key: Key('delivery_status_${platform.name}'),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainer,
+                              borderRadius: AppRadii.pillBorder,
+                              border: Border.all(color: scheme.outlineVariant),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 5,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(
+                                    platformIcon(platform),
+                                    size: 15,
+                                    color: iconColor,
+                                  ),
+                                  if (trailing != null) ...<Widget>[
+                                    const SizedBox(width: 4),
+                                    trailing,
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            actionButton,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InlineCheckbox extends StatelessWidget {
+  const _InlineCheckbox({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final textTheme = context.textTheme;
+
+    return InkWell(
+      borderRadius: AppRadii.xsBorder,
+      onTap: () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: Checkbox(
+                value: value,
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onChanged: (next) => onChanged(next ?? false),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                style: textTheme.bodySmall?.copyWith(color: scheme.onSurface),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

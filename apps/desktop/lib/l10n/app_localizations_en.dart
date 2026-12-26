@@ -1,0 +1,562 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for English (`en`).
+class AppLocalizationsEn extends AppLocalizations {
+  AppLocalizationsEn([String locale = 'en']) : super(locale);
+
+  @override
+  String get appName => 'FinePost';
+
+  @override
+  String get appLogoBadge => 'FP';
+
+  @override
+  String get searchPlaceholder => 'Filter groups, tags, camera...';
+
+  @override
+  String aiStatusPill(String model) {
+    return 'Ollama · $model';
+  }
+
+  @override
+  String get aiStatusTooltip => 'Local Ollama OpenAI-compatible server';
+
+  @override
+  String get actionImportPhotos => '+ Import Photos';
+
+  @override
+  String get actionTextPost => '+ Text Post';
+
+  @override
+  String get tooltipToggleCanvas =>
+      'Toggle Neutral Canvas / Dynamic Material You (M)';
+
+  @override
+  String get tooltipShortcuts => 'Keyboard shortcuts (?)';
+
+  @override
+  String get navStudio => 'Studio';
+
+  @override
+  String get navHistory => 'History';
+
+  @override
+  String get navSettings => 'Settings';
+
+  @override
+  String get navKeys => 'Keys';
+
+  @override
+  String get pageTitleHistory => 'Publish History';
+
+  @override
+  String get pageTitleSettings => 'Settings';
+
+  @override
+  String get groupsLabel => 'Groups';
+
+  @override
+  String get noMatches => 'No matches';
+
+  @override
+  String get noMatchesSubtitle =>
+      'Try clearing the filter or create a new post.';
+
+  @override
+  String get actionClearFilter => 'Clear filter';
+
+  @override
+  String get groupTextShort => 'Text';
+
+  @override
+  String groupTooltip(String title, int count) {
+    return '$title · $count photos';
+  }
+
+  @override
+  String groupTooltipTextOnly(String title) {
+    return '$title · Text only';
+  }
+
+  @override
+  String get duplicatePhotoTooltip => 'Contains duplicate photo';
+
+  @override
+  String get duplicateBadgeShort => 'DUP';
+
+  @override
+  String get duplicateBadge => 'Duplicate';
+
+  @override
+  String get autoGroupLabel => 'Auto-group';
+
+  @override
+  String autoGroupPercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get autoGroupSliderSemantics => 'Auto-group sensitivity';
+
+  @override
+  String photoDragTooltip(String fileName) {
+    return '$fileName · Drag to another group';
+  }
+
+  @override
+  String get actionCover => 'Cover';
+
+  @override
+  String get actionSetCover => 'Set cover';
+
+  @override
+  String get moveToPlaceholder => 'Move to…';
+
+  @override
+  String get moveToSemantics => 'Move active photo to another group';
+
+  @override
+  String get igFrameShort => 'IG';
+
+  @override
+  String get cropOriginal => 'Original';
+
+  @override
+  String get crop4x5 => '4:5';
+
+  @override
+  String get crop1x1 => '1:1';
+
+  @override
+  String get cropFitWhite => 'Fit White';
+
+  @override
+  String get cropFitBlur => 'Fit Blur';
+
+  @override
+  String get cropGridTooltip => 'Rule of thirds grid';
+
+  @override
+  String get publishToLabel => 'Publish to';
+
+  @override
+  String get demoIgError => 'Demo IG error';
+
+  @override
+  String get platformTelegram => 'Telegram';
+
+  @override
+  String get platformInstagram => 'Instagram';
+
+  @override
+  String get platformPinterest => 'Pinterest';
+
+  @override
+  String get platformDisabledNoPhoto => 'Requires at least one photo';
+
+  @override
+  String get optionTgOriginals => 'Attach originals in comments · TG';
+
+  @override
+  String get optionStripGps => 'Strip GPS';
+
+  @override
+  String get optionExifToAi => 'Camera EXIF → AI';
+
+  @override
+  String get localAiLabel => 'Local AI';
+
+  @override
+  String get aiStyleSemantics => 'AI style';
+
+  @override
+  String get styleEditorial => 'Editorial';
+
+  @override
+  String get styleMinimal => 'Minimal';
+
+  @override
+  String get styleStorytelling => 'Storytelling';
+
+  @override
+  String get stylePhotojournalism => 'Photojournalism';
+
+  @override
+  String get styleCustom => 'Custom';
+
+  @override
+  String get actionGenerateAi => 'Generate with AI';
+
+  @override
+  String get actionGeneratingAi => 'Generating…';
+
+  @override
+  String get aiContextHintPlaceholder => 'Add context for AI';
+
+  @override
+  String get telegramCaptionLabel => 'Telegram caption';
+
+  @override
+  String get instagramCaptionLabel => 'Instagram caption';
+
+  @override
+  String get hashtagsLabel => 'Hashtags';
+
+  @override
+  String get pinTitleLabel => 'Pin title';
+
+  @override
+  String get pinDescriptionLabel => 'Pin description';
+
+  @override
+  String get pinBoardSemantics => 'Pinterest board';
+
+  @override
+  String get optionPinterestAll => 'All photos as separate pins';
+
+  @override
+  String get statusReady => 'Ready';
+
+  @override
+  String get statusPublished => 'Published';
+
+  @override
+  String get statusSending => 'Sending';
+
+  @override
+  String get statusFailed => 'Failed';
+
+  @override
+  String get statusReviewDuplicate => 'Review duplicate';
+
+  @override
+  String get statusNoTargets => 'No targets';
+
+  @override
+  String get actionPublish => 'Publish';
+
+  @override
+  String get actionRetryFailedOnly => 'Retry Failed Only';
+
+  @override
+  String get deliveryStagingR2 => 'Staging via Cloudflare R2...';
+
+  @override
+  String get deliveryUploading => 'Uploading...';
+
+  @override
+  String get deliveryIgTimeout => 'IG container timeout (R2 temp file deleted)';
+
+  @override
+  String get deliveryTgPosted => 'Posted to Telegram';
+
+  @override
+  String deliveryTgPostedWithOriginals(int count) {
+    return 'Posted + $count originals in comments';
+  }
+
+  @override
+  String get deliveryIgPublished => 'Published · R2 staged object cleaned';
+
+  @override
+  String deliveryPinPublished(String board) {
+    return 'Pinned to \"$board\"';
+  }
+
+  @override
+  String get livePreviewSubtitle => 'Live preview';
+
+  @override
+  String get previewDevicePhone => 'Phone';
+
+  @override
+  String get previewDeviceWide => 'Wide';
+
+  @override
+  String get previewAccountStudio => 'FinePost Studio';
+
+  @override
+  String get previewAccountIgHandle => 'finepost_studio';
+
+  @override
+  String get previewPublicChannel => 'Public channel';
+
+  @override
+  String previewChannelPostMeta(String time) {
+    return '$time · Channel post';
+  }
+
+  @override
+  String get previewOffBadge => 'Off';
+
+  @override
+  String previewDiscussionSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Discussion · $count originals',
+      one: 'Discussion · 1 original',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get previewAutoReplySubtitle => 'Auto-reply to forwarded post';
+
+  @override
+  String get previewNoCommentAttachments => 'No attachments in comments';
+
+  @override
+  String get previewPrevPhoto => 'Previous photo';
+
+  @override
+  String get previewNextPhoto => 'Next photo';
+
+  @override
+  String previewPhotoIndex(int current, int total) {
+    return '$current / $total';
+  }
+
+  @override
+  String previewPhotoTooltip(int index) {
+    return 'Photo $index';
+  }
+
+  @override
+  String get previewPinCoverOnly => 'Cover only';
+
+  @override
+  String previewPinOfTotal(int current, int total) {
+    return 'Pin $current of $total';
+  }
+
+  @override
+  String previewMoreFromBoard(String board) {
+    return 'More from $board';
+  }
+
+  @override
+  String get previewTextOnlyTag => 'Just now · Text only';
+
+  @override
+  String get previewJustNow => 'Just now';
+
+  @override
+  String fileSizeMb(String size) {
+    return '$size MB';
+  }
+
+  @override
+  String get historyTitle => 'Publish History & Duplicate Guard Index';
+
+  @override
+  String historyMeta(int count, String date) {
+    return '$count photos · $date';
+  }
+
+  @override
+  String historyMetaTextOnly(String date) {
+    return 'Text post · $date';
+  }
+
+  @override
+  String get historyTargetTg => 'TG';
+
+  @override
+  String get historyTargetTgOrig => 'TG + Orig';
+
+  @override
+  String get historyTargetTgOk => 'TG OK';
+
+  @override
+  String get historyTargetIg => 'IG';
+
+  @override
+  String get historyTargetIgFailed => 'IG Failed (Retryable)';
+
+  @override
+  String get historyTargetPin => 'Pinterest';
+
+  @override
+  String historyTargetFailed(String platform) {
+    return '$platform Failed';
+  }
+
+  @override
+  String get settingsAppearanceTitle => 'Appearance & Color Accuracy';
+
+  @override
+  String get settingsAppearanceDesc =>
+      'Choose between a strictly neutral surface for color-critical photo grading, or Material You dynamic tinting adapted to your active photo series.';
+
+  @override
+  String get settingsCanvasNeutral => 'Neutral Canvas';
+
+  @override
+  String get settingsCanvasDynamic => 'Dynamic Material You';
+
+  @override
+  String get settingsBrightnessDark => 'Dark';
+
+  @override
+  String get settingsBrightnessLight => 'Light';
+
+  @override
+  String get settingsAiTitle => 'Local AI Backend (OpenAI-Compatible)';
+
+  @override
+  String get settingsAiUrlLabel => 'AI Base URL';
+
+  @override
+  String get settingsAiModelLabel => 'VLM Model';
+
+  @override
+  String get settingsAiModelGemma4b =>
+      'gemma4:e4b (Recommended · Variable Aspect)';
+
+  @override
+  String get settingsAiModelGemma2b => 'gemma4:e2b (Fast · AMD iGPU / CPU)';
+
+  @override
+  String get settingsAiModelQwen4b => 'qwen3-vl:4b (Strong OCR & Details)';
+
+  @override
+  String get settingsAiFootNote =>
+      'Auto-grouping runs locally on CPU via quantized SigLIP ONNX (~45 ms/photo, never wakes dGPU).';
+
+  @override
+  String get settingsPlatformsTitle =>
+      'Connected Platforms (Encrypted Keyring)';
+
+  @override
+  String get settingsPlatformTgRow => 'Telegram Bot + Discussion Group';
+
+  @override
+  String get settingsPlatformIgRow => 'Instagram Login API (60d auto-refresh)';
+
+  @override
+  String get settingsPlatformPinRow => 'Pinterest API v5';
+
+  @override
+  String get settingsStatusConnected => 'Connected';
+
+  @override
+  String get settingsStatusTrial => 'Trial Access';
+
+  @override
+  String get settingsStagingTitle => 'Instagram Media Staging';
+
+  @override
+  String get settingsStagingR2 =>
+      'Cloudflare R2 (Primary · Auto-delete after publish)';
+
+  @override
+  String get settingsStagingTunnel =>
+      'cloudflared Quick Tunnel (Local Fallback)';
+
+  @override
+  String get settingsStagingFootNote =>
+      'Temporary files are removed immediately in finally + backed by 24h bucket lifecycle rule.';
+
+  @override
+  String get shortcutsTitle => 'Keyboard Shortcuts';
+
+  @override
+  String get shortcutsSubtitle =>
+      'Keyboard-first navigation with full mouse parity';
+
+  @override
+  String get actionClose => 'Close';
+
+  @override
+  String get shortcutNextPrevGroup => 'Next / prev group';
+
+  @override
+  String get shortcutNextPrevPhoto => 'Next / prev photo';
+
+  @override
+  String get shortcutCycleChannel => 'Switch preview channel';
+
+  @override
+  String get shortcutFocusSearch => 'Focus filter search';
+
+  @override
+  String get shortcutGenerateAi => 'Generate AI captions';
+
+  @override
+  String get shortcutPublish => 'Publish / retry active post';
+
+  @override
+  String get shortcutToggleCanvas => 'Neutral / Dynamic theme';
+
+  @override
+  String get shortcutSetCover => 'Set active photo as cover';
+
+  @override
+  String get shortcutToggleHelp => 'Toggle shortcuts overlay';
+
+  @override
+  String get shortcutEscape => 'Close dialog / clear focus';
+
+  @override
+  String get shortcutOr => 'or';
+
+  @override
+  String get noticeThemeDynamic =>
+      'Theme: Dynamic Material You (from active group)';
+
+  @override
+  String get noticeThemeNeutral => 'Theme: Neutral Color-Accurate Canvas';
+
+  @override
+  String noticeCoverSet(String fileName) {
+    return 'Set $fileName as group cover';
+  }
+
+  @override
+  String get noticeClusterSplit =>
+      'Re-clustered in RAM: split 1 distinct frame into a new group';
+
+  @override
+  String get noticeClusterMerged =>
+      'Re-clustered in RAM: merged similar frames back';
+
+  @override
+  String noticeMovedPhoto(String fileName, String groupTitle) {
+    return 'Moved $fileName → $groupTitle';
+  }
+
+  @override
+  String get noticeImportedPhoto =>
+      'Imported 1 photo (CPU SigLIP embedding: 44 ms)';
+
+  @override
+  String get noticeCreatedTextPost =>
+      'Created text-only post (Instagram/Pinterest disabled without photo)';
+
+  @override
+  String noticeAiGenerating(String style, String model) {
+    return 'Generating ($style) via Ollama $model...';
+  }
+
+  @override
+  String get noticeAiUpdated => 'AI captions & hashtags updated';
+
+  @override
+  String get noticeNoTargets => 'Select at least one platform';
+
+  @override
+  String get noticeNoPending => 'No pending destinations';
+
+  @override
+  String get noticePublishPartial =>
+      'Partially published — click Retry Failed Only (no duplicates!)';
+
+  @override
+  String get noticePublishSuccess =>
+      'Published cleanly to all selected platforms!';
+}

@@ -1,0 +1,327 @@
+{
+  "@@locale": "en",
+  "appName": "FinePost",
+  "@appName": {
+    "description": "Product name"
+  },
+  "appLogoBadge": "FP",
+  "searchPlaceholder": "Filter groups, tags, camera...",
+  "aiStatusPill": "Ollama · {model}",
+  "@aiStatusPill": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "aiStatusTooltip": "Local Ollama OpenAI-compatible server",
+  "actionImportPhotos": "+ Import Photos",
+  "actionTextPost": "+ Text Post",
+  "tooltipToggleCanvas": "Toggle Neutral Canvas / Dynamic Material You (M)",
+  "tooltipShortcuts": "Keyboard shortcuts (?)",
+  "navStudio": "Studio",
+  "navHistory": "History",
+  "navSettings": "Settings",
+  "navKeys": "Keys",
+  "pageTitleHistory": "Publish History",
+  "pageTitleSettings": "Settings",
+  "groupsLabel": "Groups",
+  "noMatches": "No matches",
+  "noMatchesSubtitle": "Try clearing the filter or create a new post.",
+  "actionClearFilter": "Clear filter",
+  "groupTextShort": "Text",
+  "groupTooltip": "{title} · {count} photos",
+  "@groupTooltip": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupTooltipTextOnly": "{title} · Text only",
+  "@groupTooltipTextOnly": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "duplicatePhotoTooltip": "Contains duplicate photo",
+  "duplicateBadgeShort": "DUP",
+  "duplicateBadge": "Duplicate",
+  "autoGroupLabel": "Auto-group",
+  "autoGroupPercent": "{percent}%",
+  "@autoGroupPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "autoGroupSliderSemantics": "Auto-group sensitivity",
+  "photoDragTooltip": "{fileName} · Drag to another group",
+  "@photoDragTooltip": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "actionCover": "Cover",
+  "actionSetCover": "Set cover",
+  "moveToPlaceholder": "Move to…",
+  "moveToSemantics": "Move active photo to another group",
+  "igFrameShort": "IG",
+  "cropOriginal": "Original",
+  "crop4x5": "4:5",
+  "crop1x1": "1:1",
+  "cropFitWhite": "Fit White",
+  "cropFitBlur": "Fit Blur",
+  "cropGridTooltip": "Rule of thirds grid",
+  "publishToLabel": "Publish to",
+  "demoIgError": "Demo IG error",
+  "platformTelegram": "Telegram",
+  "platformInstagram": "Instagram",
+  "platformPinterest": "Pinterest",
+  "platformDisabledNoPhoto": "Requires at least one photo",
+  "optionTgOriginals": "Attach originals in comments · TG",
+  "optionStripGps": "Strip GPS",
+  "optionExifToAi": "Camera EXIF → AI",
+  "localAiLabel": "Local AI",
+  "aiStyleSemantics": "AI style",
+  "styleEditorial": "Editorial",
+  "styleMinimal": "Minimal",
+  "styleStorytelling": "Storytelling",
+  "stylePhotojournalism": "Photojournalism",
+  "styleCustom": "Custom",
+  "actionGenerateAi": "Generate with AI",
+  "actionGeneratingAi": "Generating…",
+  "aiContextHintPlaceholder": "Add context for AI",
+  "telegramCaptionLabel": "Telegram caption",
+  "instagramCaptionLabel": "Instagram caption",
+  "hashtagsLabel": "Hashtags",
+  "pinTitleLabel": "Pin title",
+  "pinDescriptionLabel": "Pin description",
+  "pinBoardSemantics": "Pinterest board",
+  "optionPinterestAll": "All photos as separate pins",
+  "statusReady": "Ready",
+  "statusPublished": "Published",
+  "statusSending": "Sending",
+  "statusFailed": "Failed",
+  "statusReviewDuplicate": "Review duplicate",
+  "statusNoTargets": "No targets",
+  "actionPublish": "Publish",
+  "actionRetryFailedOnly": "Retry Failed Only",
+  "deliveryStagingR2": "Staging via Cloudflare R2...",
+  "deliveryUploading": "Uploading...",
+  "deliveryIgTimeout": "IG container timeout (R2 temp file deleted)",
+  "deliveryTgPosted": "Posted to Telegram",
+  "deliveryTgPostedWithOriginals": "Posted + {count} originals in comments",
+  "@deliveryTgPostedWithOriginals": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deliveryIgPublished": "Published · R2 staged object cleaned",
+  "deliveryPinPublished": "Pinned to \"{board}\"",
+  "@deliveryPinPublished": {
+    "placeholders": {
+      "board": {
+        "type": "String"
+      }
+    }
+  },
+  "livePreviewSubtitle": "Live preview",
+  "previewDevicePhone": "Phone",
+  "previewDeviceWide": "Wide",
+  "previewAccountStudio": "FinePost Studio",
+  "previewAccountIgHandle": "finepost_studio",
+  "previewPublicChannel": "Public channel",
+  "previewChannelPostMeta": "{time} · Channel post",
+  "@previewChannelPostMeta": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "previewOffBadge": "Off",
+  "previewDiscussionSummary": "{count, plural, =1{Discussion · 1 original} other{Discussion · {count} originals}}",
+  "@previewDiscussionSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previewAutoReplySubtitle": "Auto-reply to forwarded post",
+  "previewNoCommentAttachments": "No attachments in comments",
+  "previewPrevPhoto": "Previous photo",
+  "previewNextPhoto": "Next photo",
+  "previewPhotoIndex": "{current} / {total}",
+  "@previewPhotoIndex": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "previewPhotoTooltip": "Photo {index}",
+  "@previewPhotoTooltip": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "previewPinCoverOnly": "Cover only",
+  "previewPinOfTotal": "Pin {current} of {total}",
+  "@previewPinOfTotal": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "previewMoreFromBoard": "More from {board}",
+  "@previewMoreFromBoard": {
+    "placeholders": {
+      "board": {
+        "type": "String"
+      }
+    }
+  },
+  "previewTextOnlyTag": "Just now · Text only",
+  "previewJustNow": "Just now",
+  "fileSizeMb": "{size} MB",
+  "@fileSizeMb": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "historyTitle": "Publish History & Duplicate Guard Index",
+  "historyMeta": "{count} photos · {date}",
+  "@historyMeta": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "historyMetaTextOnly": "Text post · {date}",
+  "@historyMetaTextOnly": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "historyTargetTg": "TG",
+  "historyTargetTgOrig": "TG + Orig",
+  "historyTargetTgOk": "TG OK",
+  "historyTargetIg": "IG",
+  "historyTargetIgFailed": "IG Failed (Retryable)",
+  "historyTargetPin": "Pinterest",
+  "historyTargetFailed": "{platform} Failed",
+  "@historyTargetFailed": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAppearanceTitle": "Appearance & Color Accuracy",
+  "settingsAppearanceDesc": "Choose between a strictly neutral surface for color-critical photo grading, or Material You dynamic tinting adapted to your active photo series.",
+  "settingsCanvasNeutral": "Neutral Canvas",
+  "settingsCanvasDynamic": "Dynamic Material You",
+  "settingsBrightnessDark": "Dark",
+  "settingsBrightnessLight": "Light",
+  "settingsAiTitle": "Local AI Backend (OpenAI-Compatible)",
+  "settingsAiUrlLabel": "AI Base URL",
+  "settingsAiModelLabel": "VLM Model",
+  "settingsAiModelGemma4b": "gemma4:e4b (Recommended · Variable Aspect)",
+  "settingsAiModelGemma2b": "gemma4:e2b (Fast · AMD iGPU / CPU)",
+  "settingsAiModelQwen4b": "qwen3-vl:4b (Strong OCR & Details)",
+  "settingsAiFootNote": "Auto-grouping runs locally on CPU via quantized SigLIP ONNX (~45 ms/photo, never wakes dGPU).",
+  "settingsPlatformsTitle": "Connected Platforms (Encrypted Keyring)",
+  "settingsPlatformTgRow": "Telegram Bot + Discussion Group",
+  "settingsPlatformIgRow": "Instagram Login API (60d auto-refresh)",
+  "settingsPlatformPinRow": "Pinterest API v5",
+  "settingsStatusConnected": "Connected",
+  "settingsStatusTrial": "Trial Access",
+  "settingsStagingTitle": "Instagram Media Staging",
+  "settingsStagingR2": "Cloudflare R2 (Primary · Auto-delete after publish)",
+  "settingsStagingTunnel": "cloudflared Quick Tunnel (Local Fallback)",
+  "settingsStagingFootNote": "Temporary files are removed immediately in finally + backed by 24h bucket lifecycle rule.",
+  "shortcutsTitle": "Keyboard Shortcuts",
+  "shortcutsSubtitle": "Keyboard-first navigation with full mouse parity",
+  "actionClose": "Close",
+  "shortcutNextPrevGroup": "Next / prev group",
+  "shortcutNextPrevPhoto": "Next / prev photo",
+  "shortcutCycleChannel": "Switch preview channel",
+  "shortcutFocusSearch": "Focus filter search",
+  "shortcutGenerateAi": "Generate AI captions",
+  "shortcutPublish": "Publish / retry active post",
+  "shortcutToggleCanvas": "Neutral / Dynamic theme",
+  "shortcutSetCover": "Set active photo as cover",
+  "shortcutToggleHelp": "Toggle shortcuts overlay",
+  "shortcutEscape": "Close dialog / clear focus",
+  "shortcutOr": "or",
+  "noticeThemeDynamic": "Theme: Dynamic Material You (from active group)",
+  "noticeThemeNeutral": "Theme: Neutral Color-Accurate Canvas",
+  "noticeCoverSet": "Set {fileName} as group cover",
+  "@noticeCoverSet": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeClusterSplit": "Re-clustered in RAM: split 1 distinct frame into a new group",
+  "noticeClusterMerged": "Re-clustered in RAM: merged similar frames back",
+  "noticeMovedPhoto": "Moved {fileName} → {groupTitle}",
+  "@noticeMovedPhoto": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      },
+      "groupTitle": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeImportedPhoto": "Imported 1 photo (CPU SigLIP embedding: 44 ms)",
+  "noticeCreatedTextPost": "Created text-only post (Instagram/Pinterest disabled without photo)",
+  "noticeAiGenerating": "Generating ({style}) via Ollama {model}...",
+  "@noticeAiGenerating": {
+    "placeholders": {
+      "style": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeAiUpdated": "AI captions & hashtags updated",
+  "noticeNoTargets": "Select at least one platform",
+  "noticeNoPending": "No pending destinations",
+  "noticePublishPartial": "Partially published — click Retry Failed Only (no duplicates!)",
+  "noticePublishSuccess": "Published cleanly to all selected platforms!"
+}

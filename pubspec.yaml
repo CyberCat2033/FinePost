@@ -1,0 +1,14 @@
+name: finepost_workspace
+description: FinePost desktop multi-platform publisher monorepo workspace.
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+workspace:
+  - apps/desktop
+  - packages/domain
+  - packages/design_system
+  - packages/storage
+  - packages/ai_client
+  - packages/platforms

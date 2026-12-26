@@ -1,0 +1,566 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Russian (`ru`).
+class AppLocalizationsRu extends AppLocalizations {
+  AppLocalizationsRu([String locale = 'ru']) : super(locale);
+
+  @override
+  String get appName => 'FinePost';
+
+  @override
+  String get appLogoBadge => 'FP';
+
+  @override
+  String get searchPlaceholder => 'Поиск по группам, тегам, камере...';
+
+  @override
+  String aiStatusPill(String model) {
+    return 'Ollama · $model';
+  }
+
+  @override
+  String get aiStatusTooltip =>
+      'Локальный сервер Ollama (OpenAI-совместимый API)';
+
+  @override
+  String get actionImportPhotos => '+ Импорт фото';
+
+  @override
+  String get actionTextPost => '+ Текстовый пост';
+
+  @override
+  String get tooltipToggleCanvas =>
+      'Переключить Нейтральный холст / Dynamic Material You (M)';
+
+  @override
+  String get tooltipShortcuts => 'Горячие клавиши (?)';
+
+  @override
+  String get navStudio => 'Студия';
+
+  @override
+  String get navHistory => 'История';
+
+  @override
+  String get navSettings => 'Настройки';
+
+  @override
+  String get navKeys => 'Клавиши';
+
+  @override
+  String get pageTitleHistory => 'История публикаций';
+
+  @override
+  String get pageTitleSettings => 'Настройки';
+
+  @override
+  String get groupsLabel => 'Группы';
+
+  @override
+  String get noMatches => 'Нет совпадений';
+
+  @override
+  String get noMatchesSubtitle => 'Очистите фильтр или создайте новый пост.';
+
+  @override
+  String get actionClearFilter => 'Сбросить фильтр';
+
+  @override
+  String get groupTextShort => 'Текст';
+
+  @override
+  String groupTooltip(String title, int count) {
+    return '$title · $count фото';
+  }
+
+  @override
+  String groupTooltipTextOnly(String title) {
+    return '$title · Только текст';
+  }
+
+  @override
+  String get duplicatePhotoTooltip => 'Содержит дубликат фото';
+
+  @override
+  String get duplicateBadgeShort => 'ДУБЛЬ';
+
+  @override
+  String get duplicateBadge => 'Дубликат';
+
+  @override
+  String get autoGroupLabel => 'Автогруппировка';
+
+  @override
+  String autoGroupPercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get autoGroupSliderSemantics => 'Чувствительность автогруппировки';
+
+  @override
+  String photoDragTooltip(String fileName) {
+    return '$fileName · Перетащите в другую группу';
+  }
+
+  @override
+  String get actionCover => 'Обложка';
+
+  @override
+  String get actionSetCover => 'Сделать обложкой';
+
+  @override
+  String get moveToPlaceholder => 'Переместить в…';
+
+  @override
+  String get moveToSemantics => 'Переместить активное фото в другую группу';
+
+  @override
+  String get igFrameShort => 'IG';
+
+  @override
+  String get cropOriginal => 'Оригинал';
+
+  @override
+  String get crop4x5 => '4:5';
+
+  @override
+  String get crop1x1 => '1:1';
+
+  @override
+  String get cropFitWhite => 'Поля белые';
+
+  @override
+  String get cropFitBlur => 'Поля размытие';
+
+  @override
+  String get cropGridTooltip => 'Сетка третей';
+
+  @override
+  String get publishToLabel => 'Публиковать в';
+
+  @override
+  String get demoIgError => 'Демо-ошибка IG';
+
+  @override
+  String get platformTelegram => 'Telegram';
+
+  @override
+  String get platformInstagram => 'Instagram';
+
+  @override
+  String get platformPinterest => 'Pinterest';
+
+  @override
+  String get platformDisabledNoPhoto => 'Требуется хотя бы одно фото';
+
+  @override
+  String get optionTgOriginals => 'Оригиналы в комментариях · TG';
+
+  @override
+  String get optionStripGps => 'Удалять GPS';
+
+  @override
+  String get optionExifToAi => 'EXIF камеры → ИИ';
+
+  @override
+  String get localAiLabel => 'Локальный ИИ';
+
+  @override
+  String get aiStyleSemantics => 'Стиль ИИ';
+
+  @override
+  String get styleEditorial => 'Редакционный';
+
+  @override
+  String get styleMinimal => 'Минимализм';
+
+  @override
+  String get styleStorytelling => 'Сторителлинг';
+
+  @override
+  String get stylePhotojournalism => 'Фотожурналистика';
+
+  @override
+  String get styleCustom => 'Свой';
+
+  @override
+  String get actionGenerateAi => 'Сгенерировать ИИ';
+
+  @override
+  String get actionGeneratingAi => 'Генерация…';
+
+  @override
+  String get aiContextHintPlaceholder => 'Добавьте контекст для ИИ';
+
+  @override
+  String get telegramCaptionLabel => 'Подпись для Telegram';
+
+  @override
+  String get instagramCaptionLabel => 'Подпись для Instagram';
+
+  @override
+  String get hashtagsLabel => 'Хештеги';
+
+  @override
+  String get pinTitleLabel => 'Заголовок пина';
+
+  @override
+  String get pinDescriptionLabel => 'Описание пина';
+
+  @override
+  String get pinBoardSemantics => 'Доска Pinterest';
+
+  @override
+  String get optionPinterestAll => 'Все фото отдельными пинами';
+
+  @override
+  String get statusReady => 'Готов';
+
+  @override
+  String get statusPublished => 'Опубликован';
+
+  @override
+  String get statusSending => 'Отправка';
+
+  @override
+  String get statusFailed => 'Ошибка';
+
+  @override
+  String get statusReviewDuplicate => 'Проверьте дубликат';
+
+  @override
+  String get statusNoTargets => 'Нет площадок';
+
+  @override
+  String get actionPublish => 'Опубликовать';
+
+  @override
+  String get actionRetryFailedOnly => 'Повторить упавшие';
+
+  @override
+  String get deliveryStagingR2 => 'Временная загрузка в Cloudflare R2...';
+
+  @override
+  String get deliveryUploading => 'Отправка...';
+
+  @override
+  String get deliveryIgTimeout =>
+      'Таймаут контейнера IG (временный файл R2 удалён)';
+
+  @override
+  String get deliveryTgPosted => 'Опубликовано в Telegram';
+
+  @override
+  String deliveryTgPostedWithOriginals(int count) {
+    return 'Опубликовано + $count оригиналов в комментариях';
+  }
+
+  @override
+  String get deliveryIgPublished => 'Опубликовано · временный объект R2 удалён';
+
+  @override
+  String deliveryPinPublished(String board) {
+    return 'Пин добавлен на доску «$board»';
+  }
+
+  @override
+  String get livePreviewSubtitle => 'Живой предпросмотр';
+
+  @override
+  String get previewDevicePhone => 'Телефон';
+
+  @override
+  String get previewDeviceWide => 'Широкий';
+
+  @override
+  String get previewAccountStudio => 'FinePost Studio';
+
+  @override
+  String get previewAccountIgHandle => 'finepost_studio';
+
+  @override
+  String get previewPublicChannel => 'Публичный канал';
+
+  @override
+  String previewChannelPostMeta(String time) {
+    return '$time · Пост в канале';
+  }
+
+  @override
+  String get previewOffBadge => 'Выкл';
+
+  @override
+  String previewDiscussionSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Обсуждение · $count оригиналов',
+      few: 'Обсуждение · $count оригинала',
+      one: 'Обсуждение · 1 оригинал',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get previewAutoReplySubtitle => 'Автоответ на пересланный пост';
+
+  @override
+  String get previewNoCommentAttachments => 'Без вложений в комментариях';
+
+  @override
+  String get previewPrevPhoto => 'Предыдущее фото';
+
+  @override
+  String get previewNextPhoto => 'Следующее фото';
+
+  @override
+  String previewPhotoIndex(int current, int total) {
+    return '$current / $total';
+  }
+
+  @override
+  String previewPhotoTooltip(int index) {
+    return 'Фото $index';
+  }
+
+  @override
+  String get previewPinCoverOnly => 'Только обложка';
+
+  @override
+  String previewPinOfTotal(int current, int total) {
+    return 'Пин $current из $total';
+  }
+
+  @override
+  String previewMoreFromBoard(String board) {
+    return 'Ещё с доски «$board»';
+  }
+
+  @override
+  String get previewTextOnlyTag => 'Только что · Только текст';
+
+  @override
+  String get previewJustNow => 'Только что';
+
+  @override
+  String fileSizeMb(String size) {
+    return '$size МБ';
+  }
+
+  @override
+  String get historyTitle => 'История публикаций и индекс дубликатов';
+
+  @override
+  String historyMeta(int count, String date) {
+    return '$count фото · $date';
+  }
+
+  @override
+  String historyMetaTextOnly(String date) {
+    return 'Текстовый пост · $date';
+  }
+
+  @override
+  String get historyTargetTg => 'TG';
+
+  @override
+  String get historyTargetTgOrig => 'TG + ориг.';
+
+  @override
+  String get historyTargetTgOk => 'TG OK';
+
+  @override
+  String get historyTargetIg => 'IG';
+
+  @override
+  String get historyTargetIgFailed => 'IG ошибка (можно повторить)';
+
+  @override
+  String get historyTargetPin => 'Pinterest';
+
+  @override
+  String historyTargetFailed(String platform) {
+    return '$platform ошибка';
+  }
+
+  @override
+  String get settingsAppearanceTitle => 'Оформление и точность цвета';
+
+  @override
+  String get settingsAppearanceDesc =>
+      'Выберите строго нейтральный холст для точной оценки цвета фотографий или динамическую палитру Material You под активную серию.';
+
+  @override
+  String get settingsCanvasNeutral => 'Нейтральный холст';
+
+  @override
+  String get settingsCanvasDynamic => 'Dynamic Material You';
+
+  @override
+  String get settingsBrightnessDark => 'Тёмная';
+
+  @override
+  String get settingsBrightnessLight => 'Светлая';
+
+  @override
+  String get settingsAiTitle => 'Локальный ИИ-сервер (OpenAI-совместимый)';
+
+  @override
+  String get settingsAiUrlLabel => 'Базовый URL ИИ';
+
+  @override
+  String get settingsAiModelLabel => 'Модель VLM';
+
+  @override
+  String get settingsAiModelGemma4b =>
+      'gemma4:e4b (Рекомендуется · переменный формат)';
+
+  @override
+  String get settingsAiModelGemma2b => 'gemma4:e2b (Быстрая · AMD iGPU / CPU)';
+
+  @override
+  String get settingsAiModelQwen4b => 'qwen3-vl:4b (Сильный OCR и детали)';
+
+  @override
+  String get settingsAiFootNote =>
+      'Автогруппировка работает локально на CPU через квантизованный SigLIP ONNX (~45 мс/фото, не будит dGPU).';
+
+  @override
+  String get settingsPlatformsTitle =>
+      'Подключённые площадки (шифрованный keyring)';
+
+  @override
+  String get settingsPlatformTgRow => 'Telegram Bot + группа обсуждений';
+
+  @override
+  String get settingsPlatformIgRow =>
+      'Instagram Login API (автообновление 60 дн.)';
+
+  @override
+  String get settingsPlatformPinRow => 'Pinterest API v5';
+
+  @override
+  String get settingsStatusConnected => 'Подключено';
+
+  @override
+  String get settingsStatusTrial => 'Пробный доступ';
+
+  @override
+  String get settingsStagingTitle => 'Временный стейджинг медиа для Instagram';
+
+  @override
+  String get settingsStagingR2 =>
+      'Cloudflare R2 (основной · автоудаление после поста)';
+
+  @override
+  String get settingsStagingTunnel =>
+      'cloudflared Quick Tunnel (локальный резерв)';
+
+  @override
+  String get settingsStagingFootNote =>
+      'Временные файлы удаляются сразу в finally и дополнительно защищены 24-часовым правилом очистки бакета.';
+
+  @override
+  String get shortcutsTitle => 'Горячие клавиши';
+
+  @override
+  String get shortcutsSubtitle =>
+      'Навигация с клавиатуры с полным паритетом мыши';
+
+  @override
+  String get actionClose => 'Закрыть';
+
+  @override
+  String get shortcutNextPrevGroup => 'Следующая / предыдущая группа';
+
+  @override
+  String get shortcutNextPrevPhoto => 'Следующее / предыдущее фото';
+
+  @override
+  String get shortcutCycleChannel => 'Переключить канал превью';
+
+  @override
+  String get shortcutFocusSearch => 'Перейти в поиск';
+
+  @override
+  String get shortcutGenerateAi => 'Сгенерировать подписи ИИ';
+
+  @override
+  String get shortcutPublish => 'Опубликовать / повторить пост';
+
+  @override
+  String get shortcutToggleCanvas => 'Нейтральная / динамическая тема';
+
+  @override
+  String get shortcutSetCover => 'Сделать активное фото обложкой';
+
+  @override
+  String get shortcutToggleHelp => 'Открыть / закрыть справку клавиш';
+
+  @override
+  String get shortcutEscape => 'Закрыть окно / снять фокус';
+
+  @override
+  String get shortcutOr => 'или';
+
+  @override
+  String get noticeThemeDynamic =>
+      'Тема: Dynamic Material You (от активной группы)';
+
+  @override
+  String get noticeThemeNeutral =>
+      'Тема: нейтральный холст без цветового оттенка';
+
+  @override
+  String noticeCoverSet(String fileName) {
+    return 'Обложкой группы выбрано фото $fileName';
+  }
+
+  @override
+  String get noticeClusterSplit =>
+      'Перегруппировка в RAM: выделен 1 отдельный кадр в новую группу';
+
+  @override
+  String get noticeClusterMerged =>
+      'Перегруппировка в RAM: похожие кадры объединены обратно';
+
+  @override
+  String noticeMovedPhoto(String fileName, String groupTitle) {
+    return 'Фото $fileName перенесено → $groupTitle';
+  }
+
+  @override
+  String get noticeImportedPhoto =>
+      'Импортировано 1 фото (CPU SigLIP эмбеддинг: 44 мс)';
+
+  @override
+  String get noticeCreatedTextPost =>
+      'Создан текстовый пост (Instagram и Pinterest отключены без фото)';
+
+  @override
+  String noticeAiGenerating(String style, String model) {
+    return 'Генерация ($style) через Ollama $model...';
+  }
+
+  @override
+  String get noticeAiUpdated => 'Подписи и хештеги ИИ обновлены';
+
+  @override
+  String get noticeNoTargets => 'Выберите хотя бы одну площадку';
+
+  @override
+  String get noticeNoPending => 'Нет ожидающих площадок';
+
+  @override
+  String get noticePublishPartial =>
+      'Опубликовано частично — нажмите «Повторить упавшие» (без дублей!)';
+
+  @override
+  String get noticePublishSuccess =>
+      'Успешно опубликовано на все выбранные площадки!';
+}

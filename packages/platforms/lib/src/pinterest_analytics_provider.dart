@@ -5,6 +5,8 @@ final class PinterestAnalyticsProvider
     implements PlatformAnalyticsProvider {
   PinterestAnalyticsProvider({
     required PinterestPublisherConfig config,
+    FutureOr<PinterestPublisherConfig?> Function(String? accountId)?
+    resolveConfig,
     Uri? apiBaseUri,
     Uri? sandboxApiBaseUri,
     PinterestTokenRefreshCallback? onTokenRefreshed,
@@ -13,6 +15,7 @@ final class PinterestAnalyticsProvider
     DateTime Function()? clock,
   }) : this.dynamic(
          configProvider: () => config,
+         resolveConfig: resolveConfig,
          apiBaseUri: apiBaseUri,
          sandboxApiBaseUri: sandboxApiBaseUri,
          onTokenRefreshed: onTokenRefreshed,
@@ -23,13 +26,15 @@ final class PinterestAnalyticsProvider
 
   PinterestAnalyticsProvider.dynamic({
     required FutureOr<PinterestPublisherConfig> Function() configProvider,
+    FutureOr<PinterestPublisherConfig?> Function(String? accountId)?
+    resolveConfig,
     Uri? apiBaseUri,
     Uri? sandboxApiBaseUri,
     this.onTokenRefreshed,
     PinterestRefreshCoordinator? refreshCoordinator,
     PlatformHttpClient? httpClient,
     DateTime Function()? clock,
-  }) : _configProvider = configProvider,
+  }) : _configProvider = analyticsConfig(configProvider, resolveConfig),
        refreshCoordinator = refreshCoordinator ?? PinterestRefreshCoordinator(),
        liveApiBase = _v5(
          analyticsBase(apiBaseUri, 'https://api.pinterest.com/v5'),
@@ -48,7 +53,7 @@ final class PinterestAnalyticsProvider
       ? base
       : appendUriSegments(base, ['v5']);
 
-  final FutureOr<PinterestPublisherConfig> Function() _configProvider;
+  final FutureOr<PinterestPublisherConfig?> Function(String?) _configProvider;
   @override
   final Uri liveApiBase;
   @override
@@ -67,9 +72,6 @@ final class PinterestAnalyticsProvider
   @override
   PlatformKind get kind => PlatformKind.pinterest;
 
-  @override
-  Uri _base(PinterestPublisherConfig config) => liveApiBase;
-
   static const _names = ['IMPRESSION', 'SAVE', 'PIN_CLICK', 'OUTBOUND_CLICK'];
 
   @override
@@ -80,7 +82,11 @@ final class PinterestAnalyticsProvider
     final now = clock().toUtc();
     try {
       if (cancelToken.isCancelled) throw _cancelled;
-      final config = await _configProvider();
+      final accountId = request.accountId ?? request.target.accountId;
+      final config = await _configProvider(accountId);
+      if (config == null) {
+        return analyticsFailure(kind, now, 'analytics_config_missing');
+      }
       final target = request.target;
       final isSandbox =
           target.isSandbox ??
@@ -98,7 +104,11 @@ final class PinterestAnalyticsProvider
           (config.accessToken.trim().isEmpty && !config._canRefresh)) {
         return analyticsFailure(kind, now, 'analytics_config_missing');
       }
-      final session = _Session(this, config, cancelToken);
+      final session = _Session(
+        this,
+        config._boundTo(accountId, standard: true),
+        cancelToken,
+      );
       final earliest = now.subtract(const Duration(days: 89));
       final created = request.run.createdAt.toUtc();
       final start = created.isBefore(earliest)

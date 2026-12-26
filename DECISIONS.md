@@ -6,14 +6,25 @@
 
 ## Зафиксированные решения
 
+### 2026-12-26 — 7.2b — Выбор аккаунтов, Telegram-каналов и быстрых пресетов — Вариант A (`Compact Routing Strip + Top-Bar Preset Pill`)
+
+Для переключения аккаунтов, каналов и Quick Presets утверждён **Вариант A** из [макета](design/stage7-accounts-options.html) с `SettingsAccountsCard`. Эта часть перенесена из `feat/multi-accounts` в `main`. Статус 7.2b — `done` после итоговой проверки слияния.
+
+- **Объединение с 7.1 и 7.2a**. В SQLite после v2 с историей и метриками идёт `user_version = 3` (14 таблиц, включая `platform_accounts`, `telegram_channels`, `account_presets`). В реализации профилю соответствует `PlatformAccount` с `accountId`. Режим `InstagramAuthMode` из 7.2a задаётся для каждого аккаунта, включая SUAT на `graph.facebook.com/v22.0`. Аналитика выбирает учётные данные по сохранённой цели публикации.
+
+- **Модель**. Аккаунты площадок независимы, токены не дублируются. У каждого Telegram-бота свой список каналов с автоматическим определением `linked_chat_id` для каждого канала. Instagram и Pinterest поддерживают несколько аккаунтов. У каждого аккаунта Pinterest свой кэш досок и режим Trial/Standard. Именованные пресеты объединяют канал Telegram и аккаунты Instagram и Pinterest.
+- **Привязка к посту**. Пост (`PostGroup` / `PlatformDraft`) запоминает выбранные аккаунты и канал Telegram. Новые посты наследуют активный пресет или выбор по умолчанию. `PublishTargetState` фиксирует целевой аккаунт или канал для идемпотентного `Retry failed` и отображения в Истории.
+- **Интерфейс**. Компактная пилюля пресета в верхней панели открывает меню с пунктами `Default for new posts`, `Apply to current post` и `Manage accounts…`. В Studio цель можно сменить в компактной строке под чипами `Publish to` или по клику на шапку карточки живого превью. В Settings раздел `Accounts & Channels` содержит пресеты, Telegram-ботов с вложенными каналами и аккаунты Instagram и Pinterest.
+- **Сопутствующие правила**. Прежние одиночные настройки и ключи Vault мигрируют автоматически. Стейджинг Cloudflare R2 / `cloudflared` общий для всех аккаунтов. `DuplicateDetector` учитывает целевой канал или аккаунт. Для `sameDestination` показывается предупреждение, для `otherDestination` — нейтральная информационная пометка. Отложенный постинг вынесен в отдельный следующий этап.
+
 ### 2026-12-26 — Решения по авторизации, Instagram Unified Login, Подстадии 7.2 и Стадии 8
-- **Утверждённый макет Подстадий 7.2a / 7.2: Вариант B («Account Cards + Slide-Over Drawer + Agenda Timeline»)**:
-  - Выбран **Вариант B** из [`design/stage72-profiles-schedule-options.html`](design/stage72-profiles-schedule-options.html): в едином стиле с Вариантом B из 7.1 — карточки профилей с явным режимом (Instagram Unified Login SUAT vs Instagram Login 60d), статусом и правами + Slide-Over Drawer настройки/Reconnect Guard/`Advanced`; в расписании — мини-календарь, приоритетный баннер `Missed` (`Publish now` / `Reschedule` / `Cancel`) и лента с замороженными чипами профилей; в Studio — компактный выбор целевого профиля на площадку с изолированным кэшем досок Pinterest.
+- **Утверждённый макет расписания 7.2c (Calendar Queue): Вариант B («Account Cards + Slide-Over Drawer + Agenda Timeline»)**:
+  - Выбран **Вариант B** из [`design/stage72-profiles-schedule-options.html`](design/stage72-profiles-schedule-options.html): в едином стиле с Вариантом B из 7.1. Исходный макет показывает карточки профилей с явным режимом (Instagram Unified Login SUAT vs Instagram Login 60d), статусом и правами + Slide-Over Drawer настройки/Reconnect Guard/`Advanced`; в расписании — мини-календарь, приоритетный баннер `Missed` (`Publish now` / `Reschedule` / `Cancel`) и лента с замороженными чипами профилей; в Studio — компактный выбор целевого профиля на площадку с изолированным кэшем досок Pinterest.
 - **Подстадия 7.2a — Отдельный фикс Instagram Unified Login / Facebook Login for Business (SUAT)** (до основной части 7.2, для немедленной проверки живого токена приложения FinePost):
   - Поддерживаются оба режима **явно** (без определения типа токена по префиксу): прежний `instagramLogin` (`graph.instagram.com`, дефолт для существующих установок) и новый `facebookBusinessSystemUser` / Unified Login (`graph.facebook.com`, System-User Access Token).
   - Для `facebookBusinessSystemUser`: `/me` не используется как профиль Instagram; минимальный путь для личного использования — явный `IG Account ID` + проверка `GET /{ig-user-id}?fields=id,username` (с перспективой discovery через `/me/assigned_instagram_accounts` / Page-связку); `tokenExpiresAt` остаётся `null` (без синтетического `+55 дней`); авто-refresh через `/refresh_access_token?grant_type=ig_refresh_token` полностью отключён; отзыв токена (`401`/Graph `190`) честно переводит подключение в статус переподключения.
   - Минимальные права без рекламы, сообщений и комментариев: `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights` (с graceful degradation по Insights и разделением ошибок прав/метрик/отзыва).
-- **Расширенный объём Подстадии 7.2 — Мультиаккаунты (профили) и отложенный постинг**:
+- **Исходный целевой контракт 7.2 для профилей и будущего OAuth (терминология до объединения) — Мультиаккаунты (профили) и отложенный постинг**:
   - У каждого подключения стабильный локальный `profileId` (128-bit hex, не изменяемый `@username`), провайдер (`PlatformKind`), проверенный `externalAccountId` (включая `id` из Pinterest `GET /v5/user_account`), `authMode` (`manual` / будущий `oauth`), `instagramAuthMode`, `grantedScopes` (nullable), `capabilities`, nullable `tokenExpiresAt`, `ConnectionStatus` (`connected`/`needsReconnect`/`revoked`/`disconnected`) и `credentialGeneration`.
   - Ограничение кардинальности в 7.2: много сохранённых профилей на площадку, по **1 выбранному профилю на площадку** в конкретном посте/прогоне (сохраняя `Map<PlatformKind, ...>`).
   - Изоляция секретов в `SecretVault`: `v3.<provider>.<profileId>.<field>` (совместимо с macOS Keychain `^[a-zA-Z0-9._-]+$`, Linux `secret-tool`, Windows `CredWriteW` с проверкой лимита 2 560 байт / 1 280 UTF-16). Ни один токен не попадает в SQLite, историю, снапшоты, метрики, ошибки или логи.
@@ -32,7 +43,7 @@
 ### 2026-12-26 — Решения Стадии 7 (Пост-MVP: подстадии 7.1–7.4, History & Analytics)
 - **Разбивка и порядок подстадий**: Стадия 7 выполняется в 4 последовательные подстадии с интерактивным HTML-макетом перед новыми экранами и отдельным локальным коммитом после каждой:
   1. **7.1 — История постов и статистика** (просмотр опубликованных постов со снапшотами + статистика по TG/IG/Pinterest).
-  2. **7.2 — Мультиаккаунты (профили площадок) + отложенный постинг** (календарная очередь).
+  2. **7.2** — 7.2a Instagram Unified Login / SUAT dual-mode (`done`), 7.2b мультиаккаунты, каналы Telegram и Quick Presets (`done` после проверки слияния), затем 7.2c отложенный постинг (Calendar Queue).
   3. **7.3 — Автоотбор смазанных/похожих кадров + настраиваемые водяные знаки + мультиязычные подписи**.
   4. **7.4 — Видео и Reels**.
 - **7.1 — Утверждённый макет Истории: Вариант B («Visual Archive Grid + Slide-Over Inspector Drawer»)**:
@@ -41,7 +52,7 @@
   - **Telegram**: для публичных каналов (`@username`) парсинг официального embed `https://t.me/<channel>/<msg_id>?embed=1` (просмотры поста) + Bot API (`getChatMemberCount` — подписчики канала); для приватных каналов (`-100...`) честная пометка `Views unavailable via Bot API` + число подписчиков (отсутствующие метрики никогда не отображаются как `0`).
   - **Instagram**: официальный Instagram API with Instagram Login (`like_count`, `comments_count` + Insights `views`, `reach`, `saved`, `shares` с честной обработкой нехватки прав).
   - **Pinterest**: официальный Pinterest API v5 (`GET /v5/pins/{pin_id}/analytics`: `IMPRESSION`, `SAVE`, `PIN_CLICK`, `OUTBOUND_CLICK`, агрегация по многопиновой публикации + честная пометка `Trial / Sandbox`).
-- **7.2 — Отложенный постинг**: встроенный кроссплатформенный in-app планировщик (один таймер до ближайшего поста, **0% CPU** в простое) со статусом **Missed** (`Publish now` / `Reschedule` / `Cancel`) при пропуске времени при закрытом окне; контракт планировщика остаётся открытым для внешнего серверного раннера в будущем.
+- **7.2c — Отложенный постинг (следующий этап)**: встроенный кроссплатформенный in-app планировщик (один таймер до ближайшего поста, **0% CPU** в простое) с зафиксированными для каждого поста аккаунтами и каналом Telegram и баннером **Missed** (`Publish now` / `Reschedule` / `Cancel`) при пропуске времени при закрытом окне; контракт планировщика остаётся открытым для внешнего серверного раннера в будущем.
 - **7.4 — Видео и Reels**: системный `ffmpeg`/`ffprobe` (настраиваемый путь в Settings), строго **CPU по умолчанию** (`-hwaccel none`, чтобы на Legion не пробуждать dGPU при превью и генерации постеров), плюс опциональный выключенный по умолчанию тумблер аппаратного кодирования в Settings для тяжёлого экспорта (с автодетектом NVENC/VAAPI в рантайме).
 
 ### 2026-12-26 — Уточнения Стадии 6 (клавиатурная доступность, иконка и Linux `.desktop`)

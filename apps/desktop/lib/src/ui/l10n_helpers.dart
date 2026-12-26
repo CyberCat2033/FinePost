@@ -41,6 +41,10 @@ String formatExifSummary(ExifSummary exif) {
   return parts.join(' · ');
 }
 
+extension RoutingAccountLabel on PlatformAccount {
+  String get routingLabel => handle.isNotEmpty ? handle : displayName;
+}
+
 String platformLabel(AppLocalizations l10n, PlatformKind platform) {
   return switch (platform) {
     PlatformKind.telegram => l10n.platformTelegram,
@@ -144,6 +148,14 @@ String formatConnectionMessage(
       : result.messageSafe;
 }
 
+String? publishErrorMessage(AppLocalizations l, String? code) => switch (code) {
+  'ig_target_account_mismatch' => l.igTargetAccountMismatch,
+  'pin_token_persistence_failed' => l.pinTokenPersistenceFailed,
+  'ambiguous_legacy_target' => l.ambiguousLegacyTarget,
+  'outcome_unknown' => l.unknownOutcomeTitle,
+  _ => _instagramError(l, code),
+};
+
 String deliveryDetailText(
   AppLocalizations l10n,
   StudioViewModel vm,
@@ -153,10 +165,13 @@ String deliveryDetailText(
 ) {
   if (state == null) return platformLabel(l10n, platform);
   final boardName = vm
-      .boardById(group.drafts[PlatformKind.pinterest]?.boardId)
+      .boardById(
+        group.drafts[PlatformKind.pinterest]?.boardId,
+        accountId: vm.resolvedAccountOf(group, PlatformKind.pinterest)?.id,
+      )
       .name;
   if (state.status.canRetry) {
-    final error = _instagramError(l10n, state.errorCode);
+    final error = publishErrorMessage(l10n, state.errorCode);
     if (error != null) return error;
     return switch (state.detail) {
       'ig_timeout' => l10n.deliveryIgTimeout,
@@ -270,6 +285,19 @@ String formatNoticeMessage(AppLocalizations l10n, StudioNotice notice) {
     StudioNoticeKind.siglipReembedded => l10n.noticeSiglipReembedded(
       int.tryParse(notice.arg1 ?? '') ?? 0,
     ),
+    StudioNoticeKind.accountAdded => l10n.noticeAccountAdded,
+    StudioNoticeKind.accountDeleted => l10n.noticeAccountDeleted,
+    StudioNoticeKind.telegramChannelAdded => l10n.noticeTelegramChannelAdded,
+    StudioNoticeKind.telegramChannelDeleted =>
+      l10n.noticeTelegramChannelDeleted,
+    StudioNoticeKind.presetSaved => l10n.noticePresetSaved,
+    StudioNoticeKind.presetDeleted => l10n.noticePresetDeleted,
+    StudioNoticeKind.presetApplied => l10n.noticePresetApplied(
+      notice.arg1 ?? '',
+    ),
+    StudioNoticeKind.presetDefaultChanged => l10n.noticePresetDefaultChanged(
+      notice.arg1 ?? '',
+    ),
   };
 }
 
@@ -284,6 +312,7 @@ String historyAnalyticsMessage(AppLocalizations l, String code) =>
       'ig_token_revoked' => l.historyIgTokenRevoked,
       'ig_insights_unavailable' => l.historyIgInsightsUnavailable,
       'pin_sandbox_no_analytics' => l.historyPinSandboxNoAnalytics,
+      'pin_token_persistence_failed' => l.pinTokenPersistenceFailed,
       'pin_partial_metrics' => l.historyPinPartialMetrics,
       'pin_permission_denied' => l.historyPinPermissionDenied,
       'analytics_provider_unavailable' => l.historyAnalyticsProviderUnavailable,
@@ -292,6 +321,28 @@ String historyAnalyticsMessage(AppLocalizations l, String code) =>
       'analytics_cancelled' => l.historyAnalyticsCancelled,
       _ => l.historyAnalyticsRefreshFailed,
     };
+
+String? historyDestination(
+  AppLocalizations l,
+  PublishTargetState target,
+  PublishedTargetSnapshot? snapshot,
+) {
+  final label =
+      (target.destinationLabel ?? snapshot?.destinationLabel)?.trim() ?? '';
+  final address =
+      (target.destinationAddress ??
+              snapshot?.destinationAddress ??
+              target.legacyTelegramAddress)
+          ?.trim() ??
+      '';
+  if (label.isEmpty && address.isEmpty) return null;
+  final destination = label.isEmpty ? address : label;
+  final text = l.historyTargetWithDestination(
+    platformLabel(l, target.platform),
+    destination,
+  );
+  return address.isEmpty || address == destination ? text : '$text · $address';
+}
 
 String historyDate(AppLocalizations l, DateTime date) =>
     DateFormat.yMMMd(l.localeName).add_Hm().format(date.toLocal());

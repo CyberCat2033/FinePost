@@ -102,6 +102,8 @@ void main() {
       target.platform: target,
       PlatformKind.instagram: PublishTargetState(
         platform: PlatformKind.instagram,
+        destinationAddress: '123',
+        instagramAuthMode: InstagramAuthMode.facebookBusinessSystemUser,
         status: PublishTargetStatus.published,
         updatedAt: time,
       ),
@@ -111,6 +113,7 @@ void main() {
     runId: run.id,
     groupTitle: group.title,
     paletteSeed: group.paletteSeed,
+    stripGps: false,
     capturedAt: time,
     media: [
       const PublishedMediaSnapshot(
@@ -133,15 +136,23 @@ void main() {
     targets: {
       PlatformKind.telegram: PublishedTargetSnapshot(
         platform: PlatformKind.telegram,
+        accountId: 'bot',
+        destinationId: 'news',
+        destinationLabel: 'News',
+        destinationAddress: '@news',
         caption: '🌄 "Mountain"\nHike',
         tgAttachOriginals: true,
       ),
       PlatformKind.instagram: PublishedTargetSnapshot(
         platform: PlatformKind.instagram,
+        destinationAddress: '123',
+        instagramAuthMode: InstagramAuthMode.facebookBusinessSystemUser,
         igCropMode: InstagramCropMode.fitBlur,
       ),
       PlatformKind.pinterest: PublishedTargetSnapshot(
         platform: PlatformKind.pinterest,
+        accountId: 'pin_a',
+        destinationId: 'board',
         title: 'Evening',
         hashtags: ['#peak', '#вечер'],
         boardId: 'board',
@@ -279,6 +290,144 @@ void main() {
     },
   );
 
+  const bot = PlatformAccount(
+    id: 'bot',
+    platform: PlatformKind.telegram,
+    label: 'Bot',
+    handle: '@snow_bot',
+    externalId: '23',
+    isDefault: true,
+    sortOrder: 3,
+  );
+  const pin = PlatformAccount(
+    id: 'pin_a',
+    platform: PlatformKind.pinterest,
+    appId: '123',
+    standardAccess: true,
+    sessionExpiresAt: '2027-01-01',
+    isDefault: true,
+  );
+  const ig = PlatformAccount(id: 'ig', platform: PlatformKind.instagram);
+  const channel = TelegramChannel(
+    id: 'news',
+    accountId: 'bot',
+    channelId: '@news',
+    label: 'News',
+    discussionGroupId: '-10023',
+    isDefault: true,
+    sortOrder: 1,
+  );
+  const preset = AccountPreset(
+    id: 'preset_1',
+    name: 'News',
+    telegramChannelId: 'news',
+    instagramAccountId: 'ig',
+    pinterestAccountId: 'pin_a',
+    sortOrder: 2,
+  );
+  final draft = PlatformDraft(
+    platform: bot.platform,
+    accountId: bot.id,
+    telegramChannelId: channel.id,
+    enabled: true,
+    caption: 'Snow',
+  );
+  final scopedGroup = group.copyWith(drafts: {bot.platform: draft});
+  final unifiedAccount = ig.copyWith(
+    instagramAuthMode: InstagramAuthMode.facebookBusinessSystemUser,
+    externalId: '00123456789012345',
+  );
+
+  test('Instagram account auth mode survives an update and reopen', () async {
+    final repo = open();
+    await repo.saveAccount(ig.copyWith(externalId: 'legacy'));
+    await repo.saveAccount(unifiedAccount);
+    await repo.close();
+    final reopened = open();
+    expect(await reopened.loadAccounts(), [unifiedAccount]);
+    for (final id in ['', '123x', ' 123', '12 3', '+123', '123\n']) {
+      await expectLater(
+        reopened.saveAccount(unifiedAccount.copyWith(externalId: id)),
+        throwsFormatException,
+      );
+    }
+    final db = sqlite3.open(path);
+    addTearDown(db.dispose);
+    for (final column in [
+      "instagram_auth_mode='unknown'",
+      "external_id='123x'",
+    ]) {
+      expect(
+        () => db.execute('UPDATE platform_accounts SET $column'),
+        throwsA(isA<SqliteException>()),
+      );
+    }
+    expect(await reopened.loadAccounts(), [unifiedAccount]);
+    await reopened.saveAccount(ig);
+    expect(await reopened.loadAccounts(), [ig]);
+  });
+
+  test(
+    'updating a bot keeps its channels, deleting it clears only live references',
+    () async {
+      final repo = open();
+      for (final account in [bot, pin, ig]) {
+        await repo.saveAccount(account);
+      }
+      await repo.saveTelegramChannel(channel);
+      await repo.saveAccountPreset(preset);
+      await repo.saveGroup(scopedGroup);
+      await repo.saveCachedBoards(boards, accountId: pin.id);
+      await repo.saveCachedBoards(boards, accountId: bot.id);
+
+      final changed = bot.copyWith(
+        label: 'New',
+        handle: '@new_bot',
+        externalId: '29',
+      );
+      await repo.saveAccount(changed);
+      await repo.close();
+      final reopened = open();
+      expect(await reopened.loadAccounts(), [ig, pin, changed]);
+      expect(await reopened.loadTelegramChannels(), [channel]);
+      expect(await reopened.loadAccountPresets(), [preset]);
+      expect(await reopened.loadGroups(), [scopedGroup]);
+
+      await reopened.deleteAccount(bot.id);
+      expect(await reopened.loadAccounts(), [ig, pin]);
+      expect(await reopened.loadTelegramChannels(), isEmpty);
+      expect(await reopened.loadAccountPresets(), [
+        preset.copyWith(telegramChannelId: null),
+      ]);
+      expect(await reopened.loadGroups(), [
+        scopedGroup.copyWith(
+          drafts: {
+            bot.platform: draft.copyWith(
+              accountId: null,
+              telegramChannelId: null,
+            ),
+          },
+        ),
+      ]);
+      expect(await reopened.loadCachedBoards(accountId: bot.id), isEmpty);
+      expect(await reopened.loadCachedBoards(accountId: pin.id), hasLength(2));
+      await reopened.deleteAccount(pin.id);
+      expect(await reopened.loadCachedBoards(), isEmpty);
+      expect(
+        (await reopened.loadAccountPresets()).single.instagramAccountId,
+        ig.id,
+      );
+      await reopened.deleteAccount(ig.id);
+      expect(await reopened.loadAccountPresets(), [
+        AccountPreset(
+          id: preset.id,
+          name: preset.name,
+          sortOrder: preset.sortOrder,
+        ),
+      ]);
+    },
+  );
+
   test(
     'Unified Login stores only empty or decimal Instagram account IDs',
     () async {
@@ -290,11 +439,599 @@ void main() {
         await repo.saveSettings(unified.copyWith(instagramUserId: id));
         expect((await repo.loadSettings()).instagramUserId, id);
       }
-      await expectLater(
-        repo.saveSettings(unified.copyWith(instagramUserId: 'opaqueMarker123')),
-        throwsFormatException,
-      );
+      for (final id in ['opaqueMarker123', ' 123', '123 ', ' ']) {
+        await expectLater(
+          repo.saveSettings(unified.copyWith(instagramUserId: id)),
+          throwsFormatException,
+        );
+      }
       expect((await repo.loadSettings()).instagramUserId, '12345678901234567');
+    },
+  );
+
+  test(
+    'defaults are per platform for accounts and global across bots for channels',
+    () async {
+      final repo = open(memory: true);
+      final secondBot = bot.copyWith(id: 'another', sortOrder: 0);
+      final secondChannel = channel.copyWith(
+        id: 'another',
+        accountId: secondBot.id,
+        channelId: '@other',
+        sortOrder: 0,
+      );
+      for (final account in [bot, pin, secondBot]) {
+        await repo.saveAccount(account);
+      }
+      expect(await repo.loadAccounts(), [
+        pin,
+        secondBot,
+        bot.copyWith(isDefault: false),
+      ]);
+      await repo.saveTelegramChannel(channel);
+      await repo.saveTelegramChannel(secondChannel);
+      final expected = [secondChannel, channel.copyWith(isDefault: false)];
+      expect(await repo.loadTelegramChannels(), expected);
+      await expectLater(
+        repo.saveTelegramChannel(channel.copyWith(accountId: 'missing')),
+        throwsA(isA<SqliteException>()),
+      );
+      expect(await repo.loadTelegramChannels(), expected);
+      await repo.deleteAccount(bot.id);
+      expect(await repo.loadTelegramChannels(), [secondChannel]);
+    },
+  );
+
+  test(
+    'editing and deleting a channel preserves its bot and unrelated references',
+    () async {
+      final repo = open(memory: true);
+      await repo.saveAccount(bot);
+      await repo.saveTelegramChannel(channel);
+      await repo.saveGroup(scopedGroup);
+      await repo.saveAccountPreset(preset);
+      final edited = channel.copyWith(
+        channelId: '@edited',
+        label: 'Edited',
+        discussionGroupId: '',
+      );
+      await repo.saveTelegramChannel(edited);
+      expect(await repo.loadTelegramChannels(), [edited]);
+      await repo.deleteTelegramChannel(edited.id);
+      expect(await repo.loadTelegramChannels(), isEmpty);
+      expect(await repo.loadAccounts(), [bot]);
+      expect(await repo.loadAccountPresets(), [
+        preset.copyWith(telegramChannelId: null),
+      ]);
+      expect(await repo.loadGroups(), [
+        scopedGroup.copyWith(
+          drafts: {bot.platform: draft.copyWith(telegramChannelId: null)},
+        ),
+      ]);
+    },
+  );
+
+  test(
+    'preset edits keep order and deleting only the active one clears settings',
+    () async {
+      final repo = open(memory: true);
+      final other = preset.copyWith(id: 'preset_2', sortOrder: 0);
+      final edited = preset.copyWith(name: 'Local', pinterestAccountId: null);
+      await repo.saveAccountPreset(preset);
+      await repo.saveAccountPreset(other);
+      await repo.saveAccountPreset(edited);
+      expect(await repo.loadAccountPresets(), [other, edited]);
+      await repo.saveSettings(settings.copyWith(activePresetId: ''));
+      expect(await repo.loadSettings(), settings);
+      final active = settings.copyWith(activePresetId: preset.id);
+      await repo.saveSettings(active);
+      expect(await repo.loadSettings(), active);
+      await repo.saveSettings(settings);
+      expect(await repo.loadSettings(), settings);
+      await repo.saveSettings(active);
+      await repo.deleteAccountPreset(other.id);
+      expect(await repo.loadSettings(), active);
+      await repo.deleteAccountPreset(preset.id);
+      expect(await repo.loadAccountPresets(), isEmpty);
+      expect(await repo.loadSettings(), settings);
+    },
+  );
+
+  test(
+    'board replacements isolate accounts, mixed writes only replace legacy scope',
+    () async {
+      final repo = open(memory: true);
+      final a = boards.first.copyWith(accountId: 'pin_a');
+      final b = a.copyWith(accountId: 'pin_b', name: 'B');
+      final sibling = boards.last.copyWith(accountId: 'pin_b');
+      await repo.saveCachedBoards([b], accountId: ' pin_a ');
+      await repo.saveCachedBoards([b, sibling], accountId: 'pin_b');
+      expect(await repo.loadCachedBoards(accountId: 'pin_a'), [
+        b.copyWith(accountId: 'pin_a'),
+      ]);
+      await repo.saveCachedBoards([a], accountId: 'pin_a');
+      expect(await repo.loadCachedBoards(accountId: ' pin_b '), [b, sibling]);
+      final updated = b.copyWith(name: 'Updated');
+      await repo.saveCachedBoards([
+        boards.first,
+        updated.copyWith(accountId: ' pin_b '),
+      ]);
+      expect(await repo.loadCachedBoards(accountId: ' '), [boards.first]);
+      expect(
+        await repo.loadCachedBoards(),
+        unorderedEquals([boards.first, a, updated, sibling]),
+      );
+      await repo.saveCachedBoards([]);
+      expect(
+        await repo.loadCachedBoards(),
+        unorderedEquals([a, updated, sibling]),
+      );
+      await repo.saveCachedBoards([], accountId: 'pin_a');
+      expect(await repo.loadCachedBoards(), [updated, sibling]);
+    },
+  );
+
+  test(
+    'history and hash identities retain account and destination after deletion',
+    () async {
+      final repo = open();
+      await repo.saveAccount(bot);
+      await repo.saveTelegramChannel(channel);
+      final sent = target.copyWith(
+        accountId: bot.id,
+        destinationId: channel.channelId,
+        destinationLabel: channel.label,
+      );
+      final history = run.copyWith(
+        targets: {
+          sent.platform: sent.copyWith(destinationAddress: channel.channelId),
+          pin.platform: PublishTargetState(
+            platform: pin.platform,
+            boardId: 'board',
+            standardAccess: false,
+            updatedAt: time,
+          ),
+        },
+      );
+      await repo.savePublishRun(history);
+      PublishedHashRecord hash(
+        String account,
+        String destination, {
+        String? label,
+        DateTime? at,
+      }) => PublishedHashRecord(
+        sha256: 'sha',
+        pHash: '0011223344556677',
+        label: 'Snow',
+        platform: bot.platform,
+        accountId: account,
+        destinationId: destination,
+        destinationLabel: label,
+        publishedAt: at,
+        remoteUrl: at == null ? null : target.remoteUrl,
+      );
+      final first = hash(bot.id, channel.channelId, label: channel.label);
+      final otherChannel = hash(bot.id, '@other', label: 'Other');
+      final otherBot = hash('another', channel.channelId);
+      await repo.savePublishedHashes([first, otherChannel, otherBot]);
+      expect(await repo.loadPublishedHashes(), [first, otherChannel, otherBot]);
+      await repo.savePublishedHashes([
+        hash(bot.id, channel.channelId, label: 'Renamed'),
+        hash(bot.id, channel.channelId, at: time),
+      ]);
+      await repo.deleteAccount(bot.id);
+      await repo.close();
+      final reopened = open();
+      expect(await reopened.loadPublishHistory(), [history]);
+      expect(await reopened.loadPublishedHashes(), [
+        hash(bot.id, channel.channelId, label: 'Renamed', at: time),
+        otherChannel,
+        otherBot,
+      ]);
+    },
+  );
+
+  void checkV3(Database db) {
+    expect(SqliteWorkspaceRepository.schemaVersion, 3);
+    expect(db.userVersion, 3);
+    expect(
+      db.select('PRAGMA table_info(publish_targets)').map((r) => r['name']),
+      contains('instagram_auth_mode'),
+    );
+    expect(
+      db.select(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+      ),
+      hasLength(14),
+    );
+    expect(db.select('PRAGMA foreign_key_check'), isEmpty);
+  }
+
+  void createV1(Database db) {
+    db.execute(File(p.join('test', 'workspace_v1.sql')).readAsStringSync());
+    expect(db.userVersion, 1);
+  }
+
+  Database createV2(String migration) {
+    Directory(p.dirname(path)).createSync(recursive: true);
+    final db = sqlite3.open(path);
+    addTearDown(db.dispose);
+    createV1(db);
+    db.execute(migration);
+    expect(db.userVersion, 2);
+    return db;
+  }
+
+  test(
+    'history v2 to v3 keeps legacy snapshots, metrics and targets',
+    () async {
+      final db = createV2(_historyV2);
+      db.execute('''
+      UPDATE publish_runs SET cover_preview_path='preview.jpg';
+      UPDATE publish_targets SET destination_id='@snow', remote_post_ids_json='["42","43"]';
+      INSERT INTO publish_snapshots VALUES ('run','Winter',NULL,105,'[]',
+        '{"telegram":{"caption":"Snow","title":"","hashtags":[],"boardId":null,
+          "boardName":null,"pinterestAllPhotos":false,"tgAttachOriginals":true,
+          "igCropMode":"original"}}',107);
+      INSERT INTO publish_metric_snapshots VALUES
+        (1,'run','telegram','available',108,'{"views":17}',NULL,NULL);
+    ''');
+      final repo = open();
+      checkV3(db);
+      final history = (await repo.loadPublishHistory()).single;
+      expect(history.coverPreviewPath, 'preview.jpg');
+      expect(history.targets[bot.platform]!.instagramAuthMode, isNull);
+      expect((await repo.loadPublishSnapshot(run.id))!.stripGps, isTrue);
+      expect(history.targets[bot.platform]!.destinationId, '@snow');
+      expect(history.targets[bot.platform]!.remotePostIds, ['42', '43']);
+      expect(history.targets[bot.platform]!.accountId, isNull);
+      final legacy = PublishedTargetSnapshot(
+        platform: bot.platform,
+        caption: 'Snow',
+        tgAttachOriginals: true,
+      );
+      expect((await repo.loadPublishSnapshot(run.id))!.targets, {
+        bot.platform: legacy,
+      });
+      expect(await repo.loadPublishSearchIndex(), {run.id: 'winter snow'});
+      await repo.savePublishSnapshot(snapshot);
+      await repo.saveAccount(unifiedAccount);
+      await repo.saveCachedBoards(boards, accountId: pin.id);
+      await repo.close();
+      final reopened = open();
+      expect(await reopened.loadAccounts(), [unifiedAccount]);
+      expect((await reopened.loadCachedBoards(accountId: '')).single.id, 'b');
+      expect(
+        (await reopened.loadLatestMetricsByRun())[run.id]!.single.views,
+        17,
+      );
+      expect((await reopened.loadPublishSnapshot(run.id))!.targets, {
+        ...snapshot.targets,
+        bot.platform: legacy,
+      });
+    },
+  );
+
+  test(
+    'an early v3 database gains the nullable target mode on reopen',
+    () async {
+      final repo = open();
+      await repo.savePublishRun(run);
+      await repo.close();
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      db.execute('ALTER TABLE publish_targets DROP COLUMN instagram_auth_mode');
+      final upgraded = open();
+      checkV3(db);
+      final targets = (await upgraded.loadPublishHistory()).single.targets;
+      expect(targets[PlatformKind.instagram]!.instagramAuthMode, isNull);
+      await upgraded.savePublishRun(run);
+      await upgraded.close();
+      expect(await open().loadPublishHistory(), [run]);
+    },
+  );
+
+  test('multi-account v2 to v3 preserves routing and adds history', () async {
+    final db = createV2(_accountsV2);
+    db.execute('''
+      INSERT INTO platform_accounts VALUES
+        ('ig','instagram','','','','',0,'',0,0),
+        ('bot','telegram','Bot','@snow_bot','23','',0,'',1,3);
+      INSERT INTO telegram_channels VALUES ('news','bot','@news','News','-10023',1,1);
+      INSERT INTO account_presets VALUES ('preset_1','News','news','ig','pin_a',2);
+      UPDATE platform_drafts SET account_id='pin_a';
+      UPDATE publish_targets SET account_id='bot', destination_id='news',
+        destination_label='News', destination_address='@news';
+      UPDATE published_media_hashes SET account_id='bot', destination_id='news';
+      INSERT INTO cached_boards VALUES ('pinterest','pin_a','b','Private','','secret',109);
+    ''');
+    final repo = open();
+    checkV3(db);
+    expect(await repo.loadAccounts(), [ig, bot]);
+    expect(await repo.loadTelegramChannels(), [channel]);
+    expect(await repo.loadAccountPresets(), [preset]);
+    expect(
+      (await repo.loadGroups()).single.drafts[pin.platform]!.accountId,
+      pin.id,
+    );
+    final sent =
+        (await repo.loadPublishHistory()).single.targets[bot.platform]!;
+    expect(sent.accountId, bot.id);
+    expect(sent.destinationId, channel.id);
+    expect(sent.destinationAddress, channel.channelId);
+    expect(sent.destinationLabel, channel.label);
+    expect(sent.remotePostIds, isEmpty);
+    expect((await repo.loadPublishedHashes()).single.accountId, bot.id);
+    expect(
+      (await repo.loadCachedBoards(accountId: pin.id)).single.name,
+      'Private',
+    );
+    expect((await repo.loadCachedBoards(accountId: '')).single.name, 'Snow');
+    await repo.saveAccount(unifiedAccount);
+    await repo.savePublishSnapshot(snapshot);
+    await repo.saveMetricSnapshots(run.id, [metrics]);
+    await repo.close();
+    final reopened = open();
+    expect(await reopened.loadAccounts(), [unifiedAccount, bot]);
+    expect(await reopened.loadPublishSnapshot(run.id), snapshot);
+    expect(await reopened.loadMetricSnapshots(run.id), [metrics]);
+  });
+
+  test(
+    'v1 to v3 migration preserves every stored column and supports scoped writes',
+    () async {
+      Directory(p.dirname(path)).createSync(recursive: true);
+      final db = sqlite3.open(path);
+      addTearDown(db.dispose);
+      createV1(db);
+      final original = {
+        for (final table in [
+          'app_settings',
+          'media_items',
+          'post_groups',
+          'post_group_items',
+          'platform_drafts',
+          'publish_runs',
+          'publish_targets',
+          'published_media_hashes',
+          'cached_boards',
+        ])
+          table: db.select('SELECT * FROM $table ORDER BY rowid'),
+      };
+      final repo = open();
+      checkV3(db);
+      for (final entry in original.entries) {
+        final columns = entry.value.columnNames.join(',');
+        final rows = db.select(
+          'SELECT $columns FROM ${entry.key} ORDER BY rowid',
+        );
+        expect(rows, entry.value, reason: entry.key);
+      }
+      expect(
+        await repo.loadSettings(),
+        const AppSettings(localeCode: 'ru', telegramChannelId: '@snow'),
+      );
+      expect((await repo.loadMediaItems()).single.embedding, [1.0]);
+      final legacy = (await repo.loadGroups()).single;
+      expect(legacy.mediaIds, ['m']);
+      final oldDraft = legacy.drafts[pin.platform]!;
+      expect(oldDraft.accountId, isNull);
+      expect(oldDraft.telegramChannelId, isNull);
+      final oldRun = (await repo.loadPublishHistory()).single;
+      final oldTarget = oldRun.targets[bot.platform]!;
+      expect(oldTarget.remotePostId, '42');
+      expect(oldTarget.accountId, isNull);
+      expect(oldTarget.destinationId, isNull);
+      expect(oldTarget.destinationLabel, isNull);
+      expect(oldTarget.destinationAddress, isNull);
+      expect(oldTarget.boardId, isNull);
+      expect(oldTarget.standardAccess, isNull);
+      final oldHash = (await repo.loadPublishedHashes()).single;
+      expect(oldHash.accountId, isNull);
+      expect(oldHash.destinationId, isNull);
+      expect(oldHash.destinationLabel, isNull);
+      const board = PinterestBoard(
+        id: 'b',
+        name: 'Snow',
+        description: 'Cold',
+        privacy: 'public',
+      );
+      expect(await repo.loadCachedBoards(accountId: ''), [board]);
+
+      await repo.saveAccount(bot);
+      await repo.saveAccount(pin);
+      await repo.saveTelegramChannel(channel);
+      await repo.saveAccountPreset(preset);
+      await repo.saveCachedBoards([board], accountId: pin.id);
+      await repo.saveGroup(scopedGroup);
+      final sent = oldTarget.copyWith(
+        accountId: bot.id,
+        destinationId: channel.channelId,
+        destinationLabel: channel.label,
+      );
+      final newRun = oldRun.copyWith(
+        id: 'new',
+        targets: {
+          bot.platform: sent.copyWith(destinationAddress: channel.channelId),
+          pin.platform: PublishTargetState(
+            platform: pin.platform,
+            boardId: board.id,
+            standardAccess: true,
+            updatedAt: time,
+          ),
+        },
+      );
+      await repo.savePublishRun(newRun);
+      final newHash = PublishedHashRecord(
+        sha256: oldHash.sha256,
+        pHash: oldHash.pHash,
+        label: oldHash.label,
+        platform: oldHash.platform,
+        accountId: bot.id,
+        destinationId: channel.channelId,
+        destinationLabel: channel.label,
+      );
+      await repo.savePublishedHashes([oldHash, newHash]);
+      await repo.close();
+      final reopened = open();
+      expect(await reopened.loadAccounts(), [pin, bot]);
+      expect(await reopened.loadTelegramChannels(), [channel]);
+      expect(await reopened.loadAccountPresets(), [preset]);
+      expect(await reopened.loadGroups(), [scopedGroup, legacy]);
+      expect(await reopened.loadPublishHistory(), [newRun, oldRun]);
+      expect(await reopened.loadPublishedHashes(), [oldHash, newHash]);
+      expect(await reopened.loadCachedBoards(), [
+        board,
+        board.copyWith(accountId: pin.id),
+      ]);
+    },
+  );
+
+  test('failed board rebuild rolls back v1 DDL and allows retry', () async {
+    Directory(p.dirname(path)).createSync(recursive: true);
+    final db = sqlite3.open(path);
+    addTearDown(db.dispose);
+    createV1(db);
+    db.execute('CREATE TABLE cached_boards_v1 (id TEXT)');
+    expect(() => open(), throwsA(isA<SqliteException>()));
+    expect(db.userVersion, 1);
+    expect(db.select('SELECT * FROM cached_boards').single['synced_at'], 108);
+    db.execute('DROP TABLE cached_boards_v1');
+    expect((await open().loadCachedBoards()).single.id, 'b');
+    checkV3(db);
+  });
+
+  test(
+    'credential values and scoped keys never reach account metadata, SQLite or WAL',
+    () async {
+      final repo = open();
+      await repo.saveSettings(settings);
+      await repo.saveAccount(bot);
+      await repo.saveTelegramChannel(channel);
+      await repo.saveAccountPreset(preset);
+      final random = Random.secure();
+      final marker = base64UrlEncode(
+        List.generate(24, (_) => random.nextInt(256)),
+      );
+      final token = '12345678:AA$marker';
+      final hex = List.generate(
+        32,
+        (_) => random.nextInt(16).toRadixString(16),
+      ).join();
+      final unsafe = [
+        token,
+        hex,
+        '${hex.toUpperCase()}$hex',
+        for (final prefix in [
+          'IGAA',
+          'IGQV',
+          'EAAG',
+          'pina_',
+          'pinr_',
+          'ghp_',
+          'github_pat_',
+        ])
+          '$prefix${marker.substring(0, 8)}',
+        '123456789:$marker',
+        'IGAA$marker',
+        'pina_$marker',
+        'Bearer $marker',
+        'access_token=$marker',
+        SecretKeys.telegramBotTokenFor(bot.id),
+        SecretKeys.instagramAppSecretFor(ig.id),
+        SecretKeys.instagramSystemUserAccessTokenFor(ig.id),
+        SecretKeys.pinterestRefreshTokenFor(pin.id),
+      ];
+      for (final value in unsafe) {
+        await expectLater(
+          repo.saveSettings(settings.copyWith(activePresetId: value)),
+          throwsFormatException,
+        );
+        for (final account in [
+          bot.copyWith(id: value),
+          bot.copyWith(label: value),
+          bot.copyWith(handle: value),
+          bot.copyWith(externalId: value),
+          bot.copyWith(appId: value),
+          bot.copyWith(sessionExpiresAt: value),
+        ]) {
+          await expectLater(repo.saveAccount(account), throwsFormatException);
+        }
+        for (final changed in [
+          channel.copyWith(channelId: value),
+          channel.copyWith(label: value),
+          channel.copyWith(discussionGroupId: value),
+        ]) {
+          await expectLater(
+            repo.saveTelegramChannel(changed),
+            throwsFormatException,
+          );
+        }
+        await expectLater(
+          repo.saveAccountPreset(preset.copyWith(name: value)),
+          throwsFormatException,
+        );
+      }
+      expect(await repo.loadSettings(), settings);
+      expect(await repo.loadAccounts(), [bot]);
+      expect(await repo.loadTelegramChannels(), [channel]);
+      expect(await repo.loadAccountPresets(), [preset]);
+
+      final unsafeTarget = target.copyWith(
+        destinationId: token,
+        destinationLabel: 'pina_$marker',
+        destinationAddress: 'IGAA$marker',
+        boardId: hex,
+      );
+      await repo.savePublishRun(
+        run.copyWith(targets: {bot.platform: unsafeTarget}),
+      );
+      await repo.savePublishedHashes([
+        PublishedHashRecord(
+          label: 'Safe',
+          destinationId: SecretKeys.telegramBotTokenFor(bot.id),
+          destinationLabel: 'Bearer $marker',
+        ),
+      ]);
+      final stored =
+          (await repo.loadPublishHistory()).single.targets[bot.platform]!;
+      final hash = (await repo.loadPublishedHashes()).single;
+      expect(stored.destinationId, '[REDACTED]');
+      expect(stored.destinationLabel, '[REDACTED]');
+      expect(stored.destinationAddress, '[REDACTED]');
+      expect(stored.boardId, '[REDACTED]');
+      await repo.savePublishSnapshot(
+        PublishedPostSnapshot(
+          runId: run.id,
+          capturedAt: time,
+          targets: {
+            bot.platform: PublishedTargetSnapshot(
+              platform: bot.platform,
+              destinationId: token,
+              destinationLabel: 'pina_$marker',
+              destinationAddress: 'IGAA$marker',
+              boardId: hex,
+            ),
+          },
+        ),
+      );
+      final saved = (await repo.loadPublishSnapshot(
+        run.id,
+      ))!.targets[bot.platform]!;
+      expect(saved.destinationId, '[REDACTED]');
+      expect(saved.destinationLabel, '[REDACTED]');
+      expect(saved.destinationAddress, '[REDACTED]');
+      expect(saved.boardId, '[REDACTED]');
+      expect(hash.destinationId, '[REDACTED]');
+      expect(hash.destinationLabel, '[REDACTED]');
+      void check(String file) {
+        final raw = latin1.decode(File(file).readAsBytesSync());
+        expect([marker, ...unsafe].any(raw.contains), isFalse);
+      }
+
+      check('$path-wal');
+      await repo.close();
+      check(path);
     },
   );
 
@@ -322,7 +1059,7 @@ void main() {
         await repo.close();
         final db = sqlite3.open(path);
         try {
-          expect(db.userVersion, 2);
+          checkV3(db);
           expect(db.select('PRAGMA journal_mode').single.values.single, 'wal');
           expect(
             db
@@ -396,6 +1133,7 @@ void main() {
           runId: run.id,
           groupTitle: snapshot.groupTitle,
           paletteSeed: snapshot.paletteSeed,
+          stripGps: snapshot.stripGps,
           capturedAt: time,
           media: snapshot.media,
           targets: {...snapshot.targets}..remove(pin),
@@ -496,7 +1234,7 @@ void main() {
   );
 
   test(
-    'v2 history survives reopen, retry, and deletion of the source group',
+    'history survives reopen, retry, and deletion of the source group',
     () async {
       final repo = open();
       await repo.saveGroup(group);
@@ -526,6 +1264,10 @@ void main() {
           target.platform: target.copyWith(
             status: PublishTargetStatus.queued,
             attemptCount: 4,
+            accountId: 'bot',
+            destinationId: 'news',
+            destinationLabel: 'News',
+            destinationAddress: '@news',
             remotePostIds: ['42', '43', '44'],
           ),
         },
@@ -609,14 +1351,15 @@ void main() {
       await File(path).parent.create(recursive: true);
       final db = sqlite3.open(path);
       try {
-        db.execute(_v1Schema);
+        createV1(db);
         db.execute("""
+        DELETE FROM publish_targets;
+        DELETE FROM publish_runs;
         INSERT INTO publish_runs VALUES
           ('run', 'photos', 'Горы', 2, 0, 'partiallyPublished', 123, 456);
         INSERT INTO publish_targets VALUES
           ('run:pinterest', 'run', 'pinterest', 'partialFailed', 'p1, p2',
            NULL, 'notApplicable', 'timeout', 'Timed out', 2, NULL, 456);
-        PRAGMA user_version = 1;
       """);
       } finally {
         db.dispose();
@@ -641,8 +1384,7 @@ void main() {
       await repo.close();
       final migrated = sqlite3.open(path);
       try {
-        expect(migrated.userVersion, 2);
-        expect(migrated.select('PRAGMA foreign_key_check'), isEmpty);
+        checkV3(migrated);
         expect(
           migrated
               .select('SELECT profile_id, schedule_id FROM publish_runs')
@@ -672,9 +1414,8 @@ void main() {
     await File(path).parent.create(recursive: true);
     final db = sqlite3.open(path);
     addTearDown(db.dispose);
-    db.execute(_v1Schema);
+    createV1(db);
     db.execute('CREATE TABLE publish_snapshots (dummy TEXT)');
-    db.userVersion = 1;
     expect(() => open(), throwsA(isA<SqliteException>()));
     expect(db.userVersion, 1);
     expect(
@@ -691,9 +1432,9 @@ void main() {
     await open().close();
     final db = sqlite3.open(path);
     addTearDown(db.dispose);
-    db.userVersion = 3;
+    db.userVersion = SqliteWorkspaceRepository.schemaVersion + 1;
     expect(() => open(), throwsStateError);
-    expect(db.userVersion, 3);
+    expect(db.userVersion, SqliteWorkspaceRepository.schemaVersion + 1);
   });
 
   test(
@@ -754,6 +1495,32 @@ void main() {
       expect(await repo.loadCachedBoards(), isEmpty);
     },
   );
+
+  test('only the R2 account field accepts a 32-digit hex identifier', () async {
+    final repo = open(memory: true);
+    const id = '0123456789abcdef0123456789abcdef';
+    final configured = settings.copyWith(r2AccountId: id);
+    await repo.saveSettings(configured);
+    await repo.saveSettings(configured.copyWith(localeCode: 'en'));
+    for (final unsafe in [
+      configured.copyWith(aiModel: id),
+      for (final value in [
+        id.toUpperCase(),
+        '$id$id',
+        'Bearer example',
+        'ghp_example',
+        'EAAexample',
+        'IGexample',
+        'pina_example',
+        'botToken',
+        '123456789:$id',
+      ])
+        configured.copyWith(r2AccountId: value),
+    ]) {
+      await expectLater(repo.saveSettings(unsafe), throwsFormatException);
+    }
+    expect(await repo.loadSettings(), configured.copyWith(localeCode: 'en'));
+  });
 
   test(
     'settings reject embedded credentials without changing saved values',
@@ -838,62 +1605,78 @@ void main() {
   );
 }
 
-// Frozen v1 schema, independent of production migrations.
-const _v1Schema = '''
-CREATE TABLE media_items (
-  id TEXT PRIMARY KEY NOT NULL, source_path TEXT NOT NULL, file_name TEXT NOT NULL,
-  file_size_bytes INTEGER NOT NULL, sha256 TEXT, phash TEXT,
-  width INTEGER NOT NULL, height INTEGER NOT NULL, captured_at INTEGER,
-  camera_model TEXT, lens_model TEXT, exif_summary_json TEXT NOT NULL,
-  thumbnail_path TEXT, embedding_blob BLOB, embedding_model TEXT,
-  dominant_color_hex TEXT, is_duplicate INTEGER NOT NULL, duplicate_note TEXT,
-  art_asset_path TEXT, imported_at INTEGER NOT NULL
+// Frozen branch migrations applied to workspace_v1.sql, independent of v3 DDL.
+const _historyV2 = '''
+ALTER TABLE publish_runs ADD COLUMN cover_preview_path TEXT;
+ALTER TABLE publish_runs ADD COLUMN cover_art_asset_path TEXT;
+ALTER TABLE publish_runs ADD COLUMN palette_seed TEXT;
+ALTER TABLE publish_runs ADD COLUMN profile_id TEXT;
+ALTER TABLE publish_runs ADD COLUMN schedule_id TEXT;
+ALTER TABLE publish_targets ADD COLUMN destination_id TEXT;
+ALTER TABLE publish_targets ADD COLUMN is_sandbox INTEGER;
+ALTER TABLE publish_targets ADD COLUMN remote_post_ids_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE publish_targets ADD COLUMN profile_id TEXT;
+CREATE TABLE publish_snapshots (
+  run_id TEXT PRIMARY KEY NOT NULL REFERENCES publish_runs(id) ON DELETE CASCADE,
+  group_title TEXT NOT NULL, palette_seed TEXT, captured_at INTEGER NOT NULL,
+  media_json TEXT NOT NULL, targets_json TEXT NOT NULL, created_at INTEGER NOT NULL
 );
-CREATE TABLE post_groups (
-  id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, is_manual_locked INTEGER NOT NULL,
-  cover_media_id TEXT, sort_order INTEGER NOT NULL, captured_at INTEGER,
-  context_hint TEXT NOT NULL, style_preset TEXT NOT NULL,
-  tg_attach_originals INTEGER NOT NULL, ig_aspect_mode TEXT NOT NULL,
-  strip_gps INTEGER NOT NULL, include_exif_in_ai INTEGER NOT NULL,
-  palette_seed TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
-);
-CREATE TABLE post_group_items (
-  group_id TEXT NOT NULL REFERENCES post_groups(id) ON DELETE CASCADE,
-  media_id TEXT NOT NULL, position INTEGER NOT NULL,
-  PRIMARY KEY (group_id, media_id)
-);
-CREATE TABLE platform_drafts (
-  group_id TEXT NOT NULL REFERENCES post_groups(id) ON DELETE CASCADE,
-  platform TEXT NOT NULL, enabled INTEGER NOT NULL, caption TEXT NOT NULL,
-  title TEXT NOT NULL, hashtags_json TEXT NOT NULL, board_id TEXT,
-  pinterest_all_photos INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-  PRIMARY KEY (group_id, platform)
-);
-CREATE TABLE publish_runs (
-  id TEXT PRIMARY KEY NOT NULL, group_id TEXT NOT NULL, group_title TEXT NOT NULL,
-  photo_count INTEGER NOT NULL, tg_attach_originals INTEGER NOT NULL,
-  status TEXT NOT NULL, created_at INTEGER NOT NULL, completed_at INTEGER
-);
-CREATE TABLE publish_targets (
-  id TEXT PRIMARY KEY NOT NULL,
+CREATE TABLE publish_metric_snapshots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   run_id TEXT NOT NULL REFERENCES publish_runs(id) ON DELETE CASCADE,
-  platform TEXT NOT NULL, status TEXT NOT NULL, remote_post_id TEXT,
-  remote_url TEXT, comment_status TEXT NOT NULL, error_code TEXT,
-  error_message_safe TEXT, attempt_count INTEGER NOT NULL, detail TEXT,
-  updated_at INTEGER NOT NULL
+  platform TEXT NOT NULL, availability TEXT NOT NULL, captured_at INTEGER NOT NULL,
+  metrics_json TEXT NOT NULL, note_safe TEXT, error_code TEXT
 );
-CREATE INDEX targets_by_run ON publish_targets(run_id);
-CREATE TABLE published_media_hashes (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, sha256 TEXT, phash TEXT,
-  label TEXT NOT NULL, platform TEXT, published_at INTEGER, remote_url TEXT
+CREATE INDEX IF NOT EXISTS runs_by_created ON publish_runs(created_at DESC);
+CREATE INDEX IF NOT EXISTS metrics_by_run_time
+  ON publish_metric_snapshots(run_id, platform, captured_at DESC);
+PRAGMA user_version = 2;
+''';
+
+const _accountsV2 = '''
+CREATE TABLE platform_accounts (
+  id TEXT PRIMARY KEY NOT NULL, platform TEXT NOT NULL, label TEXT NOT NULL,
+  handle TEXT NOT NULL, external_id TEXT NOT NULL, app_id TEXT NOT NULL,
+  standard_access INTEGER NOT NULL, session_expires_at TEXT NOT NULL,
+  is_default INTEGER NOT NULL, sort_order INTEGER NOT NULL
 );
+CREATE INDEX accounts_by_platform ON platform_accounts(platform, sort_order);
+CREATE TABLE telegram_channels (
+  id TEXT PRIMARY KEY NOT NULL,
+  account_id TEXT NOT NULL REFERENCES platform_accounts(id) ON DELETE CASCADE,
+  channel_id TEXT NOT NULL, label TEXT NOT NULL, discussion_group_id TEXT NOT NULL,
+  is_default INTEGER NOT NULL, sort_order INTEGER NOT NULL
+);
+CREATE INDEX telegram_channels_by_account ON telegram_channels(account_id, sort_order);
+CREATE TABLE account_presets (
+  id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, telegram_channel_id TEXT,
+  instagram_account_id TEXT, pinterest_account_id TEXT, sort_order INTEGER NOT NULL
+);
+ALTER TABLE platform_drafts ADD COLUMN account_id TEXT;
+ALTER TABLE platform_drafts ADD COLUMN telegram_channel_id TEXT;
+ALTER TABLE publish_targets ADD COLUMN account_id TEXT;
+ALTER TABLE publish_targets ADD COLUMN destination_id TEXT;
+ALTER TABLE publish_targets ADD COLUMN destination_label TEXT;
+ALTER TABLE publish_targets ADD COLUMN destination_address TEXT;
+ALTER TABLE publish_targets ADD COLUMN board_id TEXT;
+ALTER TABLE publish_targets ADD COLUMN standard_access INTEGER;
+ALTER TABLE published_media_hashes ADD COLUMN account_id TEXT;
+ALTER TABLE published_media_hashes ADD COLUMN destination_id TEXT;
+ALTER TABLE published_media_hashes ADD COLUMN destination_label TEXT;
+DROP INDEX IF EXISTS published_identity;
 CREATE UNIQUE INDEX published_identity ON published_media_hashes (
-  coalesce(sha256,''), coalesce(phash,''), coalesce(platform,''), label
+  coalesce(sha256,''), coalesce(phash,''), coalesce(platform,''),
+  coalesce(account_id,''), coalesce(destination_id,''), label
 );
+ALTER TABLE cached_boards RENAME TO cached_boards_v1;
 CREATE TABLE cached_boards (
-  platform TEXT NOT NULL, board_id TEXT NOT NULL, name TEXT NOT NULL,
+  platform TEXT NOT NULL, account_id TEXT NOT NULL DEFAULT '',
+  board_id TEXT NOT NULL, name TEXT NOT NULL,
   description TEXT NOT NULL, privacy TEXT NOT NULL, synced_at INTEGER NOT NULL,
-  PRIMARY KEY (platform, board_id)
+  PRIMARY KEY (platform, account_id, board_id)
 );
-CREATE TABLE app_settings (key TEXT PRIMARY KEY NOT NULL, value_json TEXT NOT NULL);
+INSERT INTO cached_boards (platform, account_id, board_id, name, description, privacy, synced_at)
+SELECT platform, '', board_id, name, description, privacy, synced_at FROM cached_boards_v1;
+DROP TABLE cached_boards_v1;
+PRAGMA user_version = 2;
 ''';

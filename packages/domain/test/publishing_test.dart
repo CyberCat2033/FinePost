@@ -32,6 +32,220 @@ PublishRun transition(
 );
 
 void main() {
+  test('initial targets use draft IDs with per-field binding overrides', () {
+    final group = PostGroup(
+      id: 'group',
+      mediaIds: ['photo'],
+      drafts: {
+        tg: PlatformDraft(
+          platform: tg,
+          enabled: true,
+          accountId: 'bot',
+          telegramChannelId: 'channel',
+        ),
+        ig: PlatformDraft(
+          platform: ig,
+          enabled: true,
+          accountId: 'ig',
+          telegramChannelId: 'ignored',
+        ),
+      },
+    );
+    final defaults = initial(group);
+    expect(defaults.targets[tg]!.accountId, 'bot');
+    expect(defaults.targets[tg]!.destinationId, 'channel');
+    expect(defaults.targets[ig]!.accountId, 'ig');
+    expect(defaults.targets[ig]!.destinationId, isNull);
+    final run = PublishStateMachine.planInitialRun(
+      group,
+      runId: 'run',
+      now: start,
+      targetBindings: const {
+        tg: PublishTargetBinding(
+          accountId: 'otherBot',
+          destinationId: 'otherChannel',
+          destinationLabel: 'News',
+          destinationAddress: '@news',
+        ),
+        ig: PublishTargetBinding(
+          destinationId: 'ig-user',
+          destinationAddress: '123',
+          instagramAuthMode: InstagramAuthMode.facebookBusinessSystemUser,
+        ),
+        pin: PublishTargetBinding(accountId: 'disabled'),
+      },
+    );
+    expect(run.targets.keys, [tg, ig]);
+    expect(run.targets[tg]!.accountId, 'otherBot');
+    expect(run.targets[tg]!.destinationId, 'otherChannel');
+    expect(run.targets[tg]!.destinationLabel, 'News');
+    expect(run.targets[tg]!.destinationAddress, '@news');
+    expect(run.targets[ig]!.accountId, 'ig');
+    expect(run.targets[ig]!.destinationId, 'ig-user');
+    final failed = PublishStateMachine.applyTargetTransition(
+      run,
+      run.targets[ig]!.copyWith(
+        status: PublishTargetStatus.failed,
+        destinationAddress: '456',
+        instagramAuthMode: InstagramAuthMode.instagramLogin,
+      ),
+      now: finish,
+    );
+    final retry = PublishStateMachine.planRetryFailed(
+      failed,
+      group,
+      now: later,
+    );
+    final target = retry.targets[ig]!;
+    expect(target.destinationAddress, '123');
+    expect(
+      target.instagramAuthMode,
+      InstagramAuthMode.facebookBusinessSystemUser,
+    );
+    expect(target.copyWith(instagramAuthMode: null), isNot(target));
+  });
+
+  test(
+    'transitions fill missing bindings and retries keep them despite draft edits',
+    () {
+      final group = post([tg]);
+      final run = initial(group);
+      final bound = run.targets[tg]!.copyWith(
+        status: PublishTargetStatus.publishing,
+        accountId: 'bot',
+        destinationId: 'channel',
+        destinationLabel: 'News',
+        destinationAddress: '@news',
+      );
+      final sending = PublishStateMachine.applyTargetTransition(
+        run,
+        bound,
+        now: start,
+      );
+      expect(sending.targets[tg], bound);
+      final failed = PublishStateMachine.applyTargetTransition(
+        sending,
+        bound.copyWith(
+          status: PublishTargetStatus.failed,
+          accountId: 'other',
+          destinationId: 'new',
+          destinationLabel: 'Changed',
+          destinationAddress: '-10042',
+        ),
+        now: finish,
+      );
+      expect(
+        failed.targets[tg],
+        bound.copyWith(status: PublishTargetStatus.failed, updatedAt: finish),
+      );
+      final edited = group.copyWith(
+        drafts: {
+          tg: group.drafts[tg]!.copyWith(
+            accountId: 'other',
+            telegramChannelId: 'new',
+          ),
+        },
+      );
+      final retry = PublishStateMachine.planRetryFailed(
+        failed,
+        edited,
+        now: later,
+      );
+      expect(
+        retry.targets[tg],
+        bound.copyWith(
+          status: PublishTargetStatus.queued,
+          attemptCount: 2,
+          updatedAt: later,
+        ),
+      );
+    },
+  );
+
+  test('Pinterest retries keep the original board and Trial tier', () {
+    final group = post([pin]);
+    final edited = group.copyWith(
+      drafts: {pin: group.drafts[pin]!.copyWith(boardId: 'draft')},
+    );
+    expect(initial(edited).targets[pin]!.boardId, 'draft');
+    final run = PublishStateMachine.planInitialRun(
+      edited,
+      runId: 'run',
+      now: start,
+      targetBindings: const {
+        pin: PublishTargetBinding(boardId: 'original', standardAccess: false),
+      },
+    );
+    final target = run.targets[pin]!;
+    expect(target.boardId, 'original');
+    expect(target.standardAccess, isFalse);
+    expect(target.isSandbox, isTrue);
+    final failed = PublishStateMachine.applyTargetTransition(
+      run,
+      target.copyWith(
+        status: PublishTargetStatus.failed,
+        boardId: 'new',
+        standardAccess: true,
+      ),
+      now: finish,
+    );
+    final retry = PublishStateMachine.planRetryFailed(
+      failed,
+      edited,
+      now: later,
+    );
+    expect(retry.targets[pin]!.boardId, 'original');
+    expect(retry.targets[pin]!.standardAccess, isFalse);
+    expect(retry.targets[pin]!.isSandboxTier, isTrue);
+  });
+
+  test(
+    'engine redacts destination IDs from progress and terminal results',
+    () async {
+      final group = post([tg, ig]);
+      final updates = <PublishRun>[];
+      final engine = PublishEngine(
+        publishers: {
+          tg: _FakePublisher(tg, (job, cancel, progress) async {
+            progress?.call(
+              PublishTargetStatus.publishing,
+              destinationId: 'channel?token=example',
+            );
+            progress?.call(PublishTargetStatus.postActions);
+            return const PlatformPublishResult(
+              platform: tg,
+              status: PublishTargetStatus.published,
+              remotePostId: '1',
+              destinationId: 'conflict',
+            );
+          }),
+          ig: _FakePublisher(ig, (job, cancel, progress) async {
+            return const PlatformPublishResult(
+              platform: ig,
+              status: PublishTargetStatus.published,
+              remotePostId: '2',
+              destinationId: 'user Bearer example',
+            );
+          }),
+        },
+      );
+      final run = await engine.execute(
+        run: initial(group),
+        group: group,
+        mediaItems: const [],
+        cancelToken: CancelToken(),
+        onUpdate: updates.add,
+      );
+      expect(run.overallStatus, PublishRunStatus.published);
+      final progress = updates
+          .map((update) => update.targets[tg]!)
+          .where((target) => target.status == PublishTargetStatus.publishing);
+      expect(progress.first.destinationId, 'channel?token=[REDACTED]');
+      expect(run.targets[tg]!.destinationId, 'channel?token=[REDACTED]');
+      expect(run.targets[ig]!.destinationId, 'user [REDACTED]');
+    },
+  );
+
   test('initial run queues exactly the enabled eligible targets', () {
     final group = post([tg, ig]);
     final run = initial(group);
@@ -256,13 +470,50 @@ void main() {
     }
   });
 
-  test('only a definite failure without IDs unlocks the destination', () {
+  test('unknown outcomes require confirmation even in a mixed retry', () {
+    final group = post([tg, ig, pin]);
+    final run = initial(group);
+    final failed = run.copyWith(
+      targets: {
+        for (final entry in run.targets.entries)
+          entry.key: entry.value.copyWith(
+            status: entry.key == pin
+                ? PublishTargetStatus.partialFailed
+                : PublishTargetStatus.failed,
+            remotePostId: entry.key == pin ? 'first' : null,
+            errorCode: entry.key == ig ? 'invalid_config' : 'outcome_unknown',
+          ),
+      },
+    );
+    final unknown = failed.targets[tg]!;
+    expect(unknown.isOutcomeUnknown, isTrue);
+    expect(unknown.hasUncertainOutcome, isTrue);
+    expect(failed.targets[ig]!.hasUncertainOutcome, isFalse);
+    final safe = PublishStateMachine.planRetryFailed(failed, group, now: later);
+    expect(safe.targets[tg], same(unknown));
+    expect(safe.targets[pin], same(failed.targets[pin]));
+    expect(safe.targets[ig]!.status, PublishTargetStatus.queued);
+    final confirmed = PublishStateMachine.planRetryFailed(
+      failed,
+      group,
+      now: later,
+      confirmUnknownOutcomes: true,
+    );
+    expect(confirmed.targets[tg]!.status, PublishTargetStatus.queued);
+    expect(confirmed.targets[tg]!.attemptCount, 2);
+    expect(confirmed.targets[tg]!.isOutcomeUnknown, isFalse);
+    expect(confirmed.targets[pin]!.remotePostIds, ['first']);
+  });
+
+  test('retry keeps legacy Telegram destinations and confirmed posts', () {
     final group = post([tg]);
     final run = initial(group);
-    for (final (id, error, locked) in [
-      (null, 'invalid_channel', false),
-      (null, 'outcome_unknown', true),
-      ('42', 'comment_failed', true),
+    for (final (id, error, destination, locked) in [
+      (null, 'invalid_channel', 'unbound', false),
+      (null, 'invalid_channel', '@old', true),
+      (null, 'invalid_channel', '-10042', true),
+      (null, 'outcome_unknown', '@old', true),
+      ('42', 'comment_failed', '@old', true),
     ]) {
       final failed = PublishStateMachine.applyTargetTransition(
         run,
@@ -270,7 +521,7 @@ void main() {
           status: id == null
               ? PublishTargetStatus.failed
               : PublishTargetStatus.partialFailed,
-          destinationId: '@old',
+          destinationId: destination,
           remotePostId: id,
           errorCode: error,
         ),
@@ -280,13 +531,14 @@ void main() {
         failed,
         group,
         now: later,
+        confirmUnknownOutcomes: true,
       );
-      expect(retry.targets[tg]!.destinationId, locked ? '@old' : null);
+      expect(retry.targets[tg]!.destinationId, locked ? destination : null);
       final preparing = PublishStateMachine.applyTargetTransition(
         retry,
         retry.targets[tg]!.copyWith(
           status: PublishTargetStatus.preparingMedia,
-          destinationId: '@old',
+          destinationId: destination,
         ),
         now: later,
       );
@@ -300,7 +552,7 @@ void main() {
         ),
         now: later,
       );
-      expect(done.targets[tg]!.destinationId, locked ? '@old' : '@fixed');
+      expect(done.targets[tg]!.destinationId, locked ? destination : '@fixed');
     }
   });
 
@@ -492,6 +744,68 @@ void main() {
       expect(secondRun.targets[ig]!.remotePostId, 'ig_99');
     },
   );
+
+  test('pin confirmation freezes the route and tier before cleanup', () async {
+    final group = post([pin]);
+    final run = PublishStateMachine.planInitialRun(
+      group,
+      runId: 'run',
+      now: start,
+      targetBindings: const {
+        pin: PublishTargetBinding(accountId: 'work', boardId: 'board'),
+      },
+    );
+    final engine = PublishEngine(
+      publishers: {
+        pin: _FakePublisher(pin, (job, cancel, progress) async {
+          if (job.targets[pin]!.attemptCount == 1) {
+            progress!(
+              PublishTargetStatus.publishing,
+              destinationId: 'work',
+              remotePostIds: ['p1'],
+              isSandbox: true,
+            );
+            throw StateError('cleanup failed');
+          }
+          progress!(
+            PublishTargetStatus.publishing,
+            destinationId: 'other',
+            remotePostIds: ['p2'],
+          );
+          return const PlatformPublishResult(
+            platform: pin,
+            status: PublishTargetStatus.published,
+            destinationId: 'other',
+            remotePostIds: ['p2', 'p3'],
+            isSandbox: false,
+          );
+        }),
+      },
+    );
+    Future<PublishRun> execute(PublishRun plan) => engine.execute(
+      run: plan,
+      group: group,
+      mediaItems: const [],
+      cancelToken: CancelToken(),
+    );
+    final failed = await execute(run);
+    expect(failed.targets[pin]!.status, PublishTargetStatus.partialFailed);
+    final retry = PublishStateMachine.planRetryFailed(
+      failed,
+      group,
+      now: later,
+    );
+    expect(retry.targets[pin]!.remotePostIds, ['p1']);
+    expect(retry.targets[pin]!.standardAccess, isFalse);
+    final target = (await execute(retry)).targets[pin]!;
+    expect(target.status, PublishTargetStatus.published);
+    expect(target.accountId, 'work');
+    expect(target.boardId, 'board');
+    expect(target.destinationId, 'work');
+    expect(target.remotePostIds, ['p1', 'p2', 'p3']);
+    expect(target.isSandbox, isTrue);
+    expect(target.standardAccess, isFalse);
+  });
 
   test(
     'multi-pin progress and final IDs survive failures and retries in order',

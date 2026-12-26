@@ -109,6 +109,7 @@ PublishJob _job({
   int count = 1,
   bool all = false,
   String? cover,
+  String? accountId,
   String board = 'board',
   String title = '  Coast  ',
   String caption = ' Sea ',
@@ -132,6 +133,7 @@ PublishJob _job({
       for (final kind in [PlatformKind.instagram, PlatformKind.pinterest])
         kind: PlatformDraft(
           platform: kind,
+          accountId: accountId,
           enabled: true,
           caption: caption,
           title: title,
@@ -169,6 +171,7 @@ void main() {
   final replies = <(int, JsonMap)>[];
   final progress = <(PublishTargetStatus, String?)>[];
   void Function(_Request)? onRequest;
+  Completer<HttpResponse>? holdResponse;
 
   void reply(JsonMap data, {int status = 200}) => replies.add((status, data));
   void ready() => reply({'status_code': 'FINISHED'});
@@ -178,11 +181,13 @@ void main() {
   }
 
   final confirmations = <(String?, List<String>)>[];
+  final tiers = <bool?>[];
   void report(
     PublishTargetStatus status, {
     String? detail,
-    String? remotePostId,
     String? destinationId,
+    String? remotePostId,
+    bool? isSandbox,
     List<String>? remotePostIds,
     String? remoteUrl,
     CommentDeliveryStatus? commentStatus,
@@ -190,6 +195,7 @@ void main() {
     progress.add((status, detail));
     if (remotePostIds != null) {
       confirmations.add((destinationId, remotePostIds));
+      tiers.add(isSandbox);
     }
   }
 
@@ -199,7 +205,9 @@ void main() {
     replies.clear();
     progress.clear();
     confirmations.clear();
+    tiers.clear();
     onRequest = null;
+    holdResponse = null;
     cancel = CancelToken();
     staging = _Staging(events);
     preparer = PublishMediaPreparer(
@@ -215,6 +223,11 @@ void main() {
       calls.add(call);
       events.add(call.route);
       onRequest?.call(call);
+      if (holdResponse case final pending?) {
+        holdResponse = null;
+        pending.complete(request.response);
+        return;
+      }
       final (status, data) = replies.isEmpty
           ? (500, <String, Object?>{})
           : replies.removeAt(0);
@@ -286,7 +299,177 @@ void main() {
     clock: () => _now,
   );
 
+  Future<PlatformPublishResult> publishTo(
+    PlatformPublisher publisher,
+    PublishJob job,
+    String expected,
+  ) async {
+    final destinations = <String?>[];
+    final result = await publisher.publish(
+      job,
+      CancelToken(),
+      onProgress:
+          (
+            status, {
+            detail,
+            destinationId,
+            remotePostId,
+            remoteUrl,
+            remotePostIds,
+            isSandbox,
+            commentStatus,
+          }) {
+            destinations.add(destinationId);
+          },
+    );
+    expect(result.status, PublishTargetStatus.published);
+    expect(result.destinationId, expected);
+    expect(destinations, isNotEmpty);
+    expect(destinations, everyElement(expected));
+    return result;
+  }
+
+  test('validation failures redact credentials in destination IDs', () async {
+    final publishers = [
+      instagram(user: 'user_$_access'),
+      pinterest(
+        config: PinterestPublisherConfig(
+          accountId: 'user_$_secret',
+          appSecret: _secret,
+          accessToken: _access,
+        ),
+      ),
+    ];
+    for (final publisher in publishers) {
+      final result = await publisher.publish(_job(count: 0), cancel);
+      expect(result.status, PublishTargetStatus.failed);
+      expect(result.destinationId, 'user_[REDACTED]');
+    }
+    expect(calls, isEmpty);
+  });
+
+  test(
+    'identical credentials and generations stay isolated across accounts',
+    () async {
+      onRequest = (_) => reply({'access_token': randomHexToken(16)});
+      final ig = instagram();
+      final pin = pinterest();
+      final results = await Future.wait([
+        for (final id in ['one', 'two', 'one'])
+          ig
+              .refreshAccessToken(
+                InstagramPublisherConfig(accountId: id, accessToken: _access),
+              )
+              .then((value) => value.accessToken),
+        for (final id in ['one', 'two', 'one'])
+          pin
+              .refreshAccessToken(
+                PinterestPublisherConfig(
+                  accountId: id,
+                  appId: 'app',
+                  appSecret: _secret,
+                  refreshToken: _refresh,
+                ),
+              )
+              .then((value) => value.accessToken),
+      ]);
+      expect(calls, hasLength(4));
+      expect(results.toSet(), hasLength(4));
+      expect(results[0] == results[2], isTrue);
+      expect(results[3] == results[5], isTrue);
+    },
+  );
+
+  for (final kind in [PlatformKind.instagram, PlatformKind.pinterest]) {
+    for (final cancelBoth in [false, true]) {
+      test('$kind shared refresh cancellation (all: $cancelBoth)', () async {
+        const timeout = Duration(seconds: 3);
+        final ig = instagram();
+        final pin = pinterest();
+        Future<String> refresh(CancelToken token) async {
+          if (kind == PlatformKind.instagram) {
+            return (await ig.refreshAccessToken(
+              InstagramPublisherConfig(accessToken: _access),
+              cancelToken: token,
+            )).accessToken;
+          }
+          return (await pin.refreshAccessToken(
+            _credentials(),
+            cancelToken: token,
+          )).accessToken;
+        }
+
+        final cancelled = throwsA(
+          predicate<Object>((error) => error.toString() == 'Publish cancelled'),
+        );
+        await expectLater(refresh(CancelToken()..cancel()), cancelled);
+        final pending = holdResponse = Completer<HttpResponse>();
+        final other = CancelToken();
+        final first = refresh(cancel);
+        final second = refresh(other);
+        final response = await pending.future.timeout(timeout);
+        final firstCancelled = expectLater(first, cancelled);
+        cancel.cancel();
+        await firstCancelled.timeout(timeout);
+
+        if (cancelBoth) {
+          // Observe the TCP disconnect while the server is still withholding a reply.
+          final socket = await response.detachSocket(writeHeaders: false);
+          addTearDown(socket.destroy);
+          final disconnected = socket.drain<void>();
+          final secondCancelled = expectLater(second, cancelled);
+          other.cancel();
+          await secondCancelled.timeout(timeout);
+          await disconnected.timeout(timeout);
+        } else {
+          response.write(jsonEncode({'access_token': _newAccess}));
+          await response.close();
+          expect(await second.timeout(timeout) == _newAccess, isTrue);
+        }
+        expect(calls, hasLength(1));
+        reply({'access_token': _access});
+        expect(await refresh(CancelToken()) == _access, isTrue);
+      });
+    }
+  }
+
   group('Instagram', () {
+    test(
+      'rejects a changed Instagram user or login mode before preparation',
+      () async {
+        const ig = PlatformKind.instagram;
+        final job = _job();
+        for (final (address, mode) in [
+          ('other', null),
+          (null, unified),
+          ('user', unified),
+        ]) {
+          final result = await instagram().publish(
+            PublishJob(
+              runId: job.runId,
+              group: job.group,
+              mediaItems: job.mediaItems,
+              targets: {
+                ig: PublishTargetState(
+                  platform: ig,
+                  updatedAt: _now,
+                  status: PublishTargetStatus.queued,
+                  destinationAddress: address,
+                  instagramAuthMode: mode,
+                ),
+              },
+            ),
+            cancel,
+            onProgress: report,
+          );
+          expect(result.status, PublishTargetStatus.failed);
+          expect(result.errorCode, 'ig_target_account_mismatch');
+          _expectSafe(result.errorMessageSafe);
+        }
+        expect(progress, isEmpty);
+        expect(events, isEmpty);
+      },
+    );
     test('both constructors reject untrusted Graph and refresh endpoints', () {
       final config = InstagramPublisherConfig(accessToken: _access);
       void reject({Uri? apiBase, Uri? facebookApiBase, Uri? refreshApiBase}) {
@@ -538,6 +721,90 @@ void main() {
       );
     }
 
+    test('replacing a token starts a separate in-flight refresh', () async {
+      final publisher = instagram();
+      onRequest = (call) {
+        final old = call.uri.queryParameters['access_token'];
+        reply({'access_token': old == _access ? _newAccess : _rotated});
+      };
+      final results = await Future.wait([
+        for (final token in [_access, _refresh, ' $_access '])
+          publisher.refreshAccessToken(
+            InstagramPublisherConfig(accessToken: token, accountId: 'ig'),
+          ),
+      ]);
+      expect(calls, hasLength(2));
+      expect(results.first.accessToken == _newAccess, isTrue);
+      expect(results[1].accessToken == _rotated, isTrue);
+      expect(results.last.accessToken == _newAccess, isTrue);
+    });
+
+    test(
+      'job configs isolate concurrent refreshes and coalesce the same account',
+      () async {
+        final tokens = {'a': _access, 'b': _refresh};
+        final renewed = {'a': _newAccess, 'b': _rotated};
+        final saved = <String>[];
+        final publisher = InstagramPublisher.dynamic(
+          configProvider: () => throw StateError('Expected job config'),
+          configForJob: (job) async {
+            final id = job.group.drafts[PlatformKind.instagram]!.accountId!;
+            return InstagramPublisherConfig(
+              accountId: id,
+              accessToken: tokens[id]!,
+              tokenExpiresAt: _now,
+              userId: 'user_$id',
+            );
+          },
+          apiBase: base,
+          refreshApiBase: base,
+          stagingProviderFactory: () => _Staging(events),
+          mediaPreparer: preparer,
+          clock: () => _now,
+          onAccountTokenRefreshed: (id, token, expiry) async {
+            if (token == renewed[id] &&
+                expiry == _now.add(const Duration(hours: 1))) {
+              saved.add(id);
+            }
+          },
+          onTokenRefreshed: (_, _) async => saved.add('legacy'),
+        );
+        onRequest = (call) {
+          if (call.uri.path == '/refresh_access_token') {
+            final old = call.uri.queryParameters['access_token'];
+            final id = tokens.keys.singleWhere((id) => tokens[id] == old);
+            reply({'access_token': renewed[id], 'expires_in': 3600});
+            return;
+          }
+          final id = call.uri.pathSegments.first.split('_').last;
+          call.expectBearer(renewed[id]!);
+          switch (call.uri.pathSegments.last) {
+            case 'media':
+              reply({'id': 'container_$id'});
+            case 'media_publish':
+              expect(call.form['creation_id'], 'container_$id');
+              reply({'id': 'post_$id'});
+            default:
+              ready();
+          }
+        };
+        final results = await Future.wait([
+          for (final id in ['a', 'b', 'a'])
+            publishTo(publisher, _job(accountId: id), id),
+        ]);
+        expect(results.map((r) => r.remotePostId), [
+          'post_a',
+          'post_b',
+          'post_a',
+        ]);
+        expect(
+          calls.where((r) => r.uri.path == '/refresh_access_token'),
+          hasLength(2),
+        );
+        expect(saved, unorderedEquals(['a', 'b']));
+      },
+    );
+
     test('a confirmed ID cannot be published twice', () async {
       final job = _job();
       final retry = PublishJob(
@@ -550,6 +817,8 @@ void main() {
             status: PublishTargetStatus.queued,
             remotePostId: 'published',
             destinationId: 'original_user',
+            destinationAddress: 'user',
+            instagramAuthMode: InstagramAuthMode.instagramLogin,
             updatedAt: _now,
           ),
         },
@@ -902,6 +1171,197 @@ void main() {
   });
 
   group('Pinterest', () {
+    test(
+      'a failed rotated pair save stops publishing before pin creation',
+      () async {
+        reply({'access_token': _newAccess, 'refresh_token': _rotated});
+        var attempted = false;
+        final result = await pinterest(
+          config: PinterestPublisherConfig(
+            appId: 'app',
+            appSecret: _secret,
+            refreshToken: _refresh,
+            onTokenRefreshed:
+                ({required accessToken, refreshToken, expiresAt}) async {
+                  attempted =
+                      accessToken == _newAccess && refreshToken == _rotated;
+                  throw StateError(_echo);
+                },
+          ),
+        ).publish(_job(), cancel);
+        expect(attempted, isTrue);
+        expect(result.status, PublishTargetStatus.failed);
+        expect(result.errorCode, 'pin_token_persistence_failed');
+        _expectSafe(result.errorMessageSafe);
+        expect(calls.single.uri.path, endsWith('/oauth/token'));
+      },
+    );
+    test('refreshes only coalesce for the same credentials and tier', () async {
+      final publisher = pinterest();
+      PinterestPublisherConfig config({
+        String? access,
+        String? refresh,
+        String appId = 'app',
+        bool standard = false,
+      }) => PinterestPublisherConfig(
+        accountId: 'pin',
+        appId: appId,
+        appSecret: _secret,
+        refreshToken: refresh ?? _refresh,
+        accessToken: access ?? _access,
+        standardAccess: standard,
+      );
+      onRequest = (_) => reply({'access_token': randomHexToken(16)});
+      final results = await Future.wait([
+        for (final credentials in [
+          config(),
+          config(access: _newAccess),
+          config(refresh: _rotated),
+          config(appId: 'other'),
+          config(standard: true),
+          config(refresh: ' $_refresh '),
+        ])
+          publisher.refreshAccessToken(credentials),
+      ]);
+      expect(calls, hasLength(5));
+      expect(
+        calls.where((r) => r.route == 'POST /live/v5/oauth/token'),
+        hasLength(1),
+      );
+      expect(results.map((r) => r.accessToken).toSet().length, 5);
+      expect(results.first.accessToken == results.last.accessToken, isTrue);
+    });
+
+    test('listBoards routes and tags trial and standard accounts', () async {
+      final publisher = PinterestPublisher.dynamic(
+        configProvider: () => throw StateError('Expected account config'),
+        configForAccount: (id) async => PinterestPublisherConfig(
+          accountId: id == 'pin_std' ? ' pin_std ' : '',
+          standardAccess: id == 'pin_std',
+          accessToken: id == 'pin_std' ? _access : _newAccess,
+        ),
+        liveApiBase: base.resolve('/live'),
+        sandboxApiBase: base.resolve('/sandbox'),
+      );
+      for (final (id, tier, token) in [
+        ('pin_trial', 'sandbox', _newAccess),
+        ('pin_std', 'live', _access),
+      ]) {
+        reply({
+          'items': [
+            {'id': 'board', 'name': 'Sea'},
+          ],
+        });
+        final boards = await publisher.listBoards(accountId: id);
+        expect(boards.single.accountId, id);
+        expect(calls.last.route, 'GET /$tier/boards');
+        calls.last.expectBearer(token);
+      }
+    });
+
+    test(
+      'retry target overrides draft during concurrent account refreshes',
+      () async {
+        const kind = PlatformKind.pinterest;
+        final job = _job(accountId: 'pin_trial', board: 'trial');
+        final edited = _job(
+          accountId: 'pin_trial',
+          board: 'edited',
+          count: 2,
+          all: true,
+        );
+        final retry = PublishJob(
+          runId: edited.runId,
+          group: edited.group,
+          mediaItems: edited.mediaItems,
+          targets: {
+            kind: PublishTargetState(
+              platform: kind,
+              accountId: 'pin_std',
+              boardId: ' standard ',
+              standardAccess: true,
+              status: PublishTargetStatus.queued,
+              remotePostIds: const ['first'],
+              updatedAt: _now,
+            ),
+          },
+        );
+        final refresh = {'pin_trial': _refresh, 'pin_std': randomHexToken(16)};
+        final renewed = {
+          'pin_trial': _newAccess,
+          'pin_std': randomHexToken(16),
+        };
+        final rotated = {'pin_trial': _rotated, 'pin_std': randomHexToken(16)};
+        final saved = <String>[];
+        final bothRefreshing = Completer<void>();
+        final publisher = PinterestPublisher.dynamic(
+          configProvider: () => throw StateError('Expected account config'),
+          configForAccount: (id) => PinterestPublisherConfig(
+            accountId: id!,
+            appId: 'app',
+            appSecret: _secret,
+            refreshToken: refresh[id]!,
+          ),
+          liveApiBase: base.resolve('/live'),
+          sandboxApiBase: base.resolve('/sandbox'),
+          clock: () => _now,
+          mediaPreparer: preparer,
+          onAccountTokenRefreshed:
+              ({
+                required accountId,
+                required accessToken,
+                refreshToken,
+                expiresAt,
+              }) async {
+                if (accessToken == renewed[accountId] &&
+                    refreshToken == rotated[accountId] &&
+                    expiresAt == _now.add(const Duration(hours: 1))) {
+                  saved.add(accountId);
+                }
+                if (saved.length == 2) bothRefreshing.complete();
+                await bothRefreshing.future.timeout(const Duration(seconds: 3));
+              },
+          onTokenRefreshed:
+              ({required accessToken, refreshToken, expiresAt}) async =>
+                  saved.add('legacy'),
+        );
+        onRequest = (call) {
+          final live = call.uri.pathSegments.first == 'live';
+          final id = live ? 'pin_std' : 'pin_trial';
+          if (call.uri.path.endsWith('/oauth/token')) {
+            expect(call.form['refresh_token'] == refresh[id], isTrue);
+            reply({
+              'access_token': renewed[id],
+              'refresh_token': rotated[id],
+              'expires_in': 3600,
+            });
+          } else {
+            call.expectBearer(renewed[id]!);
+            expect(call.json['board_id'], live ? 'standard' : 'trial');
+            reply({'id': id});
+          }
+        };
+        final results = await Future.wait([
+          publishTo(publisher, job, 'pin_trial'),
+          publishTo(publisher, retry, 'pin_std'),
+        ]);
+        expect(results.map((r) => r.remotePostId), [
+          'pin_trial',
+          'first,pin_std',
+        ]);
+        expect(
+          calls.map((r) => r.route),
+          unorderedEquals([
+            'POST /sandbox/oauth/token',
+            'POST /live/oauth/token',
+            'POST /sandbox/pins',
+            'POST /live/pins',
+          ]),
+        );
+        expect(saved, unorderedEquals(['pin_trial', 'pin_std']));
+      },
+    );
+
     test('staging failure disposes the provider and prepared file', () async {
       staging.failAt = 1;
       final result = await pinterest(
@@ -1001,71 +1461,69 @@ void main() {
       },
     );
 
-    test(
-      'boards retry the bookmarked page with rotated OAuth credentials',
-      () async {
-        reply({
-          'items': [
-            {
-              'id': '1',
-              'name': 'Sea',
-              'description': 'Blue',
-              'privacy': 'PUBLIC',
-            },
-          ],
-          'bookmark': 'next+/=',
-        });
-        reply({'message': _echo}, status: 401);
-        reply({
-          'access_token': _newAccess,
-          'refresh_token': _rotated,
-          'expires_in': 3600,
-        });
-        reply({
-          'items': [
-            {'id': '2', 'name': 'Snow'},
-          ],
-          'bookmark': null,
-        });
-        final saved = <DateTime?>[];
-        final boards = await pinterest(
-          config: _credentials(),
-          refreshed: ({required accessToken, refreshToken, expiresAt}) async {
-            if (accessToken == _newAccess && refreshToken == _rotated) {
-              saved.add(expiresAt);
-            }
+    test('boards deduplicate overlapping pages after an OAuth retry', () async {
+      reply({
+        'items': [
+          {
+            'id': '1',
+            'name': 'Sea',
+            'description': 'Blue',
+            'privacy': 'PUBLIC',
           },
-        ).listBoards(cancelToken: cancel);
-        expect(saved, [_now.add(const Duration(hours: 1))]);
-        expect(boards, const [
-          PinterestBoard(
-            id: '1',
-            name: 'Sea',
-            description: 'Blue',
-            privacy: 'PUBLIC',
-          ),
-          PinterestBoard(id: '2', name: 'Snow'),
-        ]);
-        expect(calls.map((r) => r.route), [
-          'GET /sandbox/v5/boards',
-          'GET /sandbox/v5/boards',
-          'POST /sandbox/v5/oauth/token',
-          'GET /sandbox/v5/boards',
-        ]);
-        expect(calls.first.uri.queryParameters, {'page_size': '100'});
-        expect(calls[1].uri.queryParameters, {
-          'page_size': '100',
-          'bookmark': 'next+/=',
-        });
-        expect(calls[1].uri, calls.last.uri);
-        calls.first.expectBearer(_access);
-        calls[1].expectBearer(_access);
-        expect(calls[2].auth == 'Basic $_basic', isTrue);
-        expect(calls[2].form['grant_type'], 'refresh_token');
-        expect(calls[2].form['refresh_token'] == _refresh, isTrue);
-        calls.last.expectBearer(_newAccess);
-      },
-    );
+        ],
+        'bookmark': 'next+/=',
+      });
+      reply({'message': _echo}, status: 401);
+      reply({
+        'access_token': _newAccess,
+        'refresh_token': _rotated,
+        'expires_in': 3600,
+      });
+      reply({
+        'items': [
+          {'id': '1', 'name': 'Duplicate'},
+          {'id': '2', 'name': 'Snow'},
+        ],
+        'bookmark': null,
+      });
+      final saved = <DateTime?>[];
+      final boards = await pinterest(
+        config: _credentials(),
+        refreshed: ({required accessToken, refreshToken, expiresAt}) async {
+          if (accessToken == _newAccess && refreshToken == _rotated) {
+            saved.add(expiresAt);
+          }
+        },
+      ).listBoards(cancelToken: cancel);
+      expect(saved, [_now.add(const Duration(hours: 1))]);
+      expect(boards, const [
+        PinterestBoard(
+          id: '1',
+          name: 'Sea',
+          description: 'Blue',
+          privacy: 'PUBLIC',
+        ),
+        PinterestBoard(id: '2', name: 'Snow'),
+      ]);
+      expect(calls.map((r) => r.route), [
+        'GET /sandbox/v5/boards',
+        'GET /sandbox/v5/boards',
+        'POST /sandbox/v5/oauth/token',
+        'GET /sandbox/v5/boards',
+      ]);
+      expect(calls.first.uri.queryParameters, {'page_size': '100'});
+      expect(calls[1].uri.queryParameters, {
+        'page_size': '100',
+        'bookmark': 'next+/=',
+      });
+      expect(calls[1].uri, calls.last.uri);
+      calls.first.expectBearer(_access);
+      calls[1].expectBearer(_access);
+      expect(calls[2].auth == 'Basic $_basic', isTrue);
+      expect(calls[2].form['grant_type'], 'refresh_token');
+      expect(calls[2].form['refresh_token'] == _refresh, isTrue);
+      calls.last.expectBearer(_newAccess);
+    });
 
     test(
       'boards stop on repeated bookmarks or page cap and redact secrets',
@@ -1176,6 +1634,7 @@ void main() {
             PublishTargetStatus.publishing,
             'pin_published_trial',
           ));
+          expect(tiers.single, isTrue);
           expect(confirmations.single.$1, 'board');
           expect(confirmations.single.$2, ['pin_1']);
         } finally {
@@ -1219,6 +1678,7 @@ void main() {
         ['p1', 'p2'],
       ]);
       expect(result.remotePostId, 'p1,p2');
+      expect(tiers, [false, false]);
       expect(result.remotePostIds, ['p1', 'p2']);
       expect(result.destinationId, 'board');
     });
@@ -1329,7 +1789,9 @@ void main() {
           failing.refreshAccessToken(_credentials()),
           throwsA(
             predicate<Object>(
-              (e) => e.toString() == 'Pinterest token refresh failed',
+              (e) =>
+                  e.toString() ==
+                  'Could not save refreshed Pinterest credentials',
             ),
           ),
         );

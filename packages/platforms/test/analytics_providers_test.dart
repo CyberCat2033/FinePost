@@ -15,6 +15,8 @@ final _echo = '$_access $_newAccess $_refresh $_secret $_bot';
 
 AnalyticsFetchRequest _request(
   PlatformKind kind, {
+  String? accountId,
+  String? address,
   String? destination,
   bool? isSandbox,
   String? detail,
@@ -27,6 +29,7 @@ AnalyticsFetchRequest _request(
     platform: kind,
     status: PublishTargetStatus.published,
     destinationId: destination,
+    destinationAddress: address,
     isSandbox: isSandbox,
     detail: detail,
     remotePostId: legacy,
@@ -35,6 +38,7 @@ AnalyticsFetchRequest _request(
     updatedAt: _now,
   );
   return AnalyticsFetchRequest(
+    accountId: accountId,
     run: PublishRun(
       id: 'run',
       groupId: 'group',
@@ -147,7 +151,7 @@ void main() {
           final coordinator = InstagramRefreshCoordinator();
           InstagramPublisherConfig config(int generation) =>
               InstagramPublisherConfig(
-                accessToken: generation == 1 ? _access : _newAccess,
+                accessToken: _access,
                 tokenExpiresAt: _now,
                 credentialGeneration: generation,
                 onTokenRefreshed: (token, _) => save(generation, token),
@@ -173,7 +177,7 @@ void main() {
           final coordinator = PinterestRefreshCoordinator();
           PinterestPublisherConfig config(int generation) =>
               PinterestPublisherConfig(
-                refreshToken: generation == 1 ? _refresh : _newAccess,
+                refreshToken: _refresh,
                 appId: 'app',
                 appSecret: _secret,
                 standardAccess: true,
@@ -236,6 +240,36 @@ void main() {
     );
   }
 
+  test('a deleted account never falls back to default credentials', () async {
+    for (final provider in <PlatformAnalyticsProvider>[
+      TelegramAnalyticsProvider(
+        config: TelegramPublisherConfig(botToken: _bot),
+        resolveConfig: (_) async => null,
+        apiBase: base,
+      ),
+      InstagramAnalyticsProvider(
+        config: InstagramPublisherConfig(accessToken: _access),
+        resolveConfig: (_) => null,
+        graphBaseUri: base,
+      ),
+      PinterestAnalyticsProvider(
+        config: PinterestPublisherConfig(
+          accessToken: _access,
+          standardAccess: true,
+        ),
+        resolveConfig: (_) async => null,
+        apiBaseUri: base,
+      ),
+    ]) {
+      final result = await provider.fetchMetrics(
+        _request(provider.kind, accountId: 'deleted', destination: '-1001'),
+        cancel,
+      );
+      expect(result.errorCode, 'analytics_config_missing');
+    }
+    expect(calls, isEmpty);
+  });
+
   group('Telegram', () {
     late HttpServer embed;
     late TelegramAnalyticsProvider provider;
@@ -269,6 +303,34 @@ void main() {
       );
     });
     tearDown(() => embed.close(force: true));
+
+    test('resolves the bot and uses the saved channel address', () async {
+      final bots = {'one': _bot, 'two': 'mock:${randomHexToken(16)}'};
+      final adapter = TelegramAnalyticsProvider.dynamic(
+        configProvider: () => fail('unexpected default bot'),
+        resolveConfig: (id) async =>
+            TelegramPublisherConfig(botToken: bots[id]!, channelId: '-1002'),
+        apiBase: base,
+      );
+      for (final bot in bots.entries) {
+        reply(count);
+        final result = await adapter.fetchMetrics(
+          _request(
+            kind,
+            accountId: bot.key,
+            destination: 'local',
+            address: '-1001',
+          ),
+          cancel,
+        );
+        expect(result.subscribers, 123);
+        expect(
+          calls.last.uri.path == '/bot${bot.value}/getChatMemberCount',
+          isTrue,
+        );
+        expect(jsonDecode(bodies.last), {'chat_id': '-1001'});
+      }
+    });
 
     for (final entry in {
       '482': 482,
@@ -451,6 +513,56 @@ void main() {
       clock: () => _now,
     );
 
+    test(
+      'concurrent accounts keep their Graph origin and bearer token',
+      () async {
+        final adapter = InstagramAnalyticsProvider.dynamic(
+          configProvider: () => fail('unexpected default account'),
+          resolveConfig: (id) async => switch (id) {
+            'login' => InstagramPublisherConfig(accessToken: _access),
+            'suat' => InstagramPublisherConfig(
+              accessToken: _newAccess,
+              authMode: InstagramAuthMode.facebookBusinessSystemUser,
+              tokenExpiresAt: _now,
+            ),
+            _ => null,
+          },
+          graphBaseUri: base.resolve('/instagram/v22.0'),
+          facebookGraphBaseUri: base.resolve('/facebook/v22.0'),
+          clock: () => _now,
+        );
+        for (var i = 0; i < 4; i++) {
+          reply({...post, 'data': <Object?>[]});
+        }
+        final results = await Future.wait([
+          for (final id in ['login', 'suat'])
+            adapter.fetchMetrics(
+              _request(kind, accountId: id, ids: [id]),
+              cancel,
+            ),
+        ]);
+        expect(results.map((result) => result.likes), [17, 17]);
+        expect(
+          calls.map((call) => call.uri.path),
+          unorderedEquals([
+            '/instagram/v22.0/login',
+            '/instagram/v22.0/login/insights',
+            '/facebook/v22.0/suat',
+            '/facebook/v22.0/suat/insights',
+          ]),
+        );
+        for (final call in calls) {
+          final token = call.uri.path.startsWith('/facebook/')
+              ? _newAccess
+              : _access;
+          expect(
+            call.headers.value('authorization') == 'Bearer $token',
+            isTrue,
+          );
+        }
+      },
+    );
+
     for (final (insights, status, code, expected) in [
       (false, 400, 190, 'ig_token_revoked'),
       (false, 400, '190', 'ig_token_revoked'),
@@ -497,6 +609,33 @@ void main() {
             expect(result.errorCode, expected);
             expect(result.hasAnyMetric, isFalse);
           }
+        },
+      );
+    }
+
+    for (final (code, subcode, expected) in [
+      ('100', '33', 'ig_account_not_accessible'),
+      ('17', null, 'ig_rate_limited'),
+    ]) {
+      test(
+        'Unified Login preserves $expected without Graph messages',
+        () async {
+          reply(post);
+          reply({
+            'error': {'code': code, 'error_subcode': subcode, 'message': _echo},
+          }, status: 400);
+          final adapter = InstagramAnalyticsProvider(
+            config: InstagramPublisherConfig(
+              accessToken: _access,
+              authMode: InstagramAuthMode.facebookBusinessSystemUser,
+            ),
+            facebookGraphBaseUri: base,
+          );
+          final result = await adapter.fetchMetrics(_request(kind), cancel);
+          expect(result.availability, MetricAvailability.failed);
+          expect(result.errorCode, expected);
+          expect(result.noteSafe, expected);
+          _safe(result);
         },
       );
     }
@@ -699,6 +838,36 @@ void main() {
       clock: () => _now,
       onTokenRefreshed: refreshed,
     );
+
+    test('resolves the Pinterest account before choosing its tier', () async {
+      final adapter = PinterestAnalyticsProvider.dynamic(
+        configProvider: () => fail('unexpected default account'),
+        resolveConfig: (id) async => PinterestPublisherConfig(
+          accountId: id!,
+          accessToken: id == 'live' ? _access : _newAccess,
+          standardAccess: id == 'live',
+        ),
+        apiBaseUri: base,
+        sandboxApiBaseUri: base.resolve('/sandbox'),
+      );
+      final trial = await adapter.fetchMetrics(
+        _request(kind, accountId: 'trial'),
+        cancel,
+      );
+      expect(trial.availability, MetricAvailability.sandbox);
+      expect(calls, isEmpty);
+      reply(summary);
+      final live = await adapter.fetchMetrics(
+        _request(kind, accountId: 'live'),
+        cancel,
+      );
+      expect(live.views, 12);
+      expect(calls.single.uri.path, '/v5/pins/42/analytics');
+      expect(
+        calls.single.headers.value('authorization') == 'Bearer $_access',
+        isTrue,
+      );
+    });
 
     test('trial/sandbox returns no metrics without network access', () async {
       final adapter = PinterestAnalyticsProvider.dynamic(

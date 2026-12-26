@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../../state/history_controller.dart';
 import '../../state/studio_view_model.dart';
+import '../dialogs/retry_dialog.dart';
 import '../l10n_helpers.dart';
 import '../studio/media_thumbnail_image.dart';
 import 'history_lightbox_dialog.dart';
@@ -132,7 +133,11 @@ class HistoryInspectorDrawer extends StatelessWidget {
                         ),
                         if (run.targets.values.any((t) => t.status.canRetry))
                           OutlinedButton(
-                            onPressed: () => viewModel.retryHistoryRun(run.id),
+                            onPressed: () => retryFailed(
+                              context,
+                              viewModel,
+                              historyRun: run,
+                            ),
                             child: Text(l.historyRetry),
                           ),
                       ],
@@ -332,6 +337,8 @@ class _SnapshotCard extends StatelessWidget {
                 : l.historyAttempt,
             style: context.textTheme.titleSmall,
           ),
+          if (historyDestination(l, target, draft) case final destination?)
+            Text(destination, style: context.textTheme.labelLarge),
           if (legacy)
             Text(
               run.photoCount == 0
@@ -553,7 +560,7 @@ class _PlatformMetrics extends StatelessWidget {
     final error = [
       if (target.status.canRetry) ...[
         ?target.errorCode,
-        ?target.errorMessageSafe,
+        ?publishErrorMessage(l, target.errorCode) ?? target.errorMessageSafe,
       ],
       if (availability == MetricAvailability.failed)
         historyAnalyticsMessage(

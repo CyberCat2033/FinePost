@@ -223,9 +223,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get optionExifToAi => 'Camera EXIF → AI';
 
   @override
-  String get localAiLabel => 'Local AI';
-
-  @override
   String get aiStyleSemantics => 'AI style';
 
   @override
@@ -326,6 +323,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actionPublish => 'Publish';
 
   @override
+  String get igTargetAccountMismatch =>
+      'The Instagram account ID or login method has changed. Restore the original account and login method to retry.';
+
+  @override
+  String get pinTokenPersistenceFailed =>
+      'Could not save refreshed Pinterest credentials. Check the vault and reconnect Pinterest before retrying.';
+
+  @override
+  String get ambiguousLegacyTarget =>
+      'The original account could not be identified. Check your accounts and publish as a new post.';
+
+  @override
+  String get unknownOutcomeTitle => 'Publication status unknown';
+
+  @override
+  String get unknownOutcomeWarning =>
+      'The request timed out. The post may already be live. Check the platform before retrying to avoid a duplicate.';
+
+  @override
+  String get retryAnyway => 'Retry anyway';
+
+  @override
+  String get retryDestination => 'Retry destination';
+
+  @override
+  String get unknownDestination => 'Unknown destination';
+
+  @override
   String get actionRetryFailedOnly => 'Retry Failed Only';
 
   @override
@@ -364,9 +389,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get previewAccountStudio => 'FinePost Studio';
-
-  @override
-  String get previewAccountIgHandle => 'finepost_studio';
 
   @override
   String get previewPublicChannel => 'Public channel';
@@ -683,19 +705,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get historyShortcutMove => 'History · Select next or previous post';
 
   @override
-  String get historyTitle => 'Publish History & Duplicate Guard Index';
-
-  @override
-  String historyMeta(int count, String date) {
-    return '$count photos · $date';
-  }
-
-  @override
-  String historyMetaTextOnly(String date) {
-    return 'Text post · $date';
-  }
-
-  @override
   String get historyTargetTg => 'TG';
 
   @override
@@ -810,9 +819,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Detected when you test the channel connection';
 
   @override
-  String get settingsIgSectionTitle => 'Instagram';
-
-  @override
   String get settingsIgAuthModeLabel => 'Instagram API mode';
 
   @override
@@ -887,9 +893,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String igConnectedUnified(String username) {
     return '@$username connected via Unified Login';
   }
-
-  @override
-  String get settingsPinSectionTitle => 'Pinterest';
 
   @override
   String get settingsPinAppIdLabel => 'Pinterest app ID';
@@ -999,19 +1002,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsAiFootNote =>
       'Auto-grouping runs locally on CPU via quantized SigLIP ONNX (~45 ms/photo, never wakes dGPU).';
-
-  @override
-  String get settingsPlatformsTitle =>
-      'Connected Platforms (Encrypted Keyring)';
-
-  @override
-  String get settingsPlatformTgRow => 'Telegram Bot + Discussion Group';
-
-  @override
-  String get settingsPlatformIgRow => 'Instagram Login API (60d auto-refresh)';
-
-  @override
-  String get settingsPlatformPinRow => 'Pinterest API v5';
 
   @override
   String get settingsStatusConnected => 'Connected';
@@ -1369,4 +1359,205 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsBrightnessSemantics => 'Theme brightness';
+
+  @override
+  String presetPillLabel(String name) {
+    return '$name';
+  }
+
+  @override
+  String get presetCustomLabel => 'Custom';
+
+  @override
+  String get presetNoPresets => 'No presets';
+
+  @override
+  String get presetTooltip => 'Switch account preset';
+
+  @override
+  String get presetDefaultSection => 'Default for new posts';
+
+  @override
+  String get presetApplyToPost => 'Apply to current post';
+
+  @override
+  String get presetManageAccounts => 'Manage accounts…';
+
+  @override
+  String routingTargetTooltip(String platform, String target) {
+    return '$platform: $target';
+  }
+
+  @override
+  String get routingNoAccount => 'Not set';
+
+  @override
+  String get routingNoChannel => 'No channel';
+
+  @override
+  String get routingManageChannels => 'Manage channels…';
+
+  @override
+  String get routingManageAccounts => 'Manage accounts…';
+
+  @override
+  String routingBotGroupLabel(String bot) {
+    return 'Bot · $bot';
+  }
+
+  @override
+  String get routingDiscussionLinked => 'Discussion linked';
+
+  @override
+  String get routingNoDiscussion => 'No discussion group';
+
+  @override
+  String get routingNoDiscussionOriginalsWarning =>
+      'Selected channel has no linked discussion group — originals cannot be posted to comments.';
+
+  @override
+  String get routingSwitchDestinationTooltip => 'Switch destination';
+
+  @override
+  String get routingTrialBadge => 'Trial';
+
+  @override
+  String get routingStandardBadge => 'Standard';
+
+  @override
+  String duplicateSameDestinationNote(String destination) {
+    return 'Already posted to $destination';
+  }
+
+  @override
+  String duplicateOtherDestinationNote(String destination) {
+    return 'Posted earlier to $destination — clear for current target';
+  }
+
+  @override
+  String get settingsAccountsTitle => 'Accounts & Channels';
+
+  @override
+  String get settingsPresetsTitle => 'Quick Presets';
+
+  @override
+  String get settingsPresetsEmpty =>
+      'No presets yet. Combine a Telegram channel, Instagram and Pinterest account for 1-click switching.';
+
+  @override
+  String get actionAddPreset => 'New preset';
+
+  @override
+  String get actionEditPreset => 'Edit';
+
+  @override
+  String get actionDeletePreset => 'Delete';
+
+  @override
+  String get presetNameLabel => 'Preset name';
+
+  @override
+  String get presetTelegramChannelLabel => 'Telegram channel';
+
+  @override
+  String get presetInstagramAccountLabel => 'Instagram account';
+
+  @override
+  String get presetPinterestAccountLabel => 'Pinterest account';
+
+  @override
+  String get presetNoneOption => 'None (keep default)';
+
+  @override
+  String get settingsTgBotsTitle => 'Telegram bots & channels';
+
+  @override
+  String get actionAddTgBot => 'Add bot';
+
+  @override
+  String get actionAddTgChannel => 'Add channel';
+
+  @override
+  String get settingsBotNameLabel => 'Bot label';
+
+  @override
+  String get settingsChannelNameLabel => 'Channel label';
+
+  @override
+  String get actionVerifyChannel => 'Verify channel';
+
+  @override
+  String get actionSetDefault => 'Set default';
+
+  @override
+  String get badgeDefault => 'Default';
+
+  @override
+  String get actionDeleteAccount => 'Delete';
+
+  @override
+  String get settingsNoTgChannels => 'No channels added under this bot yet.';
+
+  @override
+  String get settingsIgAccountsTitle => 'Instagram accounts';
+
+  @override
+  String get actionAddIgAccount => 'Add account';
+
+  @override
+  String get settingsPinAccountsTitle => 'Pinterest accounts';
+
+  @override
+  String get actionAddPinAccount => 'Add account';
+
+  @override
+  String get settingsAccountLabelField => 'Account label';
+
+  @override
+  String get settingsConfirmDeleteAccountTitle => 'Delete account?';
+
+  @override
+  String settingsConfirmDeleteBotBody(int count) {
+    return 'This bot has $count linked channels that will also be removed, and its token will be cleared from the Vault.';
+  }
+
+  @override
+  String get settingsConfirmDeleteAccountBody =>
+      'Saved credentials for this account will be cleared from the Vault.';
+
+  @override
+  String get actionConfirmDelete => 'Delete';
+
+  @override
+  String get noticeAccountAdded => 'Account added';
+
+  @override
+  String get noticeAccountDeleted => 'Account removed';
+
+  @override
+  String get noticeTelegramChannelAdded => 'Telegram channel added';
+
+  @override
+  String get noticeTelegramChannelDeleted => 'Telegram channel removed';
+
+  @override
+  String get noticePresetSaved => 'Preset saved';
+
+  @override
+  String get noticePresetDeleted => 'Preset removed';
+
+  @override
+  String noticePresetApplied(String name) {
+    return 'Applied preset: $name';
+  }
+
+  @override
+  String noticePresetDefaultChanged(String name) {
+    return 'Default preset: $name';
+  }
+
+  @override
+  String historyTargetWithDestination(String platform, String destination) {
+    return '$platform · $destination';
+  }
 }

@@ -44,12 +44,19 @@ final archive = PublishRun(
 );
 
 class _ConnectedInstagram extends Fake implements ServiceConnectionTester {
+  final started = Completer<void>();
+  Completer<void>? hold;
+
   @override
   Future<ConnectionCheckResult> testInstagram({
     required String accessToken,
     String userId = '',
     InstagramAuthMode authMode = InstagramAuthMode.instagramLogin,
-  }) async => ConnectionCheckResult(ok: true, messageSafe: 'Connected');
+  }) async {
+    if (!started.isCompleted) started.complete();
+    await hold?.future;
+    return ConnectionCheckResult(ok: true, messageSafe: 'Connected');
+  }
 }
 
 class _Analytics implements PlatformAnalyticsProvider {
@@ -200,6 +207,173 @@ void main() {
     await loader.load();
   });
 
+  for (final analytics in [true, false]) {
+    test(
+      'Revocation invalidates earlier connection probes (analytics: $analytics)',
+      () async {
+        final repo = SqliteWorkspaceRepository.inMemory();
+        addTearDown(repo.close);
+        final tester = _ConnectedInstagram()..hold = Completer<void>();
+        final vm = StudioViewModel(
+          repository: repo,
+          connectionTester: tester,
+          analyticsProviders: {
+            ig: _Analytics(ig)..errorCode = 'ig_token_revoked',
+          },
+          publishEngine: PublishEngine(
+            publishers: {ig: _Publisher(ig)..errorCode = 'ig_token_revoked'},
+          ),
+        );
+        addTearDown(vm.dispose);
+        vm.setInstagramConfig(userId: '123');
+        final id = vm.defaultAccountFor(ig)!.id;
+        final probe = vm.testInstagramConnection();
+        await tester.started.future;
+        if (analytics) {
+          vm.historyController.upsertRun(archive);
+          await vm.historyController.refreshStats(archive.id);
+        } else {
+          await vm.publishActiveGroup();
+        }
+        tester.hold!.complete();
+        expect((await probe).ok, isFalse);
+        expect(
+          vm.accountConnectionResult(id)?.metadata['code'],
+          'ig_token_revoked',
+        );
+        expect(
+          vm.connectionResult(ConnectionServiceKind.instagram)?.ok,
+          isFalse,
+        );
+        await vm.flushPersistence();
+      },
+    );
+  }
+
+  test(
+    'Legacy analytics requires a single canonical account per platform',
+    () async {
+      final providers = {for (final p in PlatformKind.values) p: _Analytics(p)};
+      final vm = StudioViewModel(
+        loadDemoData: false,
+        analyticsProviders: providers,
+      );
+      addTearDown(vm.dispose);
+      vm.setInstagramConfig(userId: '123');
+      vm.setTelegramConfig(channelId: '@film');
+      vm.setPinterestConfig(appId: 'studio');
+      final h = vm.historyController..upsertRun(archive);
+      await h.refreshStats(archive.id);
+      final canonical = vm.accounts;
+      for (final a in canonical) {
+        expect(providers[a.platform]!.requests.single.accountId, a.id);
+        vm.addAccount(platform: a.platform, label: 'New', makeDefault: true);
+      }
+      await h.refreshStats(archive.id);
+      for (final a in canonical) {
+        expect(providers[a.platform]!.requests, hasLength(1));
+        await vm.deleteAccount(a.id);
+      }
+      await h.refreshStats(archive.id);
+      for (final provider in providers.values) {
+        expect(provider.requests, hasLength(1));
+      }
+      expect(
+        h.latestMetricsByRun[archive.id]!.map((m) => m.errorCode),
+        everyElement('analytics_config_missing'),
+      );
+    },
+  );
+
+  test('Default mixed retry sends only ordinary failures', () async {
+    final repo = SqliteWorkspaceRepository.inMemory();
+    addTearDown(repo.close);
+    final unknown = _Publisher(ig)..errorCode = 'outcome_unknown';
+    final ordinary = _Publisher(tg)..errorCode = 'tg_failed';
+    final vm = StudioViewModel(
+      repository: repo,
+      publishEngine: PublishEngine(
+        publishers: {tg: ordinary, ig: unknown, pin: _Publisher(pin)},
+      ),
+    );
+    addTearDown(vm.dispose);
+    await vm.publishActiveGroup();
+    final run = vm.publishRunFor(vm.activeGroup.id)!;
+    ordinary.errorCode = null;
+    await vm.retryHistoryRun(run.id);
+    expect(ordinary.jobs, hasLength(2));
+    expect(unknown.jobs, hasLength(1));
+    expect(
+      vm.publishRunFor(run.groupId)!.targets[ig]!.isOutcomeUnknown,
+      isTrue,
+    );
+    await vm.publishActiveGroup(retryFailedOnly: true);
+    expect(unknown.jobs, hasLength(1));
+    await vm.flushPersistence();
+  });
+
+  for (final history in [true, false]) {
+    testWidgets(
+      'Retry confirms uncertain outcomes and shows the frozen route (history: $history)',
+      (tester) async {
+        final repo = SqliteWorkspaceRepository.inMemory();
+        addTearDown(repo.close);
+        final publisher = _Publisher(ig)..errorCode = 'outcome_unknown';
+        final vm = StudioViewModel(
+          repository: repo,
+          publishEngine: PublishEngine(
+            publishers: {ig: publisher, tg: _Publisher(tg)},
+          ),
+        );
+        addTearDown(vm.dispose);
+        final original = vm.addAccount(
+          platform: ig,
+          label: 'Original',
+          externalId: '123',
+        );
+        final other = vm.addAccount(
+          platform: ig,
+          label: 'Edited',
+          externalId: '456',
+        );
+        vm.setGroupPlatformAccount(ig, original.id);
+        if (vm.activeGroup.drafts[pin]?.enabled == true) vm.togglePlatform(pin);
+        await vm.publishActiveGroup();
+        vm.setGroupPlatformAccount(ig, other.id);
+        final run = vm.publishRunFor(vm.activeGroup.id)!;
+        await mount(tester, viewModel: vm);
+        final l = tester.element(keyed('btn_publish')).l10n;
+        expect(
+          find.textContaining('Retry destination · Instagram · Original · 123'),
+          findsOneWidget,
+        );
+        await press(tester, LogicalKeyboardKey.keyP);
+        expect(find.text(l.unknownOutcomeWarning), findsOneWidget);
+        await press(tester, LogicalKeyboardKey.escape);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(publisher.jobs, hasLength(1));
+        if (history) {
+          await tap(tester, keyed('nav_history'));
+          await tap(tester, keyed('history_card_${run.id}'));
+          await tap(tester, find.text(l.historyRetry));
+        } else {
+          await tap(tester, keyed('btn_publish'));
+        }
+        expect(find.text(l.unknownOutcomeWarning), findsOneWidget);
+        publisher.errorCode = null;
+        if (history) {
+          await tap(tester, find.text(l.retryAnyway));
+        } else {
+          await press(tester, LogicalKeyboardKey.tab);
+          await press(tester, LogicalKeyboardKey.enter);
+        }
+        expect(publisher.jobs, hasLength(2));
+        expect(publisher.jobs.last.targets[ig]!.accountId, original.id);
+        await vm.flushPersistence();
+      },
+    );
+  }
+
   testWidgets(
     'Archive searches snapshots and combines status and platform filters',
     (tester) async {
@@ -296,6 +470,10 @@ void main() {
           for (final p in PlatformKind.values)
             p: PublishedTargetSnapshot(
               platform: p,
+              accountId: 'original_${p.name}',
+              destinationId: 'dest_${p.name}',
+              destinationLabel: p == tg ? 'Rain photos' : null,
+              destinationAddress: p == tg ? '@rain' : null,
               caption: 'Saved ${p.name}',
               hashtags: ['rain'],
               boardId: p == pin ? 'b1' : null,
@@ -339,7 +517,23 @@ void main() {
       for (final provider in providers.values) {
         expect(provider.requests, hasLength(2));
         expect(provider.requests.last.snapshot, snapshot);
+        expect(
+          provider.requests.last.accountId,
+          'original_${provider.kind.name}',
+        );
+        expect(
+          provider.requests.last.target.destinationId,
+          'dest_${provider.kind.name}',
+        );
       }
+      expect(providers[tg]!.requests.last.target.destinationAddress, '@rain');
+      expect(
+        find.descendant(
+          of: find.byType(HistoryInspectorDrawer),
+          matching: find.textContaining('Rain photos · @rain'),
+        ),
+        findsOneWidget,
+      );
       final rows = await repo.loadMetricSnapshots(archive.id);
       expect(rows, hasLength(6));
       expect(rows.map((m) => m.batchId).toSet(), hasLength(2));
@@ -509,6 +703,78 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Archive and inspector refresh the frozen destination after switching defaults',
+    (tester) async {
+      final provider = _Analytics(ig)..errorCode = 'ig_token_revoked';
+      final vm = StudioViewModel(
+        loadDemoData: false,
+        analyticsProviders: {ig: provider},
+        connectionTester: _ConnectedInstagram(),
+      );
+      addTearDown(vm.dispose);
+      final original = vm.addAccount(
+        platform: ig,
+        label: 'Original',
+        externalId: '123',
+        instagramAuthMode: InstagramAuthMode.facebookBusinessSystemUser,
+      );
+      final target = archive.targets[ig]!.copyWith(
+        accountId: original.id,
+        destinationId: original.id,
+        destinationLabel: '@film',
+      );
+      final history = vm.historyController
+        ..upsertRun(archive.copyWith(targets: {ig: target}));
+      final other = vm.addAccount(
+        platform: ig,
+        label: 'New',
+        makeDefault: true,
+      );
+      await vm.testAccountConnection(original.id);
+      await vm.testAccountConnection(other.id);
+      vm.setNavigationPage(AppSection.history);
+      await mount(tester, viewModel: vm);
+      const label = 'Instagram · @film';
+      expect(
+        find.descendant(
+          of: keyed('history_card_run_9'),
+          matching: find.text(label),
+        ),
+        findsOneWidget,
+      );
+      await tap(tester, keyed('history_card_run_9'));
+      expect(
+        find.descendant(
+          of: find.byType(HistoryInspectorDrawer),
+          matching: find.text(label),
+        ),
+        findsOneWidget,
+      );
+      await tap(tester, keyed('history_refresh'));
+      expect(provider.requests.single.accountId, original.id);
+      expect(vm.accountConnectionResult(original.id)?.ok, isFalse);
+      expect(vm.accountConnectionResult(other.id)?.ok, isTrue);
+      expect(vm.connectionResult(ConnectionServiceKind.instagram)?.ok, isTrue);
+
+      provider.hold = Completer<void>();
+      final running = history.refreshStats(archive.id);
+      await tester.pump();
+      expect(provider.requests, hasLength(2));
+      vm.updateAccount(
+        original.copyWith(
+          instagramAuthMode: InstagramAuthMode.instagramLogin,
+          isDefault: false,
+        ),
+      );
+      await vm.testAccountConnection(original.id);
+      provider.hold!.complete();
+      await running;
+      await tester.pumpAndSettle();
+      expect(vm.accountConnectionResult(original.id)?.ok, isTrue);
+    },
+  );
+
   test(
     'Refresh stats reports revocation only for the current Instagram credentials',
     () async {
@@ -519,6 +785,7 @@ void main() {
         analyticsProviders: {ig: provider},
       );
       addTearDown(vm.dispose);
+      vm.setInstagramConfig(userId: '123');
       final history = vm.historyController..upsertRun(archive);
       await vm.testInstagramConnection();
       expect(vm.connectionResult(service)?.ok, isTrue);
@@ -589,6 +856,8 @@ void main() {
       final h = HistoryController(
         loadDemoData: false,
         analyticsProviders: {tg: provider},
+        legacyAccount: (p) =>
+            const PlatformAccount(id: 'tg_default', platform: tg),
       );
       h.upsertRun(archive);
       await h.refreshStats(archive.id);
@@ -674,6 +943,9 @@ void main() {
         },
       );
       await repo.replaceWorkspace(mediaItems: photos, groups: [group]);
+      await repo.saveAccount(
+        const PlatformAccount(id: 'pin_default', platform: pin),
+      );
       final pins = _Publisher(pin);
       final telegram = _Publisher(tg);
       final vm = StudioViewModel(
@@ -698,7 +970,10 @@ void main() {
       expect(pins.jobs, hasLength(3));
       for (final job in pins.jobs.skip(1)) {
         expect(job.mediaItems.map((m) => m.id), group.mediaIds);
-        expect(job.group.drafts[pin], group.drafts[pin]);
+        expect(
+          job.group.drafts[pin],
+          group.drafts[pin]!.copyWith(accountId: 'pin_default'),
+        );
         expect(job.targets[pin]!.effectiveRemotePostIds, ['pin1']);
       }
       expect(vm.activeGroup.drafts[pin]!.caption, 'edited');

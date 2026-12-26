@@ -223,9 +223,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get optionExifToAi => 'EXIF камеры → ИИ';
 
   @override
-  String get localAiLabel => 'Локальный ИИ';
-
-  @override
   String get aiStyleSemantics => 'Стиль ИИ';
 
   @override
@@ -326,6 +323,34 @@ class AppLocalizationsRu extends AppLocalizations {
   String get actionPublish => 'Опубликовать';
 
   @override
+  String get igTargetAccountMismatch =>
+      'Изменился ID аккаунта Instagram или способ входа. Для повтора восстановите исходный аккаунт и способ входа.';
+
+  @override
+  String get pinTokenPersistenceFailed =>
+      'Не удалось сохранить обновлённые данные Pinterest. Проверьте хранилище и заново подключите Pinterest перед повтором.';
+
+  @override
+  String get ambiguousLegacyTarget =>
+      'Не удалось определить исходный аккаунт. Проверьте аккаунты и создайте новую публикацию.';
+
+  @override
+  String get unknownOutcomeTitle => 'Результат публикации неизвестен';
+
+  @override
+  String get unknownOutcomeWarning =>
+      'Время ожидания ответа истекло. Пост уже мог быть опубликован. Проверьте площадку перед повтором, чтобы избежать дубля.';
+
+  @override
+  String get retryAnyway => 'Всё равно повторить';
+
+  @override
+  String get retryDestination => 'Куда отправится повторно';
+
+  @override
+  String get unknownDestination => 'Адресат неизвестен';
+
+  @override
   String get actionRetryFailedOnly => 'Повторить упавшие';
 
   @override
@@ -365,9 +390,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get previewAccountStudio => 'FinePost Studio';
-
-  @override
-  String get previewAccountIgHandle => 'finepost_studio';
 
   @override
   String get previewPublicChannel => 'Публичный канал';
@@ -680,19 +702,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'История · Следующая или предыдущая публикация';
 
   @override
-  String get historyTitle => 'История публикаций и индекс дубликатов';
-
-  @override
-  String historyMeta(int count, String date) {
-    return '$count фото · $date';
-  }
-
-  @override
-  String historyMetaTextOnly(String date) {
-    return 'Текстовый пост · $date';
-  }
-
-  @override
   String get historyTargetTg => 'TG';
 
   @override
@@ -808,9 +817,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Определяется при проверке подключения к каналу';
 
   @override
-  String get settingsIgSectionTitle => 'Instagram';
-
-  @override
   String get settingsIgAuthModeLabel => 'Режим API Instagram';
 
   @override
@@ -885,9 +891,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String igConnectedUnified(String username) {
     return 'Аккаунт @$username подключён через Unified Login';
   }
-
-  @override
-  String get settingsPinSectionTitle => 'Pinterest';
 
   @override
   String get settingsPinAppIdLabel => 'ID приложения Pinterest';
@@ -998,20 +1001,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get settingsAiFootNote =>
       'Автогруппировка работает локально на CPU через квантизованный SigLIP ONNX (~45 мс/фото, не будит dGPU).';
-
-  @override
-  String get settingsPlatformsTitle =>
-      'Подключённые площадки (шифрованный keyring)';
-
-  @override
-  String get settingsPlatformTgRow => 'Telegram Bot + группа обсуждений';
-
-  @override
-  String get settingsPlatformIgRow =>
-      'Instagram Login API (автообновление 60 дн.)';
-
-  @override
-  String get settingsPlatformPinRow => 'Pinterest API v5';
 
   @override
   String get settingsStatusConnected => 'Подключено';
@@ -1374,4 +1363,206 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settingsBrightnessSemantics => 'Яркость темы';
+
+  @override
+  String presetPillLabel(String name) {
+    return '$name';
+  }
+
+  @override
+  String get presetCustomLabel => 'Своя связка';
+
+  @override
+  String get presetNoPresets => 'Нет пресетов';
+
+  @override
+  String get presetTooltip => 'Переключить пресет аккаунтов';
+
+  @override
+  String get presetDefaultSection => 'По умолчанию для новых постов';
+
+  @override
+  String get presetApplyToPost => 'Применить к текущему посту';
+
+  @override
+  String get presetManageAccounts => 'Настроить аккаунты…';
+
+  @override
+  String routingTargetTooltip(String platform, String target) {
+    return '$platform: $target';
+  }
+
+  @override
+  String get routingNoAccount => 'Не выбран';
+
+  @override
+  String get routingNoChannel => 'Нет канала';
+
+  @override
+  String get routingManageChannels => 'Настроить каналы…';
+
+  @override
+  String get routingManageAccounts => 'Настроить аккаунты…';
+
+  @override
+  String routingBotGroupLabel(String bot) {
+    return 'Бот · $bot';
+  }
+
+  @override
+  String get routingDiscussionLinked => 'Обсуждения подключены';
+
+  @override
+  String get routingNoDiscussion => 'Без группы обсуждений';
+
+  @override
+  String get routingNoDiscussionOriginalsWarning =>
+      'У выбранного канала нет привязанной группы обсуждений — оригиналы не отправятся в комментарии.';
+
+  @override
+  String get routingSwitchDestinationTooltip => 'Сменить канал или аккаунт';
+
+  @override
+  String get routingTrialBadge => 'Trial';
+
+  @override
+  String get routingStandardBadge => 'Standard';
+
+  @override
+  String duplicateSameDestinationNote(String destination) {
+    return 'Уже публиковалось в $destination';
+  }
+
+  @override
+  String duplicateOtherDestinationNote(String destination) {
+    return 'Ранее выкладывалось в $destination — свободно для текущей цели';
+  }
+
+  @override
+  String get settingsAccountsTitle => 'Аккаунты и каналы';
+
+  @override
+  String get settingsPresetsTitle => 'Быстрые связки (пресеты)';
+
+  @override
+  String get settingsPresetsEmpty =>
+      'Пресетов пока нет. Объедините TG-канал, Instagram и Pinterest для переключения в один клик.';
+
+  @override
+  String get actionAddPreset => 'Новый пресет';
+
+  @override
+  String get actionEditPreset => 'Изменить';
+
+  @override
+  String get actionDeletePreset => 'Удалить';
+
+  @override
+  String get presetNameLabel => 'Название пресета';
+
+  @override
+  String get presetTelegramChannelLabel => 'Канал Telegram';
+
+  @override
+  String get presetInstagramAccountLabel => 'Аккаунт Instagram';
+
+  @override
+  String get presetPinterestAccountLabel => 'Аккаунт Pinterest';
+
+  @override
+  String get presetNoneOption => 'Нет (оставить по умолчанию)';
+
+  @override
+  String get settingsTgBotsTitle => 'Telegram-боты и каналы';
+
+  @override
+  String get actionAddTgBot => 'Добавить бота';
+
+  @override
+  String get actionAddTgChannel => 'Добавить канал';
+
+  @override
+  String get settingsBotNameLabel => 'Название бота';
+
+  @override
+  String get settingsChannelNameLabel => 'Название канала';
+
+  @override
+  String get actionVerifyChannel => 'Проверить канал';
+
+  @override
+  String get actionSetDefault => 'По умолчанию';
+
+  @override
+  String get badgeDefault => 'По умолчанию';
+
+  @override
+  String get actionDeleteAccount => 'Удалить';
+
+  @override
+  String get settingsNoTgChannels =>
+      'У этого бота пока нет добавленных каналов.';
+
+  @override
+  String get settingsIgAccountsTitle => 'Аккаунты Instagram';
+
+  @override
+  String get actionAddIgAccount => 'Добавить аккаунт';
+
+  @override
+  String get settingsPinAccountsTitle => 'Аккаунты Pinterest';
+
+  @override
+  String get actionAddPinAccount => 'Добавить аккаунт';
+
+  @override
+  String get settingsAccountLabelField => 'Название аккаунта';
+
+  @override
+  String get settingsConfirmDeleteAccountTitle => 'Удалить аккаунт?';
+
+  @override
+  String settingsConfirmDeleteBotBody(int count) {
+    return 'У этого бота привязано каналов: $count. Они также будут удалены, а токен очистится из Vault.';
+  }
+
+  @override
+  String get settingsConfirmDeleteAccountBody =>
+      'Сохранённые ключи этого аккаунта будут удалены из Vault.';
+
+  @override
+  String get actionConfirmDelete => 'Удалить';
+
+  @override
+  String get noticeAccountAdded => 'Аккаунт добавлен';
+
+  @override
+  String get noticeAccountDeleted => 'Аккаунт удалён';
+
+  @override
+  String get noticeTelegramChannelAdded => 'Канал Telegram добавлен';
+
+  @override
+  String get noticeTelegramChannelDeleted => 'Канал Telegram удалён';
+
+  @override
+  String get noticePresetSaved => 'Пресет сохранён';
+
+  @override
+  String get noticePresetDeleted => 'Пресет удалён';
+
+  @override
+  String noticePresetApplied(String name) {
+    return 'Применён пресет: $name';
+  }
+
+  @override
+  String noticePresetDefaultChanged(String name) {
+    return 'Пресет по умолчанию: $name';
+  }
+
+  @override
+  String historyTargetWithDestination(String platform, String destination) {
+    return '$platform · $destination';
+  }
 }

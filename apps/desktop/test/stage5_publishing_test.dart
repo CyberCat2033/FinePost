@@ -475,18 +475,18 @@ void main() {
   );
 
   group('Live Studio', () {
-    late StudioViewModel vm;
-    setUp(() async {
+    // Build the persistence queue in the same async zone as the widget.
+    Future<StudioViewModel> liveStudio() async {
       final repo = SqliteWorkspaceRepository.inMemory();
       addTearDown(repo.close);
       // Missing adapters exercise the engine's deterministic failure path.
-      vm = await _workspace(repo);
-      vm.setPreviewChannel(_tg);
-    });
+      return (await _workspace(repo))..setPreviewChannel(_tg);
+    }
 
     testWidgets('Telegram warns in both editor and expanded discussion', (
       tester,
     ) async {
+      final vm = await liveStudio();
       await mount(tester, viewModel: vm);
       expect(keyed('tg_oversized_banner'), findsOneWidget);
       expect(keyed('telegram_discussion_tile'), findsOneWidget);
@@ -504,6 +504,7 @@ void main() {
     testWidgets(
       'Instagram folds only beyond 115 characters and toggles the full caption',
       (tester) async {
+        final vm = await liveStudio();
         final prefix = 'a' * 115;
         vm
           ..setPreviewChannel(_ig)
@@ -536,6 +537,7 @@ void main() {
     testWidgets(
       'Pinterest tiers agree in editor and preview and live settings expose sync',
       (tester) async {
+        final vm = await liveStudio();
         vm.setPreviewChannel(_pin);
         await mount(tester, viewModel: vm);
         void expectTier(String label) {
@@ -561,6 +563,7 @@ void main() {
     testWidgets('live publish hides demo controls and surfaces failures', (
       tester,
     ) async {
+      final vm = await liveStudio();
       await mount(tester, viewModel: vm);
       expect(keyed('checkbox_demo_ig_error'), findsNothing);
       expect(keyed('publish_error_strip'), findsNothing);
@@ -569,7 +572,8 @@ void main() {
       expect(keyed('publish_error_strip'), findsOneWidget);
     });
 
-    Future<void> mountScaled(WidgetTester tester) async {
+    Future<void> mountScaled(WidgetTester tester, PlatformKind preview) async {
+      final vm = (await liveStudio())..setPreviewChannel(preview);
       await mount(
         tester,
         viewModel: vm,
@@ -590,8 +594,7 @@ void main() {
       testWidgets(
         '960x700 Russian at 1.5x fits ${preview.key.name} with oversized warning and error strip',
         (tester) async {
-          vm.setPreviewChannel(preview.key);
-          await mountScaled(tester);
+          await mountScaled(tester, preview.key);
           await tap(tester, keyed('btn_publish'));
           expect(keyed(preview.value), findsOneWidget);
           expect(keyed('tg_oversized_banner'), findsOneWidget);
@@ -602,7 +605,7 @@ void main() {
     testWidgets('960x700 Russian at 1.5x fits expanded Pinterest settings', (
       tester,
     ) async {
-      await mountScaled(tester);
+      await mountScaled(tester, _tg);
       await openPinterestSettings(tester);
       await tester.ensureVisible(keyed('btn_settings_sync_boards'));
       await tester.pumpAndSettle();

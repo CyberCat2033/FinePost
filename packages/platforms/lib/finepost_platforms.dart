@@ -8,6 +8,7 @@ export 'src/cloudflare_r2_staging.dart';
 export 'src/cloudflared_tunnel_staging.dart';
 export 'src/instagram_publisher.dart'
     show
+        InstagramAccountTokenRefreshCallback,
         InstagramAnalyticsProvider,
         InstagramPublisher,
         InstagramPublisherConfig,
@@ -16,6 +17,7 @@ export 'src/instagram_publisher.dart'
 export 'src/media_preparer.dart';
 export 'src/pinterest_publisher.dart'
     show
+        PinterestAccountTokenRefreshCallback,
         PinterestAnalyticsProvider,
         PinterestPublisher,
         PinterestPublisherConfig,

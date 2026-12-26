@@ -51,6 +51,10 @@ extension _StudioHistory on StudioViewModel {
 
   PlatformDraft _restoreDraft(PublishedTargetSnapshot target) => PlatformDraft(
     platform: target.platform,
+    accountId: target.accountId,
+    telegramChannelId: target.platform == PlatformKind.telegram
+        ? target.destinationId
+        : null,
     enabled: true,
     caption: target.caption,
     title: target.title,
@@ -58,6 +62,90 @@ extension _StudioHistory on StudioViewModel {
     boardId: target.boardId,
     pinterestAllPhotos: target.pinterestAllPhotos,
   );
+
+  // Resolve only the saved route. A legacy Pinterest destination is a board,
+  // and a legacy Telegram destination can be a raw chat address.
+  PublishTargetState _retryTarget(
+    PublishTargetState queued,
+    PublishTargetState previous,
+    PublishedTargetSnapshot? frozen,
+  ) {
+    final platform = queued.platform;
+    final id = queued.accountId ?? frozen?.accountId;
+    final account = id == null
+        ? legacyAccountFor(platform)
+        : _account(platform, id);
+    final destination =
+        queued.destinationId ?? frozen?.destinationId ?? previous.destinationId;
+    var address = queued.destinationAddress ?? frozen?.destinationAddress;
+    final mode = queued.instagramAuthMode ?? frozen?.instagramAuthMode;
+    PublishTargetState blocked(String code) => previous.copyWith(
+      errorCode: previous.isOutcomeUnknown ? previous.errorCode : code,
+      errorMessageSafe: null,
+      updatedAt: queued.updatedAt,
+    );
+    if (account == null) {
+      if (id != null ||
+          platform == PlatformKind.pinterest ||
+          accountsFor(platform).isNotEmpty ||
+          (platform == PlatformKind.telegram && _channels.isNotEmpty)) {
+        return blocked('ambiguous_legacy_target');
+      }
+      return queued;
+    }
+    TelegramChannel? channel;
+    if (platform == PlatformKind.telegram && id == null) {
+      address ??= previous
+          .copyWith(destinationId: destination)
+          .legacyTelegramAddress;
+      if (address == null) {
+        channel = destination == null
+            ? telegramChannels.singleOrNull
+            : telegramChannelById(destination);
+        if (channel?.accountId != account.id) {
+          return blocked('ambiguous_legacy_target');
+        }
+        address = channel!.channelId;
+      }
+    }
+    final instagram = platform == PlatformKind.instagram;
+    if (instagram) {
+      if (id == null &&
+          destination != null &&
+          StudioViewModel.isInstagramAccountId(destination)) {
+        address ??= destination;
+      }
+      if (!StudioViewModel.matchesInstagramTarget(
+        queued.copyWith(destinationAddress: address, instagramAuthMode: mode),
+        account,
+      )) {
+        return blocked('ig_target_account_mismatch');
+      }
+      address ??= account.externalId.isEmpty ? null : account.externalId;
+    }
+    final pinterest = platform == PlatformKind.pinterest;
+    return queued.copyWith(
+      accountId: account.id,
+      destinationId: platform == PlatformKind.telegram
+          ? channel?.id ?? destination
+          : account.id,
+      destinationLabel:
+          queued.destinationLabel ??
+          frozen?.destinationLabel ??
+          (platform == PlatformKind.telegram
+              ? channel?.displayName
+              : account.displayName),
+      destinationAddress: address,
+      instagramAuthMode: instagram ? mode ?? account.instagramAuthMode : null,
+      boardId:
+          queued.boardId ??
+          frozen?.boardId ??
+          (pinterest && id == null ? destination : null),
+      standardAccess: pinterest
+          ? queued.standardAccess ?? account.standardAccess
+          : null,
+    );
+  }
 
   Future<(PublishRun, PostGroup, List<MediaItem>)?> _prepareHistory(
     PostGroup group,
@@ -72,16 +160,40 @@ extension _StudioHistory on StudioViewModel {
     final original = previous == null
         ? null
         : await historyController.loadSnapshot(run.id);
+    if (_disposed) return null;
+    if (previous != null) {
+      if (!historyController.snapshotLoaded(run.id)) {
+        _persistenceError();
+        return null;
+      }
+      final targets = {...run.targets};
+      for (final t in run.targets.values) {
+        final old = previous.targets[t.platform];
+        if (t.status == PublishTargetStatus.queued &&
+            old != null &&
+            old.status.canRetry) {
+          targets[t.platform] = _retryTarget(
+            t,
+            old,
+            original?.targets[t.platform],
+          );
+        }
+      }
+      run = run.copyWith(targets: targets);
+      if (!targets.values.any((t) => t.status == PublishTargetStatus.queued)) {
+        _saveRun(run.copyWith(completedAt: DateTime.now()));
+        _emitNotice(StudioNoticeKind.publishFailed);
+        notifyListeners();
+        return null;
+      }
+      group = group.copyWith(stripGps: original?.stripGps ?? true);
+    }
     final active = run.targets.values.where(
       (t) => t.status == PublishTargetStatus.queued,
     );
     final photos = <MediaItem>[];
     final frames = <PublishedMediaSnapshot>[];
     if (previous != null) {
-      if (!historyController.snapshotLoaded(run.id)) {
-        _persistenceError();
-        return null;
-      }
       if (original == null) {
         for (final t in active) {
           if ((t.platform == PlatformKind.telegram &&
@@ -161,11 +273,18 @@ extension _StudioHistory on StudioViewModel {
       final draft = group.drafts[platform]!;
       drafts[platform] = PublishedTargetSnapshot(
         platform: platform,
+        accountId: t.accountId,
+        destinationId: t.destinationId,
+        destinationLabel: t.destinationLabel,
+        destinationAddress: t.destinationAddress,
+        instagramAuthMode: t.instagramAuthMode,
         caption: draft.caption,
         title: draft.title,
         hashtags: draft.hashtags,
         boardId: draft.boardId,
-        boardName: boards.where((b) => b.id == draft.boardId).firstOrNull?.name,
+        boardName: boardsForAccount(
+          t.accountId,
+        ).where((b) => b.id == draft.boardId).firstOrNull?.name,
         pinterestAllPhotos: draft.pinterestAllPhotos,
         tgAttachOriginals:
             platform == PlatformKind.telegram &&
@@ -181,6 +300,7 @@ extension _StudioHistory on StudioViewModel {
         groupTitle: run.groupTitle,
         paletteSeed: run.paletteSeed,
         capturedAt: original?.capturedAt ?? run.createdAt,
+        stripGps: group.stripGps,
         media: frames,
         targets: drafts,
       );
@@ -283,7 +403,10 @@ extension _StudioHistory on StudioViewModel {
     return true;
   }
 
-  Future<void> _retryHistoryRun(String runId) async {
+  Future<void> _retryHistoryRun(
+    String runId, {
+    required bool confirmUnknownOutcomes,
+  }) async {
     final run = historyController.runById(runId);
     final group = _groups.where((g) => g.id == run?.groupId).firstOrNull;
     if (run == null ||
@@ -302,7 +425,10 @@ extension _StudioHistory on StudioViewModel {
       return;
     }
     _showHistoryGroup(group);
-    await publishActiveGroup(retryFailedOnly: true);
+    await publishActiveGroup(
+      retryFailedOnly: true,
+      confirmUnknownOutcomes: confirmUnknownOutcomes,
+    );
   }
 
   void _showHistoryGroup(PostGroup group) {

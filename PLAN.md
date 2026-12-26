@@ -13,7 +13,8 @@
 | 6 | Кроссплатформенная полировка, доступность, клавиатурный аудит и сборки | `done` |
 | 7.1 | История постов (Вариант B), иммутабельные снапшоты и статистика TG/IG/Pinterest | `done` |
 | 7.2a | Совместимость Instagram Unified Login / Facebook Login for Business (SUAT, dual-mode) | `done` |
-| 7.2 | Мультиаккаунты (профили площадок, миграция Vault/SQLite v3) и отложенный постинг (календарная очередь) | `pending` |
+| 7.2b | Мультиаккаунты, каналы Telegram и Quick Presets (Вариант A, `feat/multi-accounts` → `main`) | `done` |
+| 7.2c | Отложенный постинг (Вариант B, Calendar Queue и баннер `Missed`) | `pending` — следующий этап |
 | 7.3 | Автоотбор смазанных/похожих кадров, настраиваемые водяные знаки и мультиязычные подписи | `pending` |
 | 7.4 | Видео и Reels (CPU-safe `ffmpeg`/`ffprobe` + опциональный HW-экспорт, TG/IG/Pinterest) | `pending` |
 | 8 | Публичный OAuth (Instagram, Pinterest) и Hosted R2 Staging (серверный брокер, без App Secret на клиенте) | `pending` |
@@ -108,14 +109,23 @@
   - UI выбора режима в Settings (по утверждённому Варианту B из `design/stage72-profiles-schedule-options.html`), обновление EN/RU l10n и `docs/API_SETUP.md`.
 - **Критерий выхода**: выполнен в части кода, UI, документации и mock-HTTP/widget тестов — `dart format`, `flutter analyze --no-pub`, `tool/check_workspace.py`, `20/20` Python-тестов, **442/442** Dart/Flutter-тестов, ревью `gpt-6.3-astra --effort high` (закрыты все 4 P1 и 7 P2), сборка и живой запуск Linux (RTX 3060 осталась `suspended`); живая проверка с реальным SUAT-токеном владельца зафиксирована в «Не проверено» в `STATUS.md`.
 
-### Подстадия 7.2 — Мультиаккаунты (профили площадок) и отложенный постинг (`pending`)
-- **Цель**: безопасная работа с несколькими профилями одной площадки (ручной ввод + готовность к будущему OAuth без пересоздания истории) и кроссплатформенный отложенный постинг.
-- **Задачи**:
-  - Утверждение HTML-макета [`design/stage72-profiles-schedule-options.html`](design/stage72-profiles-schedule-options.html) (профили в Settings/Studio + календарная очередь и статус `Missed`).
+### Подстадия 7.2b — Мультиаккаунты, каналы Telegram и Quick Presets (`done` после проверки слияния)
+- В `main` перенесён **Вариант A** из [макета аккаунтов](design/stage7-accounts-options.html) — Top-Bar Preset Pill, Compact Routing Strip, переключение в шапке превью и `SettingsAccountsCard`. Новые посты наследуют пресет или выбор по умолчанию.
+- `PlatformAccount`, вложенные в бота `TelegramChannel` с автоопределением `linked_chat_id`, `AccountPreset` и `PublishTargetBinding` фиксируют выбор для каждого поста. Для каждого аккаунта Instagram доступен `InstagramAuthMode` из 7.2a (Instagram Login или Unified Login SUAT), для Pinterest изолированы доски и тариф Trial/Standard.
+- `DuplicateDetector` различает цели. Ретрай и аналитика используют сохранённые аккаунт и адресат. Секреты мигрируют в отдельные ключи Vault. После SQLite v2 из 7.1 схема v3 (`user_version = 3`, 14 таблиц) добавляет `platform_accounts`, `telegram_channels`, `account_presets` и изолирует `cached_boards` по аккаунту.
+- В исходной ветке прошли 360/360 Dart/Flutter и 20/20 Python тестов, ревью Codex `gpt-6.3-astra --effort high` и визуальная проверка Linux. Итоговый прогон объединённой версии ожидается.
+
+### Подстадия 7.2c — Отложенный постинг (Calendar Queue, `pending`, следующий этап)
+- Для расписания утверждён **Вариант B** из [макета](design/stage72-profiles-schedule-options.html) с мини-календарём и лентой Agenda Timeline.
+- При постановке в очередь фиксировать аккаунт каждой площадки, канал Telegram, доску и тариф Pinterest. Смена активного пресета не меняет цели очереди. Для `scheduled_posts`, `schedule_targets` и связи с `publish_runs.schedule_id` потребуется отдельная миграция после v3.
+- Один таймер до ближайшей публикации, 0% CPU в простое. При пропуске срока показать баннер `Missed` с действиями `Publish now` / `Reschedule` / `Cancel`.
+
+#### Исходные требования к профилям и проверки 7.2
+Изначально профиль назывался `PlatformProfile` (`profileId`, таблица `platform_profiles`). В 7.2b используются `PlatformAccount`, `accountId` и `platform_accounts`. Ниже сохранены требования к совместимости с будущим OAuth и к проверке всей 7.2.
+
   - Чистый Dart `PlatformProfile` в `packages/domain` (`profileId`, `provider`, `externalAccountId` включая Pinterest `id`, `authMode`, `instagramAuthMode`, `grantedScopes`, `capabilities`, nullable `tokenExpiresAt`, `ConnectionStatus`, `credentialGeneration`) + привязка `profileId` к `PlatformDraft`, `PublishTargetState`, `PublishedTargetSnapshot`, `schedule_targets` и `PinterestBoardCatalog`.
   - Изолированные ключи `SecretVault` (`v3.<provider>.<profileId>.<field>`, совместимые с macOS/Linux/Windows, контроль лимита Windows `2560` B, атомарная ротация пары токенов Pinterest) + безопасная повторяемая миграция прежних глобальных ключей (удаление старых только после read-back и коммита; запрет авторетрая для legacy `profile_id IS NULL`).
-  - SQLite `user_version = 3`: таблицы `platform_profiles`, `scheduled_posts`, `schedule_targets`; задействование `publish_targets.profile_id` и `publish_runs.schedule_id`; `profile_id` в `platform_drafts`, `published_media_hashes` и пересборка `cached_boards` с `PK(platform, profile_id, is_sandbox, board_id)`.
-  - Изоляция адаптеров: refresh-координаторы по `(profileId, generation, env)` с отвязанной отменой, состояние `getUpdates` Telegram по verified `botId`, `Reconnect` с проверкой совпадения `externalAccountId`, остановка при отзыве только затронутой цели, 0% idle CPU планировщик (один таймер до ближайшего поста, `Missed` с `Publish now` / `Reschedule` / `Cancel`).
+  - Изоляция адаптеров: refresh-координаторы по `(profileId, generation, env)` с отвязанной отменой, состояние `getUpdates` Telegram по verified `botId`, `Reconnect` с проверкой совпадения `externalAccountId`, остановка при отзыве только затронутой цели.
 - **Критерий выхода**: полная матрица тестов (миграция v1/v2→v3 и прерывания Vault, 2 профиля одной сети, смена активного профиля при отложенном/идущем посте, отзыв доступа, параллельный refresh, отсутствие утечек секретов, ретрай только упавшей цели), `check_workspace.py`, живой скриншот и проверка `0.00%` idle CPU / dGPU `suspended`.
 
 ### Подстадия 7.3 — Автоотбор смазанных/похожих кадров, водяные знаки и мультиязычные подписи (`pending`)

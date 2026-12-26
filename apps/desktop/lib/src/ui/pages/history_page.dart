@@ -191,7 +191,25 @@ class HistoryPageState extends State<HistoryPage> {
               : 4;
           const gap = 14.0;
           final width = (box.maxWidth - 40 - (_columns - 1) * gap) / _columns;
-          final height = width * 2 / 3 + 58 + 62 * scale;
+          final destinationRows = runs.fold<int>(
+            0,
+            (maxRows, run) => math.max(
+              maxRows,
+              run.targets.values
+                  .where(
+                    (t) =>
+                        historyDestination(
+                          context.l10n,
+                          t,
+                          history.snapshotFor(run.id)?.targets[t.platform],
+                        ) !=
+                        null,
+                  )
+                  .length,
+            ),
+          );
+          final height =
+              width * 2 / 3 + 58 + (62 + 18 * destinationRows) * scale;
           _stride = height + gap;
           return Stack(
             fit: StackFit.expand,
@@ -453,6 +471,14 @@ class _ArchiveCard extends StatelessWidget {
         : l.historyPhotos(run.photoCount);
     final selected = history.selectedRunId == run.id;
     final status = historyStatus(l, run);
+    final destinations = [
+      for (final t in run.targets.values)
+        ?historyDestination(
+          l,
+          t,
+          history.snapshotFor(run.id)?.targets[t.platform],
+        ),
+    ];
     return MouseRegion(
       onHover: (e) {
         if (e.delta != Offset.zero) history.selectRun(run.id);
@@ -468,6 +494,7 @@ class _ArchiveCard extends StatelessWidget {
             date,
             status.label,
             for (final p in run.targets.keys) platformLabel(l, p),
+            ...destinations,
             exposure,
           ].join(' · '),
           onFocusChanged: (focus) {
@@ -564,6 +591,23 @@ class _ArchiveCard extends StatelessWidget {
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
+                      if (destinations.isNotEmpty)
+                        Column(
+                          key: Key('history_destinations_${run.id}'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final destination in destinations)
+                              Tooltip(
+                                message: destination,
+                                child: Text(
+                                  destination,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: text.bodySmall,
+                                ),
+                              ),
+                          ],
+                        ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [

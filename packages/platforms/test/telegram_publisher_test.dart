@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -50,6 +51,9 @@ PublishJob _job({
   bool originals = false,
   bool skip = false,
   bool stripGps = false,
+  String? destinationId,
+  String? address,
+  String? draftChannel,
   String? postId,
   String? url,
 }) => PublishJob(
@@ -63,6 +67,7 @@ PublishJob _job({
       _telegram: PlatformDraft(
         platform: _telegram,
         enabled: true,
+        telegramChannelId: draftChannel,
         caption: caption,
       ),
     },
@@ -73,6 +78,8 @@ PublishJob _job({
     _telegram: PublishTargetState(
       platform: _telegram,
       status: PublishTargetStatus.queued,
+      destinationId: destinationId,
+      destinationAddress: address,
       remotePostId: postId,
       remoteUrl: url,
       updatedAt: DateTime.utc(2026),
@@ -143,6 +150,7 @@ void main() {
   late String? fail;
   late void Function()? holdPoll;
   late void Function()? holdSend;
+  Future<List<JsonMap>> Function(String bot, String? offset)? botPoll;
   late TelegramPublisher publisher;
 
   Uri base() => Uri.http('127.0.0.1:${server.port}', '');
@@ -182,11 +190,15 @@ void main() {
     fail = null;
     holdPoll = null;
     holdSend = null;
+    botPoll = null;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     publisher = adapter();
     server.listen((request) async {
       final method = request.uri.pathSegments.last;
-      expect(request.uri.pathSegments, ['bot$_token', method]);
+      final bot = request.uri.pathSegments.first;
+      if (botPoll == null) {
+        expect(request.uri.pathSegments, ['bot$_token', method]);
+      }
       calls.add(method);
       final body = await utf8.decoder.bind(request).join();
       final query = request.uri.queryParameters;
@@ -231,6 +243,10 @@ void main() {
         final Object result = switch (method) {
           'getMe' => {'username': 'fine_bot'},
           'getChat' => chat,
+          'getUpdates' when botPoll != null => await botPoll!(
+            bot,
+            query['offset'],
+          ),
           'getUpdates' => updates.isEmpty ? <JsonMap>[] : updates.removeAt(0),
           'sendMessage' || 'sendPhoto' || 'sendDocument' => message,
           'sendMediaGroup' => List.generate(
@@ -282,6 +298,203 @@ void main() {
     },
   );
 
+  test('one bot routes each job to its channel and discussion', () async {
+    final client = TelegramPublisher.dynamic(
+      configProvider: () => throw StateError('Expected job config'),
+      configForJob: (job) async {
+        final id = job.targets[_telegram]!.destinationId!;
+        return TelegramPublisherConfig(
+          botToken: _token,
+          accountId: 'bot',
+          destinationId: ' $id ',
+          channelId: id == 'a' ? '-101' : '-102',
+          discussionGroupId: id == 'a' ? '-201' : '-202',
+        );
+      },
+      apiBase: base(),
+      forwardPollTimeout: const Duration(seconds: 2),
+    );
+    for (final (id, chatId, group, update) in [
+      ('a', -101, -201, 5),
+      ('b', -102, -202, 9),
+    ]) {
+      message = {'message_id': 42};
+      updates.add([_forward(update: update, channel: chatId, group: group)]);
+      final destinations = <String?>[];
+      final result = await client.publish(
+        _job(photos: files(1), originals: true, destinationId: id),
+        CancelToken(),
+        onProgress:
+            (
+              status, {
+              detail,
+              destinationId,
+              remotePostId,
+              remoteUrl,
+              remotePostIds,
+              isSandbox,
+              commentStatus,
+            }) {
+              destinations.add(destinationId);
+            },
+      );
+      expect(result.commentStatus, CommentDeliveryStatus.delivered);
+      expect(result.destinationId, id);
+      expect(destinations, List.filled(4, id));
+      expect(forms[forms.length - 2]['chat_id'], '$chatId');
+      expect(forms.last['chat_id'], '$group');
+      expect(
+        forms.last['reply_parameters'],
+        jsonEncode({'message_id': 100 + update}),
+      );
+    }
+    expect(polls.map((q) => q['offset']), [null, '6', '6', '10']);
+  });
+
+  test(
+    'retry sends to the saved channel even after its address changes',
+    () async {
+      final client = TelegramPublisher.dynamic(
+        configProvider: () => throw StateError('unexpected default bot'),
+        configForJob: (_) => TelegramPublisherConfig(
+          botToken: _token,
+          destinationId: 'local',
+          channelId: '@changed',
+        ),
+        apiBase: base(),
+      );
+      final result = await client.publish(
+        _job(destinationId: 'local', address: '@original'),
+        CancelToken(),
+      );
+      expect(texts.single['chat_id'], '@original');
+      expect(result.destinationId, 'local');
+      expect(result.remotePostIds, ['42']);
+    },
+  );
+
+  test(
+    'legacy addresses bypass local channel lookups and never redirect',
+    () async {
+      final client = TelegramPublisher.dynamic(
+        configProvider: () => throw StateError('unexpected default bot'),
+        configForJob: (job) {
+          final target = job.targets[_telegram]!;
+          expect(target.destinationId, isNull);
+          expect(target.destinationAddress, channel);
+          expect(job.group.drafts[_telegram]!.telegramChannelId, isNull);
+          return const TelegramPublisherConfig(
+            botToken: _token,
+            destinationId: 'new-local',
+            channelId: '@changed',
+          );
+        },
+        apiBase: base(),
+      );
+      for (final address in ['@original', '-10042', '12345']) {
+        channel = address;
+        for (final job in [
+          _job(destinationId: address),
+          _job(address: address, draftChannel: 'other'),
+        ]) {
+          final result = await client.publish(job, CancelToken());
+          expect(result.status, PublishTargetStatus.published);
+          expect(result.destinationId, address);
+          expect(texts.last['chat_id'], address);
+        }
+      }
+    },
+  );
+
+  test('replacing a bot token drops the cached forward and offset', () async {
+    var token = _token;
+    final client = TelegramPublisher.dynamic(
+      configProvider: () => TelegramPublisherConfig(
+        accountId: 'bot',
+        botToken: token,
+        channelId: channel,
+        discussionGroupId: '$_discussion',
+      ),
+      apiBase: base(),
+      forwardPollTimeout: const Duration(seconds: 2),
+    );
+    botPoll = (bot, offset) async =>
+        offset == null ? [_forward(update: bot == 'bot$_token' ? 100 : 2)] : [];
+    final photos = files(1);
+    fail = 'sendDocument';
+    final first = await client.publish(
+      _job(photos: photos, originals: true),
+      CancelToken(),
+    );
+    _expectPartial(first, 'tg_api_error');
+    fail = null;
+    token = '$_token-replaced';
+    final retry = await client.publish(
+      _job(photos: photos, originals: true, postId: first.remotePostId),
+      CancelToken(),
+    );
+    expect(retry.commentStatus, CommentDeliveryStatus.delivered);
+    expect(polls.map((q) => q['offset']), [null, '101', null, '3']);
+    expect(forms.last['reply_parameters'], '{"message_id":102}');
+  });
+
+  for (final legacy in [false, true]) {
+    test(
+      'bots poll independently with identical post IDs (legacy: $legacy)',
+      () async {
+        final photos = files(1);
+        final client = TelegramPublisher.dynamic(
+          configProvider: () => throw StateError('Expected job config'),
+          configForJob: (job) {
+            final id = job.targets[_telegram]!.destinationId!;
+            return TelegramPublisherConfig(
+              botToken: '$_token-$id',
+              accountId: legacy ? '' : id,
+              channelId: channel,
+              discussionGroupId: '$_discussion',
+            );
+          },
+          apiBase: base(),
+          forwardPollTimeout: const Duration(seconds: 3),
+        );
+        final bothPolling = Completer<void>();
+        final offsets = <String, List<String?>>{};
+        botPoll = (bot, offset) async {
+          final id = bot == 'bot$_token-a' ? 'a' : 'b';
+          (offsets[id] ??= []).add(offset);
+          if (offset != null) return [];
+          if (offsets.length == 2 && !bothPolling.isCompleted) {
+            bothPolling.complete();
+          }
+          await bothPolling.future.timeout(const Duration(seconds: 2));
+          return [_forward(update: id == 'a' ? 100 : 2)];
+        };
+        final results = await Future.wait([
+          for (final id in ['a', 'b'])
+            client.publish(
+              _job(photos: photos, originals: true, destinationId: id),
+              CancelToken(),
+            ),
+        ]);
+        expect(offsets, {
+          'a': [null, '101'],
+          'b': [null, '3'],
+        });
+        expect(
+          results.map((r) => r.commentStatus),
+          everyElement(CommentDeliveryStatus.delivered),
+        );
+        expect(results.map((r) => r.destinationId), everyElement(channel));
+        expect(
+          forms
+              .where((f) => f.containsKey('document'))
+              .map((f) => f['reply_parameters']),
+          unorderedEquals(['{"message_id":200}', '{"message_id":102}']),
+        );
+      },
+    );
+  }
+
   test('HTTP and Bot API failures never expose echoed secrets', () async {
     for (final method in ['getMe', 'getChat']) {
       fail = method;
@@ -291,7 +504,8 @@ void main() {
       expect(check.messageSafe, isNot(contains(Uri.encodeComponent(_token))));
     }
     fail = 'sendMessage';
-    final result = await publisher.publish(_job(), CancelToken());
+    channel = '@photos_${Uri.encodeComponent(_token)}';
+    final result = await adapter().publish(_job(), CancelToken());
     expect(result.status, PublishTargetStatus.failed);
     expect(result.remotePostId, isNull);
     expect(result.destinationId, isNull);
@@ -344,6 +558,7 @@ void main() {
               destinationId,
               remotePostIds,
               remoteUrl,
+              isSandbox,
               commentStatus,
             }) {
               progress.add((status, detail));
@@ -403,6 +618,7 @@ void main() {
               destinationId,
               remotePostIds,
               remoteUrl,
+              isSandbox,
               commentStatus,
             }) {
               if (status == PublishTargetStatus.postActions) {
@@ -457,6 +673,7 @@ void main() {
               destinationId,
               remotePostIds,
               remoteUrl,
+              isSandbox,
               commentStatus,
             }) {
               progress.add((status, detail));
@@ -763,6 +980,7 @@ void main() {
             destinationId,
             remotePostIds,
             remoteUrl,
+            isSandbox,
             commentStatus,
           }) {
             destinations.add(destinationId);

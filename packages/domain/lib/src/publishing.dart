@@ -16,6 +16,26 @@ abstract final class PlatformRules {
   ];
 }
 
+final class PublishTargetBinding {
+  const PublishTargetBinding({
+    this.accountId,
+    this.destinationId,
+    this.destinationLabel,
+    this.destinationAddress,
+    this.instagramAuthMode,
+    this.boardId,
+    this.standardAccess,
+  });
+
+  final String? accountId;
+  final String? destinationId;
+  final String? destinationLabel;
+  final String? destinationAddress;
+  final InstagramAuthMode? instagramAuthMode;
+  final String? boardId;
+  final bool? standardAccess;
+}
+
 abstract final class PublishStateMachine {
   static List<PlatformKind> eligibleTargets(PostGroup group) => [
     for (final platform in PlatformKind.values)
@@ -31,34 +51,52 @@ abstract final class PublishStateMachine {
     PostGroup group, {
     required String runId,
     required DateTime now,
-  }) => PublishRun(
-    id: runId,
-    groupId: group.id,
-    groupTitle: group.title,
-    photoCount: group.mediaIds.length,
-    paletteSeed: group.paletteSeed,
-    tgAttachOriginals: group.tgAttachOriginals && group.mediaIds.isNotEmpty,
-    createdAt: now,
-    targets: {
-      for (final platform in eligibleTargets(group))
-        platform: PublishTargetState(
-          platform: platform,
-          status: PublishTargetStatus.queued,
-          commentStatus:
-              platform == PlatformKind.telegram &&
-                  group.tgAttachOriginals &&
-                  group.mediaIds.isNotEmpty
-              ? CommentDeliveryStatus.pending
-              : CommentDeliveryStatus.notApplicable,
-          updatedAt: now,
-        ),
-    },
-  );
+    Map<PlatformKind, PublishTargetBinding> targetBindings = const {},
+  }) {
+    final attachOriginals =
+        group.tgAttachOriginals && group.mediaIds.isNotEmpty;
+    final targets = <PlatformKind, PublishTargetState>{};
+    for (final platform in eligibleTargets(group)) {
+      final binding = targetBindings[platform];
+      final draft = group.drafts[platform];
+      final isTelegram = platform == PlatformKind.telegram;
+      targets[platform] = PublishTargetState(
+        platform: platform,
+        accountId: binding?.accountId ?? draft?.accountId,
+        destinationId:
+            binding?.destinationId ??
+            (isTelegram ? draft?.telegramChannelId : null),
+        destinationLabel: binding?.destinationLabel,
+        destinationAddress: binding?.destinationAddress,
+        instagramAuthMode: binding?.instagramAuthMode,
+        boardId:
+            binding?.boardId ??
+            (platform == PlatformKind.pinterest ? draft?.boardId : null),
+        standardAccess: binding?.standardAccess,
+        status: PublishTargetStatus.queued,
+        commentStatus: isTelegram && attachOriginals
+            ? CommentDeliveryStatus.pending
+            : CommentDeliveryStatus.notApplicable,
+        updatedAt: now,
+      );
+    }
+    return PublishRun(
+      id: runId,
+      groupId: group.id,
+      groupTitle: group.title,
+      photoCount: group.mediaIds.length,
+      paletteSeed: group.paletteSeed,
+      tgAttachOriginals: attachOriginals,
+      createdAt: now,
+      targets: targets,
+    );
+  }
 
   static PublishRun planRetryFailed(
     PublishRun previous,
     PostGroup group, {
     required DateTime now,
+    bool confirmUnknownOutcomes = false,
   }) {
     if (previous.groupId != group.id) {
       throw ArgumentError('Cannot retry a run for a different group');
@@ -69,8 +107,11 @@ abstract final class PublishStateMachine {
       if (target == null || !target.status.canRetry) continue;
       final ids = target.effectiveRemotePostIds;
       final unknown = target.errorCode == 'outcome_unknown';
+      if (unknown && !confirmUnknownOutcomes) continue;
       retries[platform] = target.copyWith(
-        destinationId: ids.isNotEmpty || unknown ? target.destinationId : null,
+        destinationId: ids.isNotEmpty || unknown || _hasBinding(target)
+            ? target.destinationId
+            : null,
         isSandbox: target.isSandbox ?? (target.isSandboxTier ? true : null),
         remotePostIds: ids,
         remotePostId: _legacyId(platform, ids),
@@ -91,6 +132,15 @@ abstract final class PublishStateMachine {
       completedAt: null,
     );
   }
+
+  // Local routing IDs belong to the run, even before a remote post exists.
+  static bool _hasBinding(PublishTargetState target) =>
+      target.accountId != null ||
+      target.destinationAddress != null ||
+      target.legacyTelegramAddress != null ||
+      target.instagramAuthMode != null ||
+      target.destinationLabel != null ||
+      target.boardId != null;
 
   // Pinterest adapters resume from the entire list, Telegram from the first message.
   static String? _legacyId(PlatformKind platform, List<String> ids) =>
@@ -139,10 +189,14 @@ abstract final class PublishStateMachine {
     }
 
     final lockDestination =
-        confirmed.isNotEmpty || current.errorCode == 'outcome_unknown';
+        _hasBinding(current) ||
+        confirmed.isNotEmpty ||
+        current.status == PublishTargetStatus.postActions ||
+        current.errorCode == 'outcome_unknown';
     final targets = {
       ...run.targets,
       updated.platform: updated.copyWith(
+        accountId: current.accountId ?? updated.accountId,
         destinationId: lockDestination
             ? current.destinationId ?? updated.destinationId
             : updated.destinationId ?? current.destinationId,
@@ -152,6 +206,13 @@ abstract final class PublishStateMachine {
             (updated.detail == 'pin_published_trial' ? true : null),
         remotePostIds: ids,
         remotePostId: _legacyId(updated.platform, ids),
+        destinationLabel: current.destinationLabel ?? updated.destinationLabel,
+        destinationAddress:
+            current.destinationAddress ?? updated.destinationAddress,
+        instagramAuthMode:
+            current.instagramAuthMode ?? updated.instagramAuthMode,
+        boardId: current.boardId ?? updated.boardId,
+        standardAccess: current.standardAccess ?? updated.standardAccess,
         remoteUrl: current.remoteUrl ?? updated.remoteUrl,
         updatedAt: now,
       ),

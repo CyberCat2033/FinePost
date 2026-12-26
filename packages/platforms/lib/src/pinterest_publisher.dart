@@ -7,6 +7,8 @@ import 'package:finepost_domain/finepost_domain.dart';
 import 'analytics.dart';
 import 'media_preparer.dart';
 import 'platform_http.dart';
+import 'publisher_key.dart';
+import 'shared_refresh.dart';
 
 part 'pinterest_analytics_provider.dart';
 
@@ -17,6 +19,7 @@ final class PinterestPublisherConfig {
     this.appId = '',
     this.appSecret = '',
     this.standardAccess = false,
+    this.accountId = '',
     this.tokenExpiresAt,
     this.credentialGeneration = 0,
     this.onTokenRefreshed,
@@ -27,9 +30,34 @@ final class PinterestPublisherConfig {
   final String appId;
   final String appSecret;
   final bool standardAccess;
+  final String accountId;
   final DateTime? tokenExpiresAt;
   final int credentialGeneration;
   final PinterestTokenRefreshCallback? onTokenRefreshed;
+
+  PinterestPublisherConfig _boundTo(String? requested, {bool? standard}) {
+    final id = publisherAccountId(accountId, requested);
+    final tier = standard ?? standardAccess;
+    if (id == accountId && tier == standardAccess) return this;
+    return PinterestPublisherConfig(
+      accountId: id,
+      standardAccess: tier,
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      appId: appId,
+      appSecret: appSecret,
+      tokenExpiresAt: tokenExpiresAt,
+      credentialGeneration: credentialGeneration,
+      onTokenRefreshed: onTokenRefreshed,
+    );
+  }
+
+  List<String> get _secrets => [
+    accessToken,
+    refreshToken,
+    appSecret,
+    if (_hasApp) _basic,
+  ];
 
   bool get _hasApp => appId.trim().isNotEmpty && appSecret.trim().isNotEmpty;
   bool get _canRefresh => _hasApp && refreshToken.trim().isNotEmpty;
@@ -39,6 +67,14 @@ final class PinterestPublisherConfig {
 
 typedef PinterestTokenRefreshCallback =
     Future<void> Function({
+      required String accessToken,
+      String? refreshToken,
+      DateTime? expiresAt,
+    });
+
+typedef PinterestAccountTokenRefreshCallback =
+    Future<void> Function({
+      required String accountId,
       required String accessToken,
       String? refreshToken,
       DateTime? expiresAt,
@@ -54,11 +90,11 @@ final class PinterestBoardException implements Exception {
 
 /// Share between publishing and analytics for the same credential store.
 final class PinterestRefreshCoordinator {
-  final Map<
-    int,
-    Future<({String accessToken, String? refreshToken, DateTime? expiresAt})>
-  >
-  _inFlight = {};
+  final _inFlight =
+      SharedRefresh<
+        (String, bool, int),
+        ({String accessToken, String? refreshToken, DateTime? expiresAt})
+      >();
 }
 
 mixin _PinterestApi {
@@ -67,6 +103,7 @@ mixin _PinterestApi {
   Duration get requestTimeout;
   DateTime Function() get clock;
   PinterestTokenRefreshCallback? get onTokenRefreshed;
+  PinterestAccountTokenRefreshCallback? get onAccountTokenRefreshed => null;
   Uri get liveApiBase;
   Uri get sandboxApiBase;
   Duration get uploadTimeout => PlatformHttpClient.defaultUploadTimeout;
@@ -78,14 +115,21 @@ mixin _PinterestApi {
     PinterestPublisherConfig config, {
     CancelToken? cancelToken,
   }) {
-    final generation = config.credentialGeneration;
-    final inFlight = refreshCoordinator._inFlight;
-    return inFlight.putIfAbsent(
-      generation,
-      () => _refreshAccessTokenImpl(config, cancelToken: cancelToken)
-          .whenComplete(() {
-            inFlight.remove(generation);
-          }),
+    final key = (
+      publisherKey(config.accountId, [
+        config.appId.trim(),
+        config.refreshToken.trim(),
+        config.accessToken.trim(),
+        config.appSecret.trim(),
+      ]),
+      config.standardAccess,
+      config.credentialGeneration,
+    );
+    return refreshCoordinator._inFlight.run(
+      key,
+      cancelToken,
+      _cancelled,
+      (token) => _refreshAccessTokenImpl(config, cancelToken: token),
     );
   }
 
@@ -100,6 +144,9 @@ mixin _PinterestApi {
         'Pinterest refresh credentials required',
       );
     }
+    final String token;
+    final String? refresh;
+    final DateTime? expiresAt;
     try {
       final response = await httpClient.postForm(
         uri: appendUriSegments(_base(config), ['oauth', 'token']),
@@ -113,26 +160,17 @@ mixin _PinterestApi {
       );
       if (!response.isSuccess) throw const FormatException();
       final data = response.decodeJsonObject();
-      final token = data['access_token'];
+      token = data['access_token'] as String;
       final rotated = data['refresh_token'];
       final seconds = int.tryParse('${data['expires_in']}');
-      if (token is! String ||
-          token.trim().isEmpty ||
+      if (token.trim().isEmpty ||
           (data['expires_in'] != null && (seconds == null || seconds <= 0))) {
         throw const FormatException();
       }
-      final refresh = rotated is String && rotated.trim().isNotEmpty
-          ? rotated
-          : null;
-      final expiresAt = seconds == null
+      refresh = rotated is String && rotated.trim().isNotEmpty ? rotated : null;
+      expiresAt = seconds == null
           ? null
           : clock().toUtc().add(Duration(seconds: seconds));
-      await (config.onTokenRefreshed ?? onTokenRefreshed)?.call(
-        accessToken: token,
-        refreshToken: refresh,
-        expiresAt: expiresAt,
-      );
-      return (accessToken: token, refreshToken: refresh, expiresAt: expiresAt);
     } catch (_) {
       if (cancelToken?.isCancelled ?? false) throw _cancelled;
       throw const _Failure(
@@ -140,6 +178,31 @@ mixin _PinterestApi {
         'Pinterest token refresh failed',
       );
     }
+    try {
+      final accountId = config.accountId.trim();
+      if (config.onTokenRefreshed == null &&
+          accountId.isNotEmpty &&
+          onAccountTokenRefreshed != null) {
+        await onAccountTokenRefreshed!(
+          accountId: accountId,
+          accessToken: token,
+          refreshToken: refresh,
+          expiresAt: expiresAt,
+        );
+      } else {
+        await (config.onTokenRefreshed ?? onTokenRefreshed)?.call(
+          accessToken: token,
+          refreshToken: refresh,
+          expiresAt: expiresAt,
+        );
+      }
+    } catch (_) {
+      throw const _Failure(
+        'pin_token_persistence_failed',
+        'Could not save refreshed Pinterest credentials',
+      );
+    }
+    return (accessToken: token, refreshToken: refresh, expiresAt: expiresAt);
   }
 }
 
@@ -152,6 +215,7 @@ final class PinterestPublisher
     Uri? sandboxApiBase,
     this.stagingProviderFactory,
     this.onTokenRefreshed,
+    this.onAccountTokenRefreshed,
     PinterestRefreshCoordinator? refreshCoordinator,
     this.maxBase64Bytes = 10 * 1024 * 1024,
     this.httpClient = const PlatformHttpClient(),
@@ -159,7 +223,8 @@ final class PinterestPublisher
     this.requestTimeout = PlatformHttpClient.defaultTimeout,
     this.uploadTimeout = PlatformHttpClient.defaultUploadTimeout,
     this.clock = DateTime.now,
-  }) : _configProvider = (() => config),
+  }) : _configForAccount = null,
+       _configProvider = (() => config),
        refreshCoordinator = refreshCoordinator ?? PinterestRefreshCoordinator(),
        liveApiBase = liveApiBase ?? Uri.parse('https://api.pinterest.com/v5'),
        sandboxApiBase =
@@ -167,10 +232,13 @@ final class PinterestPublisher
 
   PinterestPublisher.dynamic({
     required FutureOr<PinterestPublisherConfig> Function() configProvider,
+    FutureOr<PinterestPublisherConfig> Function(String? accountId)?
+    configForAccount,
     Uri? liveApiBase,
     Uri? sandboxApiBase,
     this.stagingProviderFactory,
     this.onTokenRefreshed,
+    this.onAccountTokenRefreshed,
     PinterestRefreshCoordinator? refreshCoordinator,
     this.maxBase64Bytes = 10 * 1024 * 1024,
     this.httpClient = const PlatformHttpClient(),
@@ -178,13 +246,16 @@ final class PinterestPublisher
     this.requestTimeout = PlatformHttpClient.defaultTimeout,
     this.uploadTimeout = PlatformHttpClient.defaultUploadTimeout,
     this.clock = DateTime.now,
-  }) : _configProvider = configProvider,
+  }) : _configForAccount = configForAccount,
+       _configProvider = configProvider,
        refreshCoordinator = refreshCoordinator ?? PinterestRefreshCoordinator(),
        liveApiBase = liveApiBase ?? Uri.parse('https://api.pinterest.com/v5'),
        sandboxApiBase =
            sandboxApiBase ?? Uri.parse('https://api-sandbox.pinterest.com/v5');
 
   final FutureOr<PinterestPublisherConfig> Function() _configProvider;
+  final FutureOr<PinterestPublisherConfig> Function(String? accountId)?
+  _configForAccount;
   @override
   final Uri liveApiBase;
   @override
@@ -192,6 +263,8 @@ final class PinterestPublisher
   final MediaStagingProvider Function()? stagingProviderFactory;
   @override
   final PinterestTokenRefreshCallback? onTokenRefreshed;
+  @override
+  final PinterestAccountTokenRefreshCallback? onAccountTokenRefreshed;
   @override
   final PinterestRefreshCoordinator refreshCoordinator;
   final int maxBase64Bytes;
@@ -242,11 +315,27 @@ final class PinterestPublisher
     }
   }
 
+  Future<PinterestPublisherConfig> _resolveConfig({
+    String? accountId,
+    bool? standard,
+  }) async {
+    final config =
+        await (_configForAccount?.call(accountId) ?? _configProvider());
+    return config._boundTo(accountId, standard: standard);
+  }
+
   @override
-  Future<List<PinterestBoard>> listBoards({CancelToken? cancelToken}) async {
+  Future<List<PinterestBoard>> listBoards({
+    String? accountId,
+    CancelToken? cancelToken,
+  }) async {
     try {
-      final session = _Session(this, await _configProvider(), cancelToken);
+      final config = await _resolveConfig(accountId: accountId);
+      final session = _Session(this, config, cancelToken);
+      final resolvedId = config.accountId.trim();
+      final boardAccountId = resolvedId.isNotEmpty ? resolvedId : accountId;
       final boards = <PinterestBoard>[];
+      final seenBoardIds = <String>{};
       final seenBookmarks = <String>{};
       String? bookmark;
       for (var page = 0; page < 25; page++) {
@@ -258,9 +347,14 @@ final class PinterestPublisher
         if (items is! List<Object?>) throw const FormatException();
         for (final item in items) {
           if (item is! JsonMap) throw const FormatException();
+          final id = session.id(item['id']);
+          if (!seenBoardIds.add(id)) continue;
           boards.add(
             PinterestBoard(
-              id: session.id(item['id']),
+              id: id,
+              accountId: boardAccountId == null
+                  ? null
+                  : session.text(boardAccountId),
               name: session.text(item['name'], required: true),
               description: session.text(item['description']),
               privacy: session.text(item['privacy']),
@@ -289,28 +383,36 @@ final class PinterestPublisher
     final ids = <String>[];
     String? destination;
     bool? isSandbox;
-    final knownSecrets = <String>[];
+    var knownSecrets = <String>[];
+    String? safeDestination() => destination == null
+        ? null
+        : SecretSanitizer.redact(destination, knownSecrets: knownSecrets);
     try {
-      final config = await _configProvider();
-      isSandbox = !config.standardAccess;
       final draft = job.group.drafts[kind];
+      final existingTarget = job.targets[kind];
+      final targetAccountId = existingTarget?.accountId ?? draft?.accountId;
+      final config = await _resolveConfig(
+        accountId: targetAccountId,
+        standard:
+            existingTarget?.standardAccess ??
+            (existingTarget?.isSandboxTier == true ? false : null),
+      );
+      isSandbox = !config.standardAccess;
+      knownSecrets = config._secrets;
+      final accountId = config.accountId.trim();
+      if (accountId.isNotEmpty) destination = accountId;
       if (job.mediaItems.isEmpty) {
         throw const _Failure(
           'pin_photo_required',
           'Pinterest requires a photo',
         );
       }
-      final board = draft?.boardId?.trim() ?? '';
+      final board = (existingTarget?.boardId ?? draft?.boardId ?? '').trim();
       if (draft == null || board.isEmpty) {
         throw const _Failure('pin_board_required', 'Select a Pinterest board');
       }
-      knownSecrets.addAll([
-        config.accessToken,
-        config.refreshToken,
-        config.appSecret,
-        if (config._hasApp) config._basic,
-      ]);
       final session = _Session(this, config, cancelToken);
+      knownSecrets = session._secrets;
       final photos = draft.pinterestAllPhotos
           ? job.mediaItems
           : [
@@ -319,16 +421,17 @@ final class PinterestPublisher
                 orElse: () => job.mediaItems.first,
               ),
             ];
-      destination = session.id(board);
+      final boardId = session.id(board);
+      destination ??= boardId;
       final existing =
-          job.targets[kind]?.effectiveRemotePostIds ?? const <String>[];
+          existingTarget?.effectiveRemotePostIds ?? const <String>[];
       ids.addAll(existing.map(session.id));
       final description = [
         draft.caption.trim(),
         draft.hashtags.join(' ').trim(),
       ].where((part) => part.isNotEmpty).join('\n\n');
       final fields = {
-        'board_id': board,
+        'board_id': boardId,
         'title': _limit(draft.title.trim(), 100),
         'description': _limit(description, 800),
       };
@@ -339,7 +442,8 @@ final class PinterestPublisher
           detail: config.standardAccess
               ? 'pin_published'
               : 'pin_published_trial',
-          destinationId: destination,
+          destinationId: safeDestination(),
+          isSandbox: isSandbox,
           remotePostId: ids.join(','),
           remotePostIds: List.unmodifiable(ids),
         );
@@ -349,11 +453,17 @@ final class PinterestPublisher
         PublishTargetStatus.preparingMedia,
         remotePostId: ids.isEmpty ? null : ids.join(','),
         remotePostIds: ids.isEmpty ? null : List.unmodifiable(ids),
-        destinationId: ids.isEmpty ? null : destination,
+        destinationId: safeDestination(),
+        isSandbox: isSandbox,
       );
       // On retry, publishing progress must extend the confirmed ID list.
       if (ids.isEmpty) {
-        onProgress?.call(PublishTargetStatus.publishing, detail: 'uploading');
+        onProgress?.call(
+          PublishTargetStatus.publishing,
+          detail: 'uploading',
+          destinationId: safeDestination(),
+          isSandbox: isSandbox,
+        );
       }
       for (final photo in photos.skip(ids.length)) {
         await _createPin(
@@ -367,8 +477,8 @@ final class PinterestPublisher
       }
       return PlatformPublishResult(
         platform: kind,
+        destinationId: safeDestination(),
         status: PublishTargetStatus.published,
-        destinationId: destination,
         isSandbox: isSandbox,
         remotePostIds: List.unmodifiable(ids),
         remotePostId: ids.join(','),
@@ -385,10 +495,10 @@ final class PinterestPublisher
           : _failure(error);
       return PlatformPublishResult(
         platform: kind,
+        destinationId: safeDestination(),
         status: ids.isEmpty
             ? PublishTargetStatus.failed
             : PublishTargetStatus.partialFailed,
-        destinationId: destination,
         isSandbox: isSandbox,
         remotePostIds: List.unmodifiable(ids),
         remotePostId: ids.isEmpty ? null : ids.join(','),
@@ -500,12 +610,7 @@ _Failure _failure(Object error) => switch (error) {
 final class _Session {
   _Session(this.publisher, this.config, this.cancel)
     : _access = config.accessToken.trim(),
-      _secrets = [
-        config.accessToken,
-        config.refreshToken,
-        config.appSecret,
-        if (config._hasApp) config._basic,
-      ] {
+      _secrets = config._secrets {
     if (_access.isEmpty && !config._canRefresh) {
       throw const _Failure(
         'pin_token_required',

@@ -300,23 +300,34 @@ void main() {
         InstagramAuthMode.facebookBusinessSystemUser,
       );
       expect(restored.settings.instagramSessionExpiresAt, isEmpty);
-      expect(restored.hasSecret(SecretKeys.instagramAccessToken), isTrue);
+      final ig = restored.defaultAccountFor(PlatformKind.instagram)!;
       expect(
-        restored.hasSecret(SecretKeys.instagramSystemUserAccessToken),
-        isTrue,
+        ig.instagramAuthMode,
+        InstagramAuthMode.facebookBusinessSystemUser,
       );
-      expect(
-        await vault.read(SecretKeys.instagramAccessToken) == loginToken,
-        isTrue,
+      expect(ig.sessionExpiresAt, isEmpty);
+      for (final mode in InstagramAuthMode.values) {
+        final key = SecretKeys.instagramTokenForAccount(ig.id, mode);
+        expect(restored.hasSecret(key), isTrue);
+        expect(
+          await vault.read(key) ==
+              (mode == InstagramAuthMode.instagramLogin
+                  ? loginToken
+                  : systemUserToken),
+          isTrue,
+        );
+        expect(
+          await vault.containsKey(SecretKeys.instagramTokenFor(mode)),
+          isFalse,
+        );
+      }
+      final scoped = SecretKeys.telegramBotTokenFor(
+        StudioViewModel.defaultTelegramBotId,
       );
-      expect(
-        await vault.read(SecretKeys.instagramSystemUserAccessToken) ==
-            systemUserToken,
-        isTrue,
-      );
-      expect(restored.hasSecret(SecretKeys.telegramBotToken), isTrue);
+      expect(restored.hasSecret(scoped), isTrue);
       expect(restored.hasSecret(SecretKeys.r2SecretAccessKey), isTrue);
-      expect(await vault.read(SecretKeys.telegramBotToken) == token, isTrue);
+      expect(await vault.read(scoped) == token, isTrue);
+      expect(await vault.containsKey(SecretKeys.telegramBotToken), isFalse);
       expect(await vault.read(SecretKeys.r2SecretAccessKey) == secret, isTrue);
       await checkFiles();
       restored.createTextPost();
@@ -330,7 +341,9 @@ void main() {
   test(
     'Instagram Login sets a 55-day expiry and ignores stale refreshes',
     () async {
-      const key = SecretKeys.instagramAccessToken;
+      final key = SecretKeys.instagramAccessTokenFor(
+        StudioViewModel.defaultInstagramAccountId,
+      );
       const service = ConnectionServiceKind.instagram;
       const unified = InstagramAuthMode.facebookBusinessSystemUser;
       final vault = InMemorySecretVault();
@@ -341,7 +354,10 @@ void main() {
       final token = _marker();
       const lifetime = Duration(days: 55);
       final earliest = DateTime.now().toUtc().add(lifetime);
-      expect(await vm.saveSecret(key, token), isTrue);
+      expect(
+        await vm.saveSecret(SecretKeys.instagramAccessToken, token),
+        isTrue,
+      );
       final expiry = DateTime.parse(vm.settings.instagramSessionExpiresAt);
       expect(expiry.isBefore(earliest), isFalse);
       expect(expiry.isAfter(DateTime.now().toUtc().add(lifetime)), isFalse);
@@ -411,14 +427,27 @@ void main() {
     final tester = _Tester();
     final vm = StudioViewModel(secretVault: vault, connectionTester: tester);
     addTearDown(vm.dispose);
-    vault.values[SecretKeys.instagramAccessToken] = _marker();
+    vault.values[SecretKeys.instagramAccessTokenFor(
+          StudioViewModel.defaultInstagramAccountId,
+        )] =
+        _marker();
     vm.setInstagramConfig(userId: 'legacy-id');
     final probe = vm.testInstagramConnection();
-    expect(await vault.readStarted.future, SecretKeys.instagramAccessToken);
+    expect(
+      await vault.readStarted.future,
+      SecretKeys.instagramAccessTokenFor(
+        StudioViewModel.defaultInstagramAccountId,
+      ),
+    );
     vm.setInstagramConfig(
       authMode: InstagramAuthMode.facebookBusinessSystemUser,
     );
-    expect(vm.settings.instagramUserId, isEmpty);
+    expect(vm.settings.instagramUserId, 'legacy-id');
+    expect(vm.settings.instagramAuthMode, InstagramAuthMode.instagramLogin);
+    vm.setInstagramConfig(
+      authMode: InstagramAuthMode.facebookBusinessSystemUser,
+      userId: '123',
+    );
     vault.resumeRead.complete();
     expect((await probe).ok, isFalse);
     expect(tester.probes, isEmpty);
@@ -433,7 +462,12 @@ void main() {
       addTearDown(vm.dispose);
       final original = _marker();
       final saving = vm.saveSecret(SecretKeys.instagramAccessToken, original);
-      expect(await vault.writeStarted.future, SecretKeys.instagramAccessToken);
+      expect(
+        await vault.writeStarted.future,
+        SecretKeys.instagramAccessTokenFor(
+          StudioViewModel.defaultInstagramAccountId,
+        ),
+      );
       final refresh = vm.handleInstagramTokenRefreshed(
         _marker(),
         DateTime.utc(2027),
@@ -445,7 +479,13 @@ void main() {
       vault.resumeWrite.complete();
       expect(await saving, isTrue);
       await refresh;
-      expect(vault.values[SecretKeys.instagramAccessToken] == original, isTrue);
+      expect(
+        vault.values[SecretKeys.instagramAccessTokenFor(
+              StudioViewModel.defaultInstagramAccountId,
+            )] ==
+            original,
+        isTrue,
+      );
       expect(vm.hasSecret(SecretKeys.instagramSystemUserAccessToken), isFalse);
       expect(vm.settings.instagramSessionExpiresAt, isEmpty);
       await vm.saveSecret(SecretKeys.instagramSystemUserAccessToken, _marker());
@@ -464,13 +504,15 @@ void main() {
     'Legacy discovery invalidates old refreshes and respects later edits',
     () async {
       const service = ConnectionServiceKind.instagram;
-      const key = SecretKeys.instagramAccessToken;
+      final key = SecretKeys.instagramAccessTokenFor(
+        StudioViewModel.defaultInstagramAccountId,
+      );
       final tester = _Tester();
       final vault = InMemorySecretVault();
       final vm = StudioViewModel(secretVault: vault, connectionTester: tester);
       addTearDown(vm.dispose);
       final original = _marker();
-      await vm.saveSecret(key, original);
+      await vm.saveSecret(SecretKeys.instagramAccessToken, original);
       for (final previous in ['', '123']) {
         vm.setInstagramConfig(userId: previous);
         final generation = vm.secretGeneration(service);
@@ -593,10 +635,8 @@ void main() {
       final loginField = keyed('secret_ig_token_instagramLogin');
       await tester.enterText(loginField, _marker());
       await tap(tester, mode(l.settingsIgModeUnified));
-      expect(
-        vm.settings.instagramAuthMode,
-        InstagramAuthMode.facebookBusinessSystemUser,
-      );
+      expect(vm.settings.instagramAuthMode, InstagramAuthMode.instagramLogin);
+      expect(find.text(l.igAccountIdRequired), findsOneWidget);
       expect(keyed('settings_ig_app_id'), findsNothing);
       expect(keyed('secret_ig_app_secret'), findsNothing);
       expect(status(l.settingsStatusNotConfigured), findsOneWidget);
@@ -605,12 +645,16 @@ void main() {
         tester.widget<TextField>(account).decoration!.helperText,
         l.settingsIgAccountIdUnifiedHint,
       );
+      await tester.enterText(account, '1234');
+      await tester.pumpAndSettle();
+      expect(
+        vm.settings.instagramAuthMode,
+        InstagramAuthMode.facebookBusinessSystemUser,
+      );
       final unifiedField = keyed('secret_ig_token_facebookBusinessSystemUser');
       final field = tester.widget<TextField>(unifiedField);
       expect(field.decoration!.labelText, l.settingsIgSystemUserTokenLabel);
       expect(field.controller!.text, isEmpty);
-      await tester.enterText(account, '1234');
-      await tester.pumpAndSettle();
       expect(status(l.settingsStatusNotConfigured), findsOneWidget);
       await vm.saveSecret(SecretKeys.instagramSystemUserAccessToken, _marker());
       await tester.pumpAndSettle();
@@ -679,7 +723,10 @@ void main() {
       await tester.enterText(keyed('secret_tg_bot_token'), token);
       await tester.pumpAndSettle();
       await click('btn_save_secret_tg_bot_token');
-      expect(await vault.read(SecretKeys.telegramBotToken) == token, isTrue);
+      final botKey = SecretKeys.telegramBotTokenFor(
+        vm.defaultAccountFor(PlatformKind.telegram)!.id,
+      );
+      expect(await vault.read(botKey) == token, isTrue);
       expect(vm.settings, before);
       expect(find.text('Saved'), findsOneWidget);
       expect(
@@ -727,7 +774,7 @@ void main() {
       expect(probes.probes, ['cloudflared', 'r2']);
       await click('btn_clear_secret_tg_bot_token');
       expect(vm.connectionResult(ConnectionServiceKind.telegram), isNull);
-      expect(await vault.containsKey(SecretKeys.telegramBotToken), isFalse);
+      expect(await vault.containsKey(botKey), isFalse);
       await vm.flushPersistence();
       expect(await repo.loadSettings(), vm.settings);
     },
@@ -847,6 +894,7 @@ void main() {
       expect(vm.boards, [board]);
       expect(vm.boardById(null), board);
       expect(vm.selectedPhotoId, 'm_73');
+      vm.setPinterestConfig(standardAccess: true);
       await vm.publishActiveGroup(delay: Duration.zero);
       await vm.flushPersistence();
       vm.dispose();

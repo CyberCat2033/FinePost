@@ -74,6 +74,14 @@ enum StudioNoticeKind {
   historyUnavailable,
   historyRetryUnsafe,
   persistenceError,
+  accountAdded,
+  accountDeleted,
+  telegramChannelAdded,
+  telegramChannelDeleted,
+  presetSaved,
+  presetDeleted,
+  presetApplied,
+  presetDefaultChanged,
 }
 
 @immutable
@@ -103,6 +111,7 @@ final class PublishHistoryEntry {
     required this.photoCount,
     required this.dateLabel,
     required this.targets,
+    this.targetDestinations = const <PlatformKind, String>{},
     required this.tgAttachOriginals,
     required this.isWarning,
     this.errorSummary,
@@ -113,6 +122,7 @@ final class PublishHistoryEntry {
   final int photoCount;
   final String dateLabel;
   final Map<PlatformKind, PublishTargetStatus> targets;
+  final Map<PlatformKind, String> targetDestinations;
   final bool tgAttachOriginals;
   final bool isWarning;
   final String? errorSummary;
@@ -154,20 +164,25 @@ class StudioViewModel extends ChangeNotifier {
     historyController = HistoryController(
       repository: repository,
       analyticsProviders: analyticsProviders ?? const {},
-      instagramGeneration: () =>
-          secretGeneration(ConnectionServiceKind.instagram),
+      legacyAccount: legacyAccountFor,
+      instagramGeneration: _instagramGeneration,
       onInstagramRevoked: markInstagramTokenRevoked,
       loadDemoData:
           loadDemoData && publishEngine == null && analyticsProviders == null,
     );
     if (loadDemoData) {
-      _seedDemoData();
       _isDemoDataOnly = true;
+      _seedDemoData();
     } else {
       _selectedGroupId = '';
       _selectedPhotoId = null;
     }
   }
+
+  static const defaultTelegramBotId = 'tg_default';
+  static const defaultTelegramChannelId = 'tg_ch_default';
+  static const defaultInstagramAccountId = 'ig_default';
+  static const defaultPinterestAccountId = 'pin_default';
 
   static final PostGroup _emptyGroup = PostGroup(id: '');
 
@@ -214,8 +229,18 @@ class StudioViewModel extends ChangeNotifier {
   final _connectionResults = <ConnectionServiceKind, ConnectionCheckResult>{};
   final _invalidatedTests = <ConnectionServiceKind>{};
   List<String> _discoveredAiModels = const [];
-  List<PinterestBoard> _boards = defaultBoards;
-  bool _hasRealCachedBoards = false;
+  final _accounts = <String, PlatformAccount>{};
+  final _channels = <String, TelegramChannel>{};
+  final _presets = <String, AccountPreset>{};
+  bool _demoAccounts = false;
+  Map<String, String> _promotedIds = const {};
+  final _accountGenerations = <String, int>{};
+  final _testingAccounts = <String>{};
+  final _accountResults = <String, ConnectionCheckResult>{};
+  final _boardsByAccount = <String, List<PinterestBoard>>{};
+  final _syncedPinterestAccounts = <String>{};
+  final _syncingBoardAccounts = <String, CancelToken>{};
+  final _boardSyncErrors = <String, String>{};
   bool _hydrated = false;
   Future<void>? _hydration;
   late Future<void> _persistTail = Future<void>.value();
@@ -231,9 +256,6 @@ class StudioViewModel extends ChangeNotifier {
   Future<void> _vaultTail = Future.value();
   final List<PublishedHashRecord> _publishedHashes;
   final Map<String, CancelToken> _publishCancelTokens = <String, CancelToken>{};
-  CancelToken? _boardSyncCancelToken;
-  bool _isSyncingBoards = false;
-  String? _boardSyncError;
   final Set<String> _skipOversizedGroups = <String>{};
 
   AppSection _section = AppSection.studio;
@@ -299,9 +321,11 @@ class StudioViewModel extends ChangeNotifier {
       _publishCancelTokens.containsKey(activeGroup.id);
   bool isPublishingGroup(String groupId) =>
       _publishCancelTokens.containsKey(groupId);
-  bool get isSyncingBoards => _isSyncingBoards;
-  String? get boardSyncError => _boardSyncError;
-  bool get hasRealCachedBoards => _hasRealCachedBoards;
+  String? get _activePinId =>
+      resolvedAccountOf(activeGroup, PlatformKind.pinterest)?.id;
+  bool get isSyncingBoards => isSyncingBoardsFor(_activePinId);
+  String? get boardSyncError => _boardSyncErrors[_activePinId ?? ''];
+  bool get hasRealCachedBoards => hasRealCachedBoardsFor(_activePinId);
   bool get skipOversizedTelegramOriginals =>
       _skipOversizedGroups.contains(activeGroup.id);
   bool skipOversizedTelegramOriginalsFor(String groupId) =>
@@ -330,6 +354,7 @@ class StudioViewModel extends ChangeNotifier {
   bool get hasGroups => _groups.isNotEmpty;
   bool get hasMedia => _mediaOrder.isNotEmpty;
   bool get isDemoWorkspace => _isDemoDataOnly;
+  bool get isDemoAccounts => _demoAccounts;
   bool get isMediaCoreAvailable => _mediaCore?.isNativeAvailable ?? false;
   String? get mediaCoreVersion => _mediaCore?.engineVersion;
   bool get isImporting => _isImporting;
@@ -349,7 +374,21 @@ class StudioViewModel extends ChangeNotifier {
   bool get isHydrated => _hydrated;
   bool hasSecret(String key) => _savedSecretKeys.contains(key);
   bool isTestingConnection(ConnectionServiceKind service) =>
-      _testingServices.contains(service);
+      _testingServices.contains(service) ||
+      switch (service) {
+        ConnectionServiceKind.telegram =>
+          isTestingAccount('ch:${defaultTelegramChannel?.id}') ||
+              isTestingAccount(
+                defaultAccountFor(PlatformKind.telegram)?.id ?? '',
+              ),
+        ConnectionServiceKind.instagram => isTestingAccount(
+          defaultAccountFor(PlatformKind.instagram)?.id ?? '',
+        ),
+        ConnectionServiceKind.pinterest => isTestingAccount(
+          defaultAccountFor(PlatformKind.pinterest)?.id ?? '',
+        ),
+        _ => false,
+      };
   ConnectionCheckResult? connectionResult(ConnectionServiceKind service) =>
       _connectionResults[service];
   List<String> get discoveredAiModels => List.unmodifiable(_discoveredAiModels);
@@ -358,7 +397,7 @@ class StudioViewModel extends ChangeNotifier {
     ..._discoveredAiModels,
     if (_settings.aiModel.isNotEmpty) _settings.aiModel,
   });
-  List<PinterestBoard> get boards => _boards;
+  List<PinterestBoard> get boards => boardsForGroup(activeGroup);
   List<PostGroup> get groups => List<PostGroup>.unmodifiable(_groups);
   List<PublishHistoryEntry> get historyEntries =>
       List<PublishHistoryEntry>.unmodifiable(
@@ -420,8 +459,60 @@ class StudioViewModel extends ChangeNotifier {
     return photos.first;
   }
 
-  bool groupHasDuplicates(PostGroup group) {
-    return group.mediaIds.any((id) => _mediaById[id]?.isDuplicate == true);
+  List<TargetDestinationRef> activeTargetRefsOf(PostGroup group) =>
+      PublishStateMachine.eligibleTargets(group).map((platform) {
+        final id = resolvedAccountOf(group, platform)?.id;
+        return TargetDestinationRef(
+          platform: platform,
+          accountId: id,
+          destinationId: platform == PlatformKind.telegram
+              ? resolvedTelegramChannelOf(group)?.id
+              : id,
+        );
+      }).toList();
+
+  DuplicateMatch? duplicateMatchOf(PostGroup group, MediaItem item) =>
+      DuplicateDetector.checkItem(
+        item,
+        published: _publishedHashes,
+        workspaceItems: _mediaOrder,
+        activeTargets: activeTargetRefsOf(group),
+      );
+
+  static bool _hasHashes(MediaItem item) =>
+      (item.sha256?.trim().isNotEmpty ?? false) ||
+      (item.pHash?.trim().isNotEmpty ?? false);
+
+  bool groupHasDuplicates(PostGroup group) =>
+      orderedPhotosOf(group).any((item) {
+        if (!_hasHashes(item)) return item.isDuplicate;
+        final scope = duplicateMatchOf(group, item)?.scope;
+        return scope == DuplicateScope.sameDestination ||
+            scope == DuplicateScope.workspace;
+      });
+
+  void _refreshDuplicates(Iterable<PostGroup> groups) {
+    final changed = <String, MediaItem>{};
+    for (final group in groups) {
+      for (final item in orderedPhotosOf(group)) {
+        if (!_hasHashes(item)) continue;
+        final match = duplicateMatchOf(group, item);
+        final warn =
+            match != null && match.scope != DuplicateScope.otherDestination;
+        final note = !warn
+            ? null
+            : match.reason == DuplicateReason.exactSha256
+            ? 'Exact match (SHA-256): ${match.matchedLabel}'
+            : 'Near match (pHash d=${match.hammingDistance}): ${match.matchedLabel}';
+        if (item.isDuplicate == warn && item.duplicateNote == note) continue;
+        final next = item.copyWith(isDuplicate: warn, duplicateNote: note);
+        _mediaById[item.id] = changed[item.id] = next;
+      }
+    }
+    if (changed.isEmpty) return;
+    for (var i = 0; i < _mediaOrder.length; i++) {
+      _mediaOrder[i] = changed[_mediaOrder[i].id] ?? _mediaOrder[i];
+    }
   }
 
   PublishRun? publishRunFor(String groupId) => _publishRuns[groupId];
@@ -455,20 +546,163 @@ class StudioViewModel extends ChangeNotifier {
 
   GroupStatusKind get activeGroupStatus => statusOf(activeGroup);
 
-  PinterestBoard boardById(String? id) {
-    if (id != null) {
-      for (final board in boards) {
-        if (board.id == id) return board;
-      }
-    }
-    if (boards.isEmpty) {
-      return const PinterestBoard(id: '', name: '—');
-    }
-    return boards.first;
+  List<PlatformAccount> get accounts => List.unmodifiable(_accounts.values);
+  List<PlatformAccount> accountsFor(PlatformKind platform) =>
+      _accounts.values.where((a) => a.platform == platform).toList()..sort(
+        (a, b) => a.sortOrder == b.sortOrder
+            ? a.id.compareTo(b.id)
+            : a.sortOrder.compareTo(b.sortOrder),
+      );
+  PlatformAccount? accountById(String? id) => _accounts[id];
+
+  // Only the Settings selection may follow a promoted ID, never a publish retry.
+  PlatformAccount? settingsAccount(PlatformKind platform, String? selectedId) =>
+      _account(platform, _promotedIds[selectedId] ?? selectedId) ??
+      defaultAccountFor(platform);
+
+  PlatformAccount? _account(PlatformKind platform, String? id) =>
+      _accounts[id]?.platform == platform ? _accounts[id] : null;
+  PlatformAccount? defaultAccountFor(PlatformKind platform) {
+    final items = accountsFor(platform);
+    return items.where((a) => a.isDefault).firstOrNull ?? items.firstOrNull;
   }
 
-  bool hasValidBoard(String? id) =>
-      id != null && id.isNotEmpty && boards.any((b) => b.id == id);
+  List<TelegramChannel> get telegramChannels => _channels.values.toList()
+    ..sort(
+      (a, b) => a.sortOrder == b.sortOrder
+          ? a.id.compareTo(b.id)
+          : a.sortOrder.compareTo(b.sortOrder),
+    );
+  List<TelegramChannel> telegramChannelsForBot(String botAccountId) =>
+      telegramChannels.where((c) => c.accountId == botAccountId).toList();
+  TelegramChannel? telegramChannelById(String? id) => _channels[id];
+  TelegramChannel? get defaultTelegramChannel =>
+      _channels.values.where((c) => c.isDefault).firstOrNull ??
+      telegramChannels.firstOrNull;
+
+  List<AccountPreset> get accountPresets => List.unmodifiable(_presets.values);
+  AccountPreset? presetById(String? id) => _presets[id];
+  String? _demoPresetId = 'demo_preset_street';
+  AccountPreset? get activePreset => presetById(
+    _settings.activePresetId ??
+        (_demoAccounts && _isDemoDataOnly ? _demoPresetId : null),
+  );
+
+  AccountPreset? matchingPresetForGroup(PostGroup group) {
+    final channel = resolvedTelegramChannelOf(group)?.id;
+    final ig = resolvedAccountOf(group, PlatformKind.instagram)?.id;
+    final pin = resolvedAccountOf(group, PlatformKind.pinterest)?.id;
+    return _presets.values
+        .where(
+          (p) =>
+              (p.telegramChannelId != null ||
+                  p.instagramAccountId != null ||
+                  p.pinterestAccountId != null) &&
+              (p.telegramChannelId == null || p.telegramChannelId == channel) &&
+              (p.instagramAccountId == null || p.instagramAccountId == ig) &&
+              (p.pinterestAccountId == null || p.pinterestAccountId == pin),
+        )
+        .firstOrNull;
+  }
+
+  TelegramChannel? resolvedTelegramChannelOf(PostGroup group) =>
+      telegramChannelById(
+        group.drafts[PlatformKind.telegram]?.telegramChannelId,
+      ) ??
+      telegramChannelById(activePreset?.telegramChannelId) ??
+      defaultTelegramChannel;
+
+  PlatformAccount? resolvedAccountOf(PostGroup group, PlatformKind platform) {
+    if (platform == PlatformKind.telegram) {
+      final channel = resolvedTelegramChannelOf(group);
+      if (channel != null) return _account(platform, channel.accountId);
+    }
+    final presetId = switch (platform) {
+      PlatformKind.instagram => activePreset?.instagramAccountId,
+      PlatformKind.pinterest => activePreset?.pinterestAccountId,
+      PlatformKind.telegram => null,
+    };
+    return _account(platform, group.drafts[platform]?.accountId) ??
+        _account(platform, presetId) ??
+        defaultAccountFor(platform);
+  }
+
+  String resolvedDestinationLabelOf(PostGroup group, PlatformKind platform) {
+    if (platform == PlatformKind.telegram) {
+      return resolvedTelegramChannelOf(group)?.displayName ??
+          connectedTelegramChannelTitle ??
+          _settings.telegramChannelId.trim();
+    }
+    final account = resolvedAccountOf(group, platform);
+    if (account != null) {
+      final handle = account.handle.trim();
+      return handle.isEmpty ? account.displayName : handle;
+    }
+    return platform == PlatformKind.instagram
+        ? connectedInstagramUsername ?? _settings.instagramUserId.trim()
+        : '';
+  }
+
+  bool resolvedTelegramHasDiscussionOf(PostGroup group) =>
+      resolvedTelegramChannelOf(group)?.hasDiscussionGroup ??
+      _settings.telegramDiscussionGroupId.trim().isNotEmpty;
+
+  String _boardScope(String? id) {
+    if (id == null) return '';
+    if (!_syncedPinterestAccounts.contains(id) &&
+        _syncedPinterestAccounts.contains('') &&
+        defaultAccountFor(PlatformKind.pinterest)?.id == id) {
+      return '';
+    }
+    return id;
+  }
+
+  bool hasRealCachedBoardsFor(String? accountId) =>
+      _syncedPinterestAccounts.contains(_boardScope(accountId));
+  bool isSyncingBoardsFor(String? accountId) =>
+      _syncingBoardAccounts.containsKey(accountId ?? '');
+
+  List<PinterestBoard> boardsForAccount(String? accountId) {
+    final cached = _boardsByAccount[_boardScope(accountId)];
+    if (cached != null) return List.unmodifiable(cached);
+    if (!_isDemoDataOnly || !_demoAccounts) return const [];
+    if (accountId == 'demo_pin_client') {
+      return const [
+        PinterestBoard(
+          id: 'board_client_drafts',
+          name: 'Client Drafts',
+          accountId: 'demo_pin_client',
+        ),
+        PinterestBoard(
+          id: 'board_client_lookbook',
+          name: 'Editorial Lookbook',
+          accountId: 'demo_pin_client',
+        ),
+      ];
+    }
+    if (accountId == null) return defaultBoards;
+    if (accountId != 'demo_pin_main') return const [];
+    return List.unmodifiable(
+      defaultBoards.map((b) => b.copyWith(accountId: accountId)),
+    );
+  }
+
+  List<PinterestBoard> boardsForGroup(PostGroup group) =>
+      boardsForAccount(resolvedAccountOf(group, PlatformKind.pinterest)?.id);
+
+  PinterestBoard boardById(String? id, {String? accountId}) {
+    final items = accountId == null ? boards : boardsForAccount(accountId);
+    return items.where((b) => b.id == id).firstOrNull ??
+        items.firstOrNull ??
+        const PinterestBoard(id: '', name: '—');
+  }
+
+  bool hasValidBoard(String? id, {String? accountId}) =>
+      id != null &&
+      id.isNotEmpty &&
+      (accountId == null ? boards : boardsForAccount(accountId)).any(
+        (b) => b.id == id,
+      );
 
   List<String> relatedAssetsForBoard(String? boardId) {
     return switch (boardId) {
@@ -493,47 +727,250 @@ class StudioViewModel extends ChangeNotifier {
   Future<void> hydrate() => _hydration ??= _hydrate();
 
   Future<void> _hydrate() async {
-    await Future.wait([_loadWorkspace(), _loadVault()]);
+    await _loadWorkspace();
     if (_disposed) return;
-    _hydrated = true;
-    notifyListeners();
-  }
-
-  Future<void> _loadVault() async {
     try {
       _secretVault ??= await _secretVaultFactory?.call();
       final vault = _secretVault;
-      if (vault == null) return;
-      for (final key in SecretKeys.all) {
-        if (_disposed) return;
-        try {
-          if (await vault.containsKey(key)) _savedSecretKeys.add(key);
-        } catch (_) {
-          _emitNotice(StudioNoticeKind.persistenceError);
+      if (vault != null) {
+        for (final key in [
+          ...SecretKeys.all,
+          if (!_demoAccounts)
+            for (final a in accounts)
+              ...SecretKeys.keysForAccount(a.platform, a.id),
+        ]) {
+          if (_disposed) return;
+          try {
+            if (await vault.containsKey(key)) _savedSecretKeys.add(key);
+          } catch (_) {
+            _emitNotice(StudioNoticeKind.persistenceError);
+          }
         }
       }
     } catch (_) {
       _emitNotice(StudioNoticeKind.persistenceError);
     }
+    if (_disposed) return;
+    try {
+      await _migrateLegacy();
+      await flushPersistence();
+    } catch (_) {
+      _emitNotice(StudioNoticeKind.persistenceError);
+    }
+    if (_disposed) return;
+    _refreshDuplicates(_groups);
+    _hydrated = true;
+    notifyListeners();
+  }
+
+  static const _legacyIds = {
+    PlatformKind.telegram: defaultTelegramBotId,
+    PlatformKind.instagram: defaultInstagramAccountId,
+    PlatformKind.pinterest: defaultPinterestAccountId,
+  };
+
+  static String _legacyKey(String key) {
+    final parts = key.split('.');
+    return '${parts.first}.${parts.last}';
+  }
+
+  static String _scopedKey(String key, String id) => switch (key) {
+    SecretKeys.instagramAccessToken => SecretKeys.instagramTokenForAccount(
+      id,
+      InstagramAuthMode.instagramLogin,
+    ),
+    SecretKeys.instagramSystemUserAccessToken =>
+      SecretKeys.instagramTokenForAccount(
+        id,
+        InstagramAuthMode.facebookBusinessSystemUser,
+      ),
+    _ => key.replaceFirst('.', '.account.$id.'),
+  };
+
+  bool _hasLegacyConfig(PlatformKind platform) {
+    if (_savedSecretKeys.any(
+      (k) => SecretKeys.all.contains(k) && k.startsWith('${platform.name}.'),
+    )) {
+      return true;
+    }
+    return switch (platform) {
+      PlatformKind.telegram =>
+        _settings.telegramChannelId.trim().isNotEmpty ||
+            _settings.telegramDiscussionGroupId.trim().isNotEmpty,
+      PlatformKind.instagram =>
+        _settings.instagramUserId.trim().isNotEmpty ||
+            _settings.instagramAppId.trim().isNotEmpty,
+      PlatformKind.pinterest =>
+        _settings.pinterestAppId.trim().isNotEmpty ||
+            _settings.pinterestStandardAccess,
+    };
+  }
+
+  PlatformAccount _ensureLegacyAccount(PlatformKind platform) {
+    _dropDemoAccounts();
+    final current = defaultAccountFor(platform);
+    if (current != null) return current;
+    final account = _legacyAccount(platform);
+    _storeAccount(account);
+    if (platform == PlatformKind.telegram) _syncLegacyChannel(account);
+    return account;
+  }
+
+  PlatformAccount _legacyAccount(PlatformKind platform) => switch (platform) {
+    PlatformKind.telegram => const PlatformAccount(
+      id: defaultTelegramBotId,
+      platform: PlatformKind.telegram,
+      label: 'Telegram Bot',
+      isDefault: true,
+    ),
+    PlatformKind.instagram => PlatformAccount(
+      id: defaultInstagramAccountId,
+      platform: platform,
+      label: 'Instagram',
+      isDefault: true,
+      externalId: _settings.instagramUserId.trim(),
+      appId: _settings.instagramAppId.trim(),
+      instagramAuthMode: _settings.instagramAuthMode,
+      sessionExpiresAt:
+          _settings.instagramAuthMode == InstagramAuthMode.instagramLogin
+          ? _settings.instagramSessionExpiresAt
+          : '',
+    ),
+    PlatformKind.pinterest => PlatformAccount(
+      id: defaultPinterestAccountId,
+      platform: platform,
+      label: 'Pinterest',
+      isDefault: true,
+      appId: _settings.pinterestAppId.trim(),
+      standardAccess: _settings.pinterestStandardAccess,
+      sessionExpiresAt: _settings.pinterestSessionExpiresAt,
+    ),
+  };
+
+  void _syncLegacyChannel(PlatformAccount bot) {
+    final channelId = _settings.telegramChannelId.trim();
+    final current = defaultTelegramChannel;
+    if (current == null && channelId.isEmpty) return;
+    final channel =
+        current ??
+        TelegramChannel(
+          id:
+              _publishRuns.values.any(
+                (run) =>
+                    run.targets[PlatformKind.telegram]?.destinationId ==
+                    defaultTelegramChannelId,
+              )
+              ? 'ch_${++_nextId}'
+              : defaultTelegramChannelId,
+          accountId: bot.id,
+          channelId: channelId,
+          isDefault: true,
+        );
+    _storeChannel(
+      channel.copyWith(
+        channelId: channelId,
+        label: channel.label.isEmpty || channel.label == channel.channelId
+            ? channelId
+            : channel.label,
+        discussionGroupId: _settings.telegramDiscussionGroupId.trim(),
+      ),
+    );
+  }
+
+  Future<void> _migrateLegacy() async {
+    for (final platform in PlatformKind.values) {
+      if ((_demoAccounts || accountsFor(platform).isEmpty) &&
+          _hasLegacyConfig(platform)) {
+        _dropDemoAccounts();
+        final account = _legacyAccount(platform);
+        // Migration must observe the SQLite result before touching the only
+        // credential. The normal background save queue reports errors later.
+        try {
+          await _repository?.saveAccount(account);
+        } catch (_) {
+          _persistenceError();
+          continue;
+        }
+        _accounts[account.id] = account;
+        if (platform == PlatformKind.telegram) _syncLegacyChannel(account);
+      }
+      if (!_demoAccounts && _repository != null) {
+        await _migrateLegacyKeys(platform);
+      }
+    }
+    if (_demoAccounts) return;
+
+    final legacy = _boardsByAccount[''];
+    if (legacy == null || !_accounts.containsKey(defaultPinterestAccountId)) {
+      return;
+    }
+    final scoped =
+        _boardsByAccount[defaultPinterestAccountId] ??
+        legacy
+            .map((b) => b.copyWith(accountId: defaultPinterestAccountId))
+            .toList();
+    _boardsByAccount[defaultPinterestAccountId] = scoped;
+    _syncedPinterestAccounts.add(defaultPinterestAccountId);
+    _boardsByAccount.remove('');
+    _syncedPinterestAccounts.remove('');
+    _enqueuePersist(() async {
+      await _repository!.saveCachedBoards(
+        scoped,
+        accountId: defaultPinterestAccountId,
+      );
+      await _repository!.saveCachedBoards(const []);
+    });
   }
 
   Future<void> _loadWorkspace() async {
     final repo = _repository;
     if (repo == null) return;
     try {
-      final (settings, boards, hashes, runs, media, groups) = await (
+      final (
+        settings,
+        boards,
+        hashes,
+        runs,
+        media,
+        groups,
+        accounts,
+        channels,
+        presets,
+      ) = await (
         repo.loadSettings(),
         repo.loadCachedBoards(),
         repo.loadPublishedHashes(),
         historyController.hydrate(),
         repo.loadMediaItems(),
         repo.loadGroups(),
+        repo.loadAccounts(),
+        repo.loadTelegramChannels(),
+        repo.loadAccountPresets(),
       ).wait;
       if (_disposed) return;
       _settings = settings;
-      if (boards.isNotEmpty) {
-        _boards = List.unmodifiable(boards);
-        _hasRealCachedBoards = true;
+      if (accounts.isNotEmpty ||
+          channels.isNotEmpty ||
+          presets.isNotEmpty ||
+          groups.isNotEmpty ||
+          media.isNotEmpty) {
+        _dropDemoAccounts();
+        for (final a in accounts) {
+          _accounts[a.id] = a;
+        }
+        for (final c in channels) {
+          _channels[c.id] = c;
+        }
+        for (final p in presets) {
+          _presets[p.id] = p;
+        }
+      }
+      final seenBoards = <(String, String)>{};
+      for (final board in boards) {
+        final scope = board.accountId ?? '';
+        if (!seenBoards.add((scope, board.id))) continue;
+        (_boardsByAccount[scope] ??= []).add(board);
+        _syncedPinterestAccounts.add(scope);
       }
       _publishedHashes
         ..clear()
@@ -629,15 +1066,30 @@ class StudioViewModel extends ChangeNotifier {
   }
 
   void _persistSettings() {
-    final settings = _settings;
+    final settings = _demoAccounts
+        ? _settings.copyWith(activePresetId: null)
+        : _settings;
     _enqueuePersist(() => _repository!.saveSettings(settings));
   }
+
+  // Demo destinations only exist in memory, even when demo photos are edited.
+  PostGroup _forStorage(PostGroup group) => !_demoAccounts
+      ? group
+      : group.copyWith(
+          drafts: group.drafts.map(
+            (p, d) => MapEntry(
+              p,
+              d.copyWith(accountId: null, telegramChannelId: null),
+            ),
+          ),
+        );
 
   void _persistGroup(PostGroup group) {
     if (_isDemoDataOnly) {
       _persistWorkspaceSnapshot();
     } else {
-      _enqueuePersist(() => _repository!.saveGroup(group));
+      final snapshot = _forStorage(group);
+      _enqueuePersist(() => _repository!.saveGroup(snapshot));
     }
   }
 
@@ -646,10 +1098,569 @@ class StudioViewModel extends ChangeNotifier {
     if (repo == null) return;
     _isDemoDataOnly = false;
     final media = List.of(_mediaOrder);
-    final groups = List.of(_groups);
+    final groups = _groups.map(_forStorage).toList();
     _enqueuePersist(
       () => repo.replaceWorkspace(mediaItems: media, groups: groups),
     );
+  }
+
+  // --- Accounts and destinations ---
+
+  int _nextId = DateTime.now().microsecondsSinceEpoch;
+
+  Map<String, String> _ensureRealAccounts() {
+    if (!_demoAccounts) return const {};
+    final demoAccounts = accounts;
+    final channels = telegramChannels;
+    final presets = accountPresets;
+    final activeId = activePreset?.id;
+    final ids = {
+      for (final a in demoAccounts) a.id: '${a.platform.name}_${++_nextId}',
+      for (final c in channels) c.id: 'ch_${++_nextId}',
+      for (final p in presets) p.id: 'preset_${++_nextId}',
+    };
+    _promotedIds = ids;
+    _dropDemoAccounts(remap: ids);
+    for (final a in demoAccounts) {
+      _storeAccount(a.copyWith(id: ids[a.id]));
+    }
+    for (final c in channels) {
+      _storeChannel(c.copyWith(id: ids[c.id], accountId: ids[c.accountId]));
+    }
+    for (final p in presets) {
+      _storePreset(
+        p.copyWith(
+          id: ids[p.id],
+          telegramChannelId: ids[p.telegramChannelId],
+          instagramAccountId: ids[p.instagramAccountId],
+          pinterestAccountId: ids[p.pinterestAccountId],
+        ),
+      );
+    }
+    _settings = _settings.copyWith(activePresetId: ids[activeId]);
+    _persistSettings();
+    if (!_isDemoDataOnly) {
+      for (final group in _groups) {
+        _persistGroup(group);
+      }
+    }
+    return ids;
+  }
+
+  void _dropDemoAccounts({Map<String, String> remap = const {}}) {
+    if (!_demoAccounts) return;
+    if (_presets.containsKey(_settings.activePresetId)) {
+      _settings = _settings.copyWith(activePresetId: null);
+    }
+    for (final id in _accounts.keys) {
+      _syncingBoardAccounts.remove(id)?.cancel();
+      _boardsByAccount.remove(id);
+      _syncedPinterestAccounts.remove(id);
+    }
+    _accounts.clear();
+    _channels.clear();
+    _presets.clear();
+    _demoAccounts = false;
+    _cleanBindings(persist: false, remap: remap);
+  }
+
+  static final _rawCredential = RegExp(
+    r'^(?:[0-9a-fA-F]{32,64}$|IGAA|IGQV|EAAG|pina_|pinr_|ghp_|github_pat_)',
+  );
+
+  static bool isSafeMetadata(String value) {
+    final text = value.trim();
+    return !SecretKeys.isSecretKey(text) &&
+        !_rawCredential.hasMatch(text) &&
+        SecretSanitizer.redact(text) == text;
+  }
+
+  static void _checkMetadata(Iterable<String> values) {
+    for (final v in values) {
+      if (!isSafeMetadata(v)) {
+        throw const FormatException('Invalid account metadata');
+      }
+    }
+  }
+
+  PlatformAccount addAccount({
+    required PlatformKind platform,
+    required String label,
+    String handle = '',
+    String externalId = '',
+    String appId = '',
+    InstagramAuthMode instagramAuthMode = InstagramAuthMode.instagramLogin,
+    bool standardAccess = false,
+    bool makeDefault = false,
+  }) {
+    _checkMetadata([label, handle, externalId, appId]);
+    if (platform == PlatformKind.instagram &&
+        instagramAuthMode == InstagramAuthMode.facebookBusinessSystemUser &&
+        !isInstagramAccountId(externalId)) {
+      throw const FormatException('Invalid Instagram account ID');
+    }
+    _dropDemoAccounts();
+    final items = accountsFor(platform);
+    final account = PlatformAccount(
+      id: '${platform.name}_${++_nextId}',
+      platform: platform,
+      label: label.trim(),
+      handle: handle.trim(),
+      externalId: externalId.trim(),
+      instagramAuthMode: instagramAuthMode,
+      appId: appId.trim(),
+      standardAccess: standardAccess,
+      isDefault: makeDefault || items.isEmpty,
+      sortOrder: (items.lastOrNull?.sortOrder ?? -1) + 1,
+    );
+    _storeAccount(account);
+    if (account.isDefault) _mirrorAccount(platform);
+    _refreshDuplicates(_groups);
+    _emitNotice(StudioNoticeKind.accountAdded);
+    notifyListeners();
+    return account;
+  }
+
+  void _storeAccount(PlatformAccount account) {
+    final platform = account.platform;
+    final previous = defaultAccountFor(platform);
+    if (account.isDefault && previous != null && previous.id != account.id) {
+      // Unbound legacy requests use the default. A switch must invalidate
+      // those requests without invalidating either account's bound requests.
+      _bumpGeneration(_serviceFor(platform), null);
+      _accounts[previous.id] = previous.copyWith(isDefault: false);
+    }
+    _accounts[account.id] = account;
+    _accountResults.remove(account.id);
+    if (!_demoAccounts) {
+      _enqueuePersist(() => _repository!.saveAccount(account));
+    }
+  }
+
+  void _mirrorAccount(PlatformKind platform) {
+    final a = defaultAccountFor(platform);
+    final service = _serviceFor(platform);
+    _invalidateConnection(service);
+    switch (platform) {
+      case PlatformKind.telegram:
+        return;
+      case PlatformKind.instagram:
+        _updateSettings(
+          _settings.copyWith(
+            instagramAuthMode:
+                a?.instagramAuthMode ?? InstagramAuthMode.instagramLogin,
+            instagramAppId: a?.appId ?? '',
+            instagramUserId: a?.externalId ?? '',
+            instagramSessionExpiresAt: a?.sessionExpiresAt ?? '',
+          ),
+        );
+      case PlatformKind.pinterest:
+        _updateSettings(
+          _settings.copyWith(
+            pinterestAppId: a?.appId ?? '',
+            pinterestStandardAccess: a?.standardAccess ?? false,
+            pinterestSessionExpiresAt: a?.sessionExpiresAt ?? '',
+          ),
+        );
+    }
+  }
+
+  static final _instagramId = RegExp(r'^\d+$');
+  static bool isInstagramAccountId(String value) =>
+      _instagramId.hasMatch(value);
+
+  void updateAccount(PlatformAccount updated) {
+    final old = _account(updated.platform, updated.id);
+    if (old == null || old == updated) return;
+    if (updated.platform == PlatformKind.instagram &&
+        updated.instagramAuthMode ==
+            InstagramAuthMode.facebookBusinessSystemUser) {
+      if (!isInstagramAccountId(updated.externalId)) return;
+      updated = updated.copyWith(sessionExpiresAt: '');
+    }
+    _checkMetadata([
+      updated.label,
+      updated.handle,
+      updated.externalId,
+      updated.appId,
+      updated.sessionExpiresAt,
+    ]);
+    final ids = _ensureRealAccounts();
+    updated = updated.copyWith(id: ids[updated.id]);
+    if (updated.platform == PlatformKind.instagram &&
+        (old.instagramAuthMode != updated.instagramAuthMode ||
+            old.externalId != updated.externalId)) {
+      _bumpGeneration(ConnectionServiceKind.instagram, updated.id);
+    }
+    if (updated.platform == PlatformKind.pinterest &&
+        old.standardAccess != updated.standardAccess) {
+      _resetPinterestBoards(updated.id);
+    }
+    final next = old.isDefault ? updated.copyWith(isDefault: true) : updated;
+    _storeAccount(next);
+    if (defaultAccountFor(next.platform)?.id == next.id) {
+      _mirrorAccount(next.platform);
+    }
+    _refreshDuplicates(_groups);
+    notifyListeners();
+  }
+
+  void setDefaultAccount(String accountId) {
+    final account = accountById(accountId);
+    if (account != null) updateAccount(account.copyWith(isDefault: true));
+  }
+
+  Future<void> deleteAccount(String accountId) async {
+    final account = accountById(accountId);
+    if (account == null) return;
+    final platform = account.platform;
+    final wasDefault = defaultAccountFor(platform)?.id == accountId;
+    _bumpGeneration(_serviceFor(platform), accountId);
+    _accounts.remove(accountId);
+    _accountResults.remove(accountId);
+    if (platform == PlatformKind.pinterest) _resetPinterestBoards(accountId);
+    final channels = telegramChannelsForBot(accountId);
+    final removedDefault = channels.any(
+      (c) => c.id == defaultTelegramChannel?.id,
+    );
+    for (final c in channels) {
+      _channels.remove(c.id);
+      _accountResults.remove('ch:${c.id}');
+    }
+    if (!_demoAccounts) {
+      _enqueuePersist(() => _repository!.deleteAccount(accountId));
+    }
+    if (wasDefault) {
+      final next = defaultAccountFor(platform);
+      if (next != null) _storeAccount(next.copyWith(isDefault: true));
+      _mirrorAccount(platform);
+    }
+    if (removedDefault) _promoteChannel();
+    _cleanBindings();
+    _refreshDuplicates(_groups);
+    _emitNotice(StudioNoticeKind.accountDeleted);
+    notifyListeners();
+    await _queueVault(() async {
+      for (final key in SecretKeys.keysForAccount(platform, accountId)) {
+        try {
+          await _secretVault?.delete(key);
+          _savedSecretKeys.remove(key);
+        } catch (_) {
+          _persistenceError();
+        }
+      }
+    });
+    await flushPersistence();
+    notifyListeners();
+  }
+
+  TelegramChannel addTelegramChannel({
+    required String accountId,
+    required String channelId,
+    String label = '',
+    String discussionGroupId = '',
+    bool makeDefault = false,
+  }) {
+    if (_account(PlatformKind.telegram, accountId) == null ||
+        channelId.trim().isEmpty) {
+      throw ArgumentError('Invalid Telegram channel');
+    }
+    _checkMetadata([channelId, label, discussionGroupId]);
+    accountId = _ensureRealAccounts()[accountId] ?? accountId;
+    final channel = TelegramChannel(
+      id: 'ch_${++_nextId}',
+      accountId: accountId,
+      channelId: channelId.trim(),
+      label: label.trim(),
+      discussionGroupId: discussionGroupId.trim(),
+      isDefault: makeDefault || _channels.isEmpty,
+      sortOrder: (telegramChannels.lastOrNull?.sortOrder ?? -1) + 1,
+    );
+    _storeChannel(channel);
+    if (channel.isDefault) _mirrorChannel();
+    _refreshDuplicates(_groups);
+    _emitNotice(StudioNoticeKind.telegramChannelAdded);
+    notifyListeners();
+    return channel;
+  }
+
+  void _storeChannel(TelegramChannel channel) {
+    final previous = defaultTelegramChannel;
+    if (channel.isDefault && previous != null && previous.id != channel.id) {
+      _channels[previous.id] = previous.copyWith(isDefault: false);
+    }
+    _channels[channel.id] = channel;
+    _accountResults.remove('ch:${channel.id}');
+    if (!_demoAccounts) {
+      _enqueuePersist(() => _repository!.saveTelegramChannel(channel));
+    }
+  }
+
+  void _mirrorChannel() {
+    final channel = defaultTelegramChannel;
+    _invalidateConnection(ConnectionServiceKind.telegram);
+    _updateSettings(
+      _settings.copyWith(
+        telegramChannelId: channel?.channelId ?? '',
+        telegramDiscussionGroupId: channel?.discussionGroupId ?? '',
+      ),
+    );
+  }
+
+  void updateTelegramChannel(TelegramChannel updated) {
+    final old = telegramChannelById(updated.id);
+    if (old == null || old == updated || updated.accountId != old.accountId) {
+      return;
+    }
+    _checkMetadata([
+      updated.channelId,
+      updated.label,
+      updated.discussionGroupId,
+    ]);
+    final ids = _ensureRealAccounts();
+    final clearDiscussion =
+        updated.channelId.trim() != old.channelId.trim() &&
+        updated.discussionGroupId == old.discussionGroupId;
+    updated = updated.copyWith(
+      id: ids[updated.id],
+      accountId: ids[updated.accountId],
+      discussionGroupId: clearDiscussion ? '' : null,
+      isDefault: old.isDefault || updated.isDefault,
+    );
+    _storeChannel(updated);
+    if (defaultTelegramChannel?.id == updated.id) _mirrorChannel();
+    _refreshDuplicates(_groups);
+    notifyListeners();
+  }
+
+  void setDefaultTelegramChannel(String channelId) {
+    final channel = telegramChannelById(channelId);
+    if (channel != null) {
+      updateTelegramChannel(channel.copyWith(isDefault: true));
+    }
+  }
+
+  void _promoteChannel() {
+    final next = defaultTelegramChannel;
+    if (next != null) _storeChannel(next.copyWith(isDefault: true));
+    _mirrorChannel();
+  }
+
+  void deleteTelegramChannel(String channelId) {
+    final wasDefault = defaultTelegramChannel?.id == channelId;
+    if (_channels.remove(channelId) == null) return;
+    _accountResults.remove('ch:$channelId');
+    if (!_demoAccounts) {
+      _enqueuePersist(() => _repository!.deleteTelegramChannel(channelId));
+    }
+    if (wasDefault) _promoteChannel();
+    _cleanBindings();
+    _refreshDuplicates(_groups);
+    _emitNotice(StudioNoticeKind.telegramChannelDeleted);
+    notifyListeners();
+  }
+
+  void _cleanBindings({
+    bool persist = true,
+    Map<String, String> remap = const {},
+  }) {
+    for (final preset in accountPresets) {
+      final next = preset.copyWith(
+        telegramChannelId: _channels[preset.telegramChannelId]?.id,
+        instagramAccountId: _accounts[preset.instagramAccountId]?.id,
+        pinterestAccountId: _accounts[preset.pinterestAccountId]?.id,
+      );
+      if (next != preset) _storePreset(next);
+    }
+    PostGroup clean(PostGroup group) {
+      final drafts = {...group.drafts};
+      for (final d in group.drafts.values) {
+        if ((d.accountId != null && !_accounts.containsKey(d.accountId)) ||
+            (d.telegramChannelId != null &&
+                !_channels.containsKey(d.telegramChannelId))) {
+          drafts[d.platform] = d.copyWith(
+            accountId: remap[d.accountId],
+            telegramChannelId: remap[d.telegramChannelId],
+            boardId: persist && d.platform == PlatformKind.pinterest
+                ? null
+                : d.boardId,
+          );
+        }
+      }
+      return mapEquals(drafts, group.drafts)
+          ? group
+          : group.copyWith(drafts: drafts);
+    }
+
+    _templatesByLeadMedia.updateAll((_, g) => clean(g));
+    _groups = _groups.map((group) {
+      final next = clean(group);
+      if (persist && !_isDemoDataOnly && next != group) _persistGroup(next);
+      return next;
+    }).toList();
+  }
+
+  AccountPreset saveAccountPreset({
+    String? id,
+    required String name,
+    String? telegramChannelId,
+    String? instagramAccountId,
+    String? pinterestAccountId,
+  }) {
+    _checkMetadata([name, ?id]);
+    final ids = _ensureRealAccounts();
+    id = ids[id] ?? id;
+    telegramChannelId = ids[telegramChannelId] ?? telegramChannelId;
+    instagramAccountId = ids[instagramAccountId] ?? instagramAccountId;
+    pinterestAccountId = ids[pinterestAccountId] ?? pinterestAccountId;
+    final preset = AccountPreset(
+      id: id ?? 'preset_${++_nextId}',
+      name: name.trim(),
+      telegramChannelId: _channels[telegramChannelId]?.id,
+      instagramAccountId: _account(
+        PlatformKind.instagram,
+        instagramAccountId,
+      )?.id,
+      pinterestAccountId: _account(
+        PlatformKind.pinterest,
+        pinterestAccountId,
+      )?.id,
+      sortOrder:
+          _presets[id]?.sortOrder ??
+          (_presets.values.lastOrNull?.sortOrder ?? -1) + 1,
+    );
+    _storePreset(preset);
+    _refreshDuplicates(_groups);
+    _emitNotice(StudioNoticeKind.presetSaved);
+    notifyListeners();
+    return preset;
+  }
+
+  void _storePreset(AccountPreset preset) {
+    _presets[preset.id] = preset;
+    if (!_demoAccounts) {
+      _enqueuePersist(() => _repository!.saveAccountPreset(preset));
+    }
+  }
+
+  void deleteAccountPreset(String presetId) {
+    if (_presets.remove(presetId) == null) return;
+    if (!_demoAccounts) {
+      _enqueuePersist(() => _repository!.deleteAccountPreset(presetId));
+    }
+    if (_settings.activePresetId == presetId) setActivePreset(null);
+    _emitNotice(StudioNoticeKind.presetDeleted);
+    notifyListeners();
+  }
+
+  void setActivePreset(String? presetId) {
+    if (presetId != null && !_presets.containsKey(presetId)) return;
+    if (presetId == activePreset?.id && presetId == _settings.activePresetId) {
+      return;
+    }
+    _demoPresetId = null;
+    _settings = _settings.copyWith(activePresetId: presetId);
+    if (!_demoAccounts) _persistSettings();
+    _refreshDuplicates(_groups);
+    if (presetId != null) {
+      final preset = presetById(presetId);
+      if (preset != null) {
+        _emitNotice(StudioNoticeKind.presetDefaultChanged, arg1: preset.name);
+      }
+    }
+    notifyListeners();
+  }
+
+  PlatformDraft _bindDraft(
+    PlatformDraft draft,
+    String? accountId, {
+    String? channelId,
+  }) {
+    if (draft.platform == PlatformKind.pinterest) {
+      final available = boardsForAccount(accountId);
+      return draft.copyWith(
+        accountId: accountId,
+        boardId: available.any((b) => b.id == draft.boardId)
+            ? draft.boardId
+            : available.firstOrNull?.id,
+      );
+    }
+    return draft.copyWith(accountId: accountId, telegramChannelId: channelId);
+  }
+
+  Map<PlatformKind, PlatformDraft> _inheritTargets(
+    Map<PlatformKind, PlatformDraft> drafts,
+  ) => {
+    for (final d in drafts.values)
+      d.platform: _bindDraft(
+        d,
+        resolvedAccountOf(_emptyGroup, d.platform)?.id,
+        channelId: d.platform == PlatformKind.telegram
+            ? resolvedTelegramChannelOf(_emptyGroup)?.id
+            : null,
+      ),
+  };
+
+  void _selectTargets({
+    TelegramChannel? channel,
+    String? botId,
+    String? instagramId,
+    String? pinterestId,
+  }) {
+    final group = activeGroup;
+    if (group.id.isEmpty || isPublishingGroup(group.id)) return;
+    final drafts = {...group.drafts};
+    void assign(PlatformKind platform, String? id) {
+      if (id == null) return;
+      drafts[platform] = _bindDraft(
+        drafts[platform] ?? PlatformDraft(platform: platform),
+        id,
+        channelId: platform == PlatformKind.telegram ? channel?.id : null,
+      );
+    }
+
+    assign(PlatformKind.telegram, channel?.accountId ?? botId);
+    assign(PlatformKind.instagram, instagramId);
+    assign(PlatformKind.pinterest, pinterestId);
+    if (mapEquals(drafts, group.drafts)) return;
+    _replaceGroup(group.copyWith(drafts: drafts));
+    _refreshDuplicates([activeGroup]);
+    notifyListeners();
+  }
+
+  void setGroupTelegramChannel(String channelId) =>
+      _selectTargets(channel: telegramChannelById(channelId));
+
+  void setGroupPlatformAccount(PlatformKind platform, String accountId) {
+    if (_account(platform, accountId) == null) return;
+    switch (platform) {
+      case PlatformKind.telegram:
+        final current = resolvedTelegramChannelOf(activeGroup);
+        _selectTargets(
+          botId: accountId,
+          channel: current?.accountId == accountId
+              ? current
+              : defaultTelegramChannel?.accountId == accountId
+              ? defaultTelegramChannel
+              : telegramChannelsForBot(accountId).firstOrNull,
+        );
+      case PlatformKind.instagram:
+        _selectTargets(instagramId: accountId);
+      case PlatformKind.pinterest:
+        _selectTargets(pinterestId: accountId);
+    }
+  }
+
+  void applyPresetToActiveGroup(String presetId) {
+    final preset = presetById(presetId);
+    if (preset == null) return;
+    _selectTargets(
+      channel: telegramChannelById(preset.telegramChannelId),
+      instagramId: preset.instagramAccountId,
+      pinterestId: preset.pinterestAccountId,
+    );
+    _emitNotice(StudioNoticeKind.presetApplied, arg1: preset.name);
+    notifyListeners();
   }
 
   // --- Navigation & selection ---
@@ -810,8 +1821,7 @@ class StudioViewModel extends ChangeNotifier {
           platform: platform,
           enabled: group.drafts[platform]?.enabled ?? true,
           boardId: platform == PlatformKind.pinterest
-              ? (group.drafts[PlatformKind.pinterest]?.boardId ??
-                    boards.first.id)
+              ? group.drafts[PlatformKind.pinterest]?.boardId
               : null,
           pinterestAllPhotos: platform == PlatformKind.pinterest
               ? (group.drafts[PlatformKind.pinterest]?.pinterestAllPhotos ??
@@ -835,7 +1845,7 @@ class StudioViewModel extends ChangeNotifier {
       includeExifInAi: group.includeExifInAi,
       paletteSeed:
           _mediaById[rightCover]?.dominantColorHex ?? group.paletteSeed,
-      drafts: rightDrafts,
+      drafts: _inheritTargets(rightDrafts),
     );
 
     final nextGroups = List<PostGroup>.of(_groups);
@@ -847,6 +1857,7 @@ class StudioViewModel extends ChangeNotifier {
     ];
     _rememberTemplate(leftGroup);
     _rememberTemplate(rightGroup);
+    _refreshDuplicates([rightGroup]);
     _selectedGroupId = rightGroup.id;
     _selectedPhotoId = rightIds.first;
     _persistWorkspaceSnapshot();
@@ -896,6 +1907,7 @@ class StudioViewModel extends ChangeNotifier {
     ];
     _publishRuns.remove(target.id);
     _rememberTemplate(merged);
+    _refreshDuplicates([merged]);
     _selectedGroupId = merged.id;
     _selectedPhotoId ??= nextCover;
     _persistWorkspaceSnapshot();
@@ -974,6 +1986,7 @@ class StudioViewModel extends ChangeNotifier {
     _groups = nextGroups;
     _rememberTemplate(updatedSource);
     _rememberTemplate(updatedTarget);
+    _refreshDuplicates([updatedSource, updatedTarget]);
 
     _selectedGroupId = updatedTarget.id;
     _selectedPhotoId = photoId;
@@ -1071,6 +2084,7 @@ class StudioViewModel extends ChangeNotifier {
     }
 
     _groups = restored;
+    _refreshDuplicates(_groups);
 
     if (_groups.isEmpty) {
       _selectedGroupId = '';
@@ -1214,6 +2228,7 @@ class StudioViewModel extends ChangeNotifier {
     }
 
     if (_isDemoDataOnly) {
+      _dropDemoAccounts();
       _mediaOrder.clear();
       _mediaById.clear();
       _groups = <PostGroup>[];
@@ -1224,12 +2239,11 @@ class StudioViewModel extends ChangeNotifier {
       _isDemoDataOnly = false;
     }
 
-    final existingItems = List<MediaItem>.of(_mediaOrder);
     final importedIds = <String>[];
 
     for (final probe in okResults) {
       final id = 'm_${++_importSeq}';
-      var item = MediaItem(
+      final item = MediaItem(
         id: id,
         sourcePath: probe.sourcePath,
         fileName: probe.fileName,
@@ -1246,19 +2260,6 @@ class StudioViewModel extends ChangeNotifier {
         dominantColorHex: probe.dominantColorHex,
       );
 
-      final dupMatch = DuplicateDetector.checkItem(
-        item,
-        published: _publishedHashes,
-        workspaceItems: existingItems,
-      );
-      if (dupMatch != null) {
-        final note = dupMatch.reason == DuplicateReason.exactSha256
-            ? 'Exact match (SHA-256): ${dupMatch.matchedLabel}'
-            : 'Near match (pHash d=${dupMatch.hammingDistance}): ${dupMatch.matchedLabel}';
-        item = item.copyWith(isDuplicate: true, duplicateNote: note);
-      }
-
-      existingItems.add(item);
       _mediaOrder.add(item);
       _mediaById[id] = item;
       importedIds.add(id);
@@ -1599,7 +2600,7 @@ class StudioViewModel extends ChangeNotifier {
       stripGps: _settings.defaultStripGps,
       includeExifInAi: _settings.defaultIncludeExifInAi,
       paletteSeed: 'alpine',
-      drafts: <PlatformKind, PlatformDraft>{
+      drafts: _inheritTargets(<PlatformKind, PlatformDraft>{
         PlatformKind.telegram: PlatformDraft(
           platform: PlatformKind.telegram,
           enabled: true,
@@ -1619,10 +2620,9 @@ class StudioViewModel extends ChangeNotifier {
             PlatformKind.pinterest,
             hasMedia: false,
           ),
-          boardId: boards.first.id,
           pinterestAllPhotos: _settings.pinterestDefaultAllPhotos,
         ),
-      },
+      }),
     );
 
     final reindexed = <PostGroup>[
@@ -1658,6 +2658,7 @@ class StudioViewModel extends ChangeNotifier {
       platform: existing.copyWith(enabled: !existing.enabled),
     };
     _replaceGroup(group.copyWith(drafts: updatedDrafts));
+    _refreshDuplicates([activeGroup]);
     notifyListeners();
   }
 
@@ -1848,121 +2849,216 @@ class StudioViewModel extends ChangeNotifier {
     _publishCancelTokens[activeGroup.id]?.cancel();
   }
 
-  Future<T> _serializeVault<T>(Future<T> Function() task) {
-    final result = _vaultTail.then((_) => task());
-    _vaultTail = result.then<void>((_) {}, onError: (Object _) {});
-    return result;
-  }
+  // An older request may refresh after another request has read a replacement
+  // token for the same account. Keep the generation local to each async run.
+  // The Pinterest adapter shares configForAccount between publish and listBoards.
+  final _publishingTier = Object();
+  bool? get publishingPinterestTier => Zone.current[_publishingTier] as bool?;
+
+  Map<String, int>? get _requestGenerations =>
+      Zone.current[this] as Map<String, int>?;
 
   Future<void> handleInstagramTokenRefreshed(
     String accessToken,
     DateTime? expiresAt, {
+    String? accountId,
     int? expectedGeneration,
-  }) async {
-    if (_settings.instagramAuthMode != InstagramAuthMode.instagramLogin) return;
-    await _refreshCredentials(
-      ConnectionServiceKind.instagram,
-      expectedGeneration,
-      expiresAt,
-      {SecretKeys.instagramAccessToken: accessToken.trim()},
-    );
-  }
+  }) => _refreshTokens(
+    PlatformKind.instagram,
+    accountId,
+    expectedGeneration,
+    expiresAt,
+    accessToken,
+  );
 
   Future<void> handlePinterestTokenRefreshed({
+    String? accountId,
     required String accessToken,
     String? refreshToken,
     DateTime? expiresAt,
     int? expectedGeneration,
-  }) => _refreshCredentials(
-    ConnectionServiceKind.pinterest,
+  }) => _refreshTokens(
+    PlatformKind.pinterest,
+    accountId,
     expectedGeneration,
     expiresAt,
-    {
-      SecretKeys.pinterestAccessToken: accessToken.trim(),
-      if (refreshToken?.trim().isNotEmpty == true)
-        SecretKeys.pinterestRefreshToken: refreshToken!.trim(),
-    },
+    accessToken,
+    refreshToken: refreshToken,
   );
 
-  Future<void> _refreshCredentials(
-    ConnectionServiceKind service,
-    int? expectedGeneration,
+  Future<void> _refreshTokens(
+    PlatformKind platform,
+    String? accountId,
+    int? expected,
     DateTime? expiresAt,
-    Map<String, String> tokens,
-  ) {
-    final generation = expectedGeneration ?? secretGeneration(service);
+    String accessToken, {
+    String? refreshToken,
+  }) => _queueVault(() async {
+    final service = _serviceFor(platform);
+    final gen = accountId == null
+        ? secretGeneration(service)
+        : accountSecretGeneration(accountId);
+    final snapshot = _requestGenerations;
+    final expectedGen =
+        expected ??
+        (snapshot == null || accountId == null
+            ? null
+            : snapshot[accountId] ?? 0);
+    if (_disposed ||
+        (expectedGen != null && expectedGen != gen) ||
+        accessToken.trim().isEmpty) {
+      return;
+    }
+    final account = accountId == null
+        ? (_demoAccounts ? null : defaultAccountFor(platform))
+        : _account(platform, accountId);
+    if (accountId != null &&
+        (account == null || account.id.startsWith('demo_'))) {
+      return;
+    }
+    if (platform == PlatformKind.instagram &&
+        (account?.instagramAuthMode ?? _settings.instagramAuthMode) !=
+            InstagramAuthMode.instagramLogin) {
+      return;
+    }
     bool stale() =>
         _disposed ||
-        secretGeneration(service) != generation ||
-        (service == ConnectionServiceKind.instagram &&
-            _settings.instagramAuthMode != InstagramAuthMode.instagramLogin);
-    return _serializeVault(() async {
+        (accountId == null
+            ? secretGeneration(service) != gen
+            : accountSecretGeneration(accountId) != gen);
+    if (platform == PlatformKind.pinterest) {
+      // The vault queue serializes the whole rotation with manual changes.
+      // Keep the access token usable until its replacement refresh token is safe.
       final vault = _secretVault;
-      if (vault == null || tokens.values.first.isEmpty) return;
+      if (vault == null) throw StateError('Vault unavailable');
+      const refresh = SecretKeys.pinterestRefreshToken;
+      final refreshKey = account == null
+          ? refresh
+          : _scopedKey(refresh, account.id);
+      final nextRefresh = refreshToken?.trim() ?? '';
+      final rotating = nextRefresh.isNotEmpty;
       try {
-        for (final entry in tokens.entries) {
-          if (stale()) return;
-          await vault.write(entry.key, entry.value);
-          _savedSecretKeys.add(entry.key);
+        final previous = rotating ? await vault.read(refreshKey) : null;
+        if (stale()) return;
+        if (rotating) {
+          await _writeCredential(refresh, account, nextRefresh);
+          if (await vault.read(refreshKey) != nextRefresh) {
+            throw StateError('Refresh token write did not persist');
+          }
+        }
+        try {
+          await _writeCredential(
+            SecretKeys.pinterestAccessToken,
+            account,
+            accessToken.trim(),
+          );
+        } catch (_) {
+          if (rotating) await _writeCredential(refresh, account, previous);
+          rethrow;
         }
       } catch (_) {
-        // Failed writes must never advance expiry metadata.
+        throw StateError('Could not persist Pinterest credentials');
+      }
+    } else {
+      try {
+        if (_secretVault == null) return;
+        await _writeCredential(
+          SecretKeys.instagramAccessToken,
+          account,
+          accessToken.trim(),
+        );
+      } catch (_) {
+        _persistenceError();
         return;
       }
-      if (stale()) return;
-      final expiry = expiresAt?.toUtc().toIso8601String() ?? '';
-      final next = service == ConnectionServiceKind.instagram
+    }
+    if (stale()) return;
+    if (account != null) {
+      _bumpGeneration(service, account.id);
+      // A catalog can rotate its own token while fetching boards.
+      snapshot?[account.id] = accountSecretGeneration(account.id);
+    }
+    _setExpiry(
+      platform,
+      account?.id,
+      expiresAt?.toUtc().toIso8601String() ?? '',
+    );
+    notifyListeners();
+  });
+
+  void _setExpiry(PlatformKind platform, String? id, String expiry) {
+    final account = _account(platform, id);
+    if (account != null && account.sessionExpiresAt != expiry) {
+      _storeAccount(account.copyWith(sessionExpiresAt: expiry));
+    }
+    if (id != null && id != defaultAccountFor(platform)?.id) return;
+    _updateSettings(
+      platform == PlatformKind.instagram
           ? _settings.copyWith(instagramSessionExpiresAt: expiry)
-          : _settings.copyWith(pinterestSessionExpiresAt: expiry);
-      if (next != _settings) {
-        _settings = next;
-        _persistSettings();
-      }
-      notifyListeners();
-    });
+          : _settings.copyWith(pinterestSessionExpiresAt: expiry),
+    );
   }
 
-  Future<bool> syncPinterestBoards({bool silent = false}) async {
+  Future<bool> syncPinterestBoards({
+    String? accountId,
+    bool silent = false,
+  }) async {
     final catalog = _pinterestBoardCatalog;
-    if (catalog == null || _disposed || _isSyncingBoards) return false;
-    final startGen = secretGeneration(ConnectionServiceKind.pinterest);
-    final startTier = _settings.pinterestStandardAccess;
+    final id = accountId ?? _activePinId;
+    final scope = id ?? '';
+    if (catalog == null ||
+        _disposed ||
+        isSyncingBoardsFor(id) ||
+        (id != null && _account(PlatformKind.pinterest, id) == null)) {
+      return false;
+    }
+    int generation() => id == null
+        ? secretGeneration(ConnectionServiceKind.pinterest)
+        : accountSecretGeneration(id);
+    bool tier() =>
+        accountById(id)?.standardAccess ?? _settings.pinterestStandardAccess;
+    final generations = {scope: generation()};
+    final startTier = tier();
     final token = CancelToken();
-    _boardSyncCancelToken = token;
-    _isSyncingBoards = true;
-    _boardSyncError = null;
+    _syncingBoardAccounts[scope] = token;
+    _boardSyncErrors.remove(scope);
     notifyListeners();
+    bool stale() =>
+        _disposed ||
+        token.isCancelled ||
+        generations[scope] != generation() ||
+        startTier != tier();
     try {
-      final fetched = await catalog.listBoards(cancelToken: token);
-      if (_disposed ||
-          token.isCancelled ||
-          startGen != secretGeneration(ConnectionServiceKind.pinterest) ||
-          startTier != _settings.pinterestStandardAccess) {
-        return false;
+      final result = await runZoned(
+        () => catalog.listBoards(accountId: id, cancelToken: token),
+        zoneValues: {this: generations, _publishingTier: null},
+      );
+      if (stale()) return false;
+      final seen = <String>{};
+      final fetched = [
+        for (final b in result)
+          if (seen.add(b.id)) b.copyWith(accountId: id),
+      ];
+      _boardsByAccount[scope] = fetched;
+      _syncedPinterestAccounts.add(scope);
+      if (!_demoAccounts) {
+        _enqueuePersist(
+          () => _repository!.saveCachedBoards(fetched, accountId: id),
+        );
       }
-      _boards = List<PinterestBoard>.unmodifiable(fetched);
-      _hasRealCachedBoards = true;
-      _enqueuePersist(() => _repository!.saveCachedBoards(_boards));
       if (!silent) {
         _emitNotice(StudioNoticeKind.boardsSynced, arg1: '${fetched.length}');
       }
       return true;
-    } catch (error) {
-      if (_disposed || token.isCancelled) return false;
-      final safe = SecretSanitizer.redact(
-        error is Exception
-            ? error.toString()
-            : 'Could not sync Pinterest boards',
-      );
-      _boardSyncError = safe;
-      if (!silent) {
-        _emitNotice(StudioNoticeKind.boardsSyncFailed, arg1: safe);
-      }
+    } catch (_) {
+      if (stale()) return false;
+      const safe = 'Could not sync Pinterest boards';
+      _boardSyncErrors[scope] = safe;
+      if (!silent) _emitNotice(StudioNoticeKind.boardsSyncFailed, arg1: safe);
       return false;
     } finally {
-      _isSyncingBoards = false;
-      if (identical(_boardSyncCancelToken, token)) {
-        _boardSyncCancelToken = null;
+      if (identical(_syncingBoardAccounts[scope], token)) {
+        _syncingBoardAccounts.remove(scope);
       }
       notifyListeners();
     }
@@ -2078,15 +3174,12 @@ class StudioViewModel extends ChangeNotifier {
       );
       notifyListeners();
 
-      final promptBoards = (_isDemoDataOnly || _hasRealCachedBoards)
-          ? _boards
-          : const <PinterestBoard>[];
       final request = VlmGenerationRequest(
         group: targetGroup,
         images: preparedImages,
         localeCode: _settings.localeCode,
         exif: <ExifSummary>[for (final frame in selectedFrames) frame.exif],
-        boards: promptBoards,
+        boards: boardsForGroup(targetGroup),
         target: target,
         targetPlatform: targetPlatform,
         totalMediaCount: ordered.length,
@@ -2255,7 +3348,7 @@ class StudioViewModel extends ChangeNotifier {
           current.drafts[PlatformKind.pinterest] ??
           PlatformDraft(
             platform: PlatformKind.pinterest,
-            boardId: boards.first.id,
+            boardId: boardsForGroup(current).firstOrNull?.id,
           );
 
       final demoDrafts = <PlatformKind, PlatformDraft>{};
@@ -2350,7 +3443,7 @@ class StudioViewModel extends ChangeNotifier {
               hasMedia: current.mediaIds.isNotEmpty,
             ),
             boardId: platform == PlatformKind.pinterest
-                ? boards.first.id
+                ? boardsForGroup(current).firstOrNull?.id
                 : null,
           );
       final original =
@@ -2376,7 +3469,9 @@ class StudioViewModel extends ChangeNotifier {
       final nextBoardId =
           target != VlmGenerationTarget.hashtagsOnly &&
               platform == PlatformKind.pinterest &&
-              existing.boardId == original.boardId
+              existing.boardId == original.boardId &&
+              existing.accountId == original.accountId &&
+              boardsForGroup(current).any((b) => b.id == incoming.boardId)
           ? (incoming.boardId ?? existing.boardId)
           : existing.boardId;
 
@@ -2415,10 +3510,57 @@ class StudioViewModel extends ChangeNotifier {
   Future<bool> duplicateHistoryRunToStudio(String runId) =>
       _duplicateHistoryRunToStudio(runId);
 
-  Future<void> retryHistoryRun(String runId) => _retryHistoryRun(runId);
+  Future<void> retryHistoryRun(
+    String runId, {
+    bool confirmUnknownOutcomes = false,
+  }) => _retryHistoryRun(runId, confirmUnknownOutcomes: confirmUnknownOutcomes);
+
+  PlatformAccount? legacyAccountFor(PlatformKind platform) {
+    final account = accountsFor(platform).singleOrNull;
+    return account?.id == _legacyIds[platform] ? account : null;
+  }
+
+  static bool matchesInstagramTarget(
+    PublishTargetState target,
+    PlatformAccount account,
+  ) =>
+      (target.destinationAddress == null ||
+          target.destinationAddress!.trim() == account.externalId.trim()) &&
+      (target.instagramAuthMode == null ||
+          target.instagramAuthMode == account.instagramAuthMode);
+
+  PublishTargetBinding _targetBinding(PostGroup group, PlatformKind platform) {
+    final account = resolvedAccountOf(group, platform);
+    final telegram = platform == PlatformKind.telegram;
+    final pinterest = platform == PlatformKind.pinterest;
+    final channel = telegram ? resolvedTelegramChannelOf(group) : null;
+    final label = resolvedDestinationLabelOf(group, platform).trim();
+    final instagram = platform == PlatformKind.instagram;
+    final address = switch (platform) {
+      PlatformKind.telegram =>
+        channel?.channelId ?? _settings.telegramChannelId,
+      PlatformKind.instagram =>
+        account?.externalId ?? _settings.instagramUserId,
+      PlatformKind.pinterest => '',
+    };
+    return PublishTargetBinding(
+      accountId: account?.id,
+      destinationId: telegram ? channel?.id : account?.id,
+      destinationLabel: label.isEmpty ? null : label,
+      destinationAddress: address.trim().isEmpty ? null : address.trim(),
+      instagramAuthMode: instagram
+          ? account?.instagramAuthMode ?? _settings.instagramAuthMode
+          : null,
+      boardId: pinterest ? group.drafts[platform]?.boardId : null,
+      standardAccess: pinterest
+          ? account?.standardAccess ?? _settings.pinterestStandardAccess
+          : null,
+    );
+  }
 
   Future<void> publishActiveGroup({
     bool retryFailedOnly = false,
+    bool confirmUnknownOutcomes = false,
     Duration? delay,
   }) async {
     if (_disposed) return;
@@ -2450,51 +3592,65 @@ class StudioViewModel extends ChangeNotifier {
     }
 
     final now = DateTime.now();
-    PublishRun run;
-    if (existingRun != null) {
-      run = PublishStateMachine.planRetryFailed(existingRun, group, now: now);
-      if (!retryFailedOnly) {
-        final initial = PublishStateMachine.planInitialRun(
-          group,
-          runId: run.id,
-          now: now,
-        );
-        final additions = Map.of(initial.targets)
-          ..removeWhere((p, _) => run.targets.containsKey(p));
-        if (additions.isNotEmpty) {
-          run = run.copyWith(
-            targets: {...run.targets, ...additions},
-            tgAttachOriginals: additions.containsKey(PlatformKind.telegram)
-                ? initial.tgAttachOriginals
-                : run.tgAttachOriginals,
-            completedAt: null,
-          );
-        }
-      }
-      if (identical(run, existingRun)) {
-        _emitNotice(StudioNoticeKind.noPending);
-        notifyListeners();
-        return;
-      }
-    } else {
+    String newRunId() {
       final random = Random.secure();
       final suffix = List.generate(
         8,
         (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
       ).join();
-      run = PublishStateMachine.planInitialRun(
+      return 'run_${now.toUtc().microsecondsSinceEpoch}_$suffix';
+    }
+
+    final initial = PublishStateMachine.planInitialRun(
+      group,
+      runId: existingRun?.id ?? newRunId(),
+      targetBindings: {for (final p in eligible) p: _targetBinding(group, p)},
+      now: now,
+    );
+    var run = initial;
+    if (existingRun != null) {
+      final retry = PublishStateMachine.planRetryFailed(
+        existingRun,
         group,
-        runId: 'run_${now.toUtc().microsecondsSinceEpoch}_$suffix',
+        confirmUnknownOutcomes: confirmUnknownOutcomes,
         now: now,
       );
+      final targets = {...retry.targets};
+      for (final platform in eligible) {
+        final previous = existingRun.targets[platform];
+        if (previous?.status == PublishTargetStatus.published) continue;
+        if (previous == null || !previous.status.canRetry) {
+          if (!retryFailedOnly) {
+            targets[platform] = initial.targets[platform]!.copyWith(
+              attemptCount: (previous?.attemptCount ?? 0) + 1,
+            );
+          }
+        }
+      }
+      final queued = targets.values.any(
+        (t) => t.status == PublishTargetStatus.queued,
+      );
+      run = existingRun.copyWith(
+        targets: targets,
+        tgAttachOriginals:
+            !existingRun.targets.containsKey(PlatformKind.telegram) &&
+                targets.containsKey(PlatformKind.telegram)
+            ? initial.tgAttachOriginals
+            : existingRun.tgAttachOriginals,
+        completedAt: queued ? null : now,
+      );
+      if (!queued) {
+        _emitNotice(StudioNoticeKind.noPending);
+        notifyListeners();
+        return;
+      }
     }
 
     final token = CancelToken();
     final done = Completer<void>();
     _publishing.add(done.future);
-    final instagramGeneration = secretGeneration(
-      ConnectionServiceKind.instagram,
-    );
+    final generations = Map.of(_accountGenerations);
+    final unboundInstagramGeneration = _instagramGeneration(null);
     _publishCancelTokens[group.id] = token;
     notifyListeners();
     try {
@@ -2503,13 +3659,26 @@ class StudioViewModel extends ChangeNotifier {
       final (planned, frozen, photos) = prepared;
       final engine = _publishEngine;
       if (engine != null) {
-        await _publishWithEngine(
-          engine,
-          frozen,
-          planned,
-          photos,
-          token,
-          instagramGeneration,
+        // History may only now have resolved a legacy account. Use its
+        // generation from the start of this attempt, before any async work.
+        final instagramId = planned.targets[PlatformKind.instagram]?.accountId;
+        final instagramGeneration = instagramId == null
+            ? unboundInstagramGeneration
+            : generations[instagramId] ?? 0;
+        await runZoned(
+          () => _publishWithEngine(
+            engine,
+            frozen,
+            planned,
+            photos,
+            token,
+            instagramGeneration,
+          ),
+          zoneValues: {
+            this: generations,
+            _publishingTier:
+                planned.targets[PlatformKind.pinterest]?.standardAccess,
+          },
         );
       } else {
         await _publishDemo(
@@ -2635,9 +3804,7 @@ class StudioViewModel extends ChangeNotifier {
       }
     }
 
-    _publishRuns[group.id] = run;
-    historyController.upsertRun(run);
-    _enqueuePersist(() => _repository!.savePublishRun(run));
+    _saveRun(run);
     _recordPublishedHashes(group, run, activePlatforms, photos);
 
     final anyFailed = run.targets.values.any((t) => t.status.canRetry);
@@ -2649,6 +3816,12 @@ class StudioViewModel extends ChangeNotifier {
           : StudioNoticeKind.publishSuccess,
     );
     notifyListeners();
+  }
+
+  void _saveRun(PublishRun run) {
+    _publishRuns[run.groupId] = run;
+    historyController.upsertRun(run);
+    _enqueuePersist(() => _repository!.savePublishRun(run));
   }
 
   Future<void> _publishWithEngine(
@@ -2687,7 +3860,10 @@ class StudioViewModel extends ChangeNotifier {
         _publishRuns[group.id] = updatedRun;
         if (wasPublishing == true &&
             updatedRun.targets[ig]?.errorCode == 'ig_token_revoked') {
-          markInstagramTokenRevoked(expectedGeneration: instagramGeneration);
+          markInstagramTokenRevoked(
+            accountId: updatedRun.targets[ig]?.accountId,
+            expectedGeneration: instagramGeneration,
+          );
         }
         historyController.upsertRun(updatedRun);
         // Immediately persist confirmed remotePostId to SQLite so even an
@@ -2707,9 +3883,7 @@ class StudioViewModel extends ChangeNotifier {
       },
     );
 
-    _publishRuns[group.id] = finalRun;
-    historyController.upsertRun(finalRun);
-    _enqueuePersist(() => _repository!.savePublishRun(finalRun));
+    _saveRun(finalRun);
     _recordPublishedHashes(group, finalRun, activePlatforms, photos);
     if (_disposed) return;
 
@@ -2824,48 +3998,44 @@ class StudioViewModel extends ChangeNotifier {
     }
   }
 
-  void setTelegramConfig({String? channelId, String? discussionGroupId}) =>
-      _updateSettings(
-        _settings.copyWith(
-          telegramChannelId: channelId,
-          telegramDiscussionGroupId: discussionGroupId,
-        ),
-        ConnectionServiceKind.telegram,
-      );
+  void setTelegramConfig({String? channelId, String? discussionGroupId}) {
+    _checkMetadata([?channelId, ?discussionGroupId]);
+    final next = _settings.copyWith(
+      telegramChannelId: channelId,
+      telegramDiscussionGroupId:
+          discussionGroupId ??
+          (channelId != null &&
+                  channelId.trim() != _settings.telegramChannelId.trim()
+              ? ''
+              : null),
+    );
+    if (next == _settings) return;
+    _updateSettings(next, ConnectionServiceKind.telegram);
+    if (_settings != next) return;
+    final bot = _ensureLegacyAccount(PlatformKind.telegram);
+    _syncLegacyChannel(bot);
+    notifyListeners();
+  }
 
   void setInstagramConfig({
     String? userId,
     String? appId,
     InstagramAuthMode? authMode,
   }) {
-    const service = ConnectionServiceKind.instagram;
     final mode = authMode ?? _settings.instagramAuthMode;
-    final modeChanged = mode != _settings.instagramAuthMode;
-    var id = (userId ?? _settings.instagramUserId).trim();
+    final id = userId ?? _settings.instagramUserId;
     if (mode == InstagramAuthMode.facebookBusinessSystemUser &&
-        id.isNotEmpty &&
-        !RegExp(r'^\d+$').hasMatch(id)) {
-      if (!modeChanged || userId != null) {
-        notifyListeners(); // Restore the last valid ID in the text field.
-        return;
-      }
-      id = '';
+        !isInstagramAccountId(id)) {
+      return;
     }
-    if (modeChanged || id != _settings.instagramUserId.trim()) {
-      _secretGenerations[service] = secretGeneration(service) + 1;
-    }
-    _updateSettings(
-      _settings.copyWith(
-        instagramUserId: id,
-        instagramAppId: appId,
+    _checkMetadata([id, ?appId]);
+    final account = _ensureLegacyAccount(PlatformKind.instagram);
+    updateAccount(
+      account.copyWith(
+        externalId: id.trim(),
+        appId: appId,
         instagramAuthMode: mode,
-        instagramSessionExpiresAt:
-            modeChanged &&
-                authMode == InstagramAuthMode.facebookBusinessSystemUser
-            ? ''
-            : null,
       ),
-      service,
     );
   }
 
@@ -2893,27 +4063,38 @@ class StudioViewModel extends ChangeNotifier {
   );
 
   void setPinterestConfig({String? appId, bool? standardAccess}) {
-    final tierChanged =
-        standardAccess != null &&
-        standardAccess != _settings.pinterestStandardAccess;
-    _updateSettings(
-      _settings.copyWith(
-        pinterestAppId: appId,
-        pinterestStandardAccess: standardAccess,
-      ),
-      ConnectionServiceKind.pinterest,
+    _checkMetadata([?appId]);
+    final next = _settings.copyWith(
+      pinterestAppId: appId,
+      pinterestStandardAccess: standardAccess,
     );
-    if (tierChanged) {
-      _resetPinterestBoards();
-      notifyListeners();
-    }
+    if (next == _settings) return;
+    final tierChanged =
+        next.pinterestStandardAccess != _settings.pinterestStandardAccess;
+    _updateSettings(next, ConnectionServiceKind.pinterest);
+    if (_settings != next) return;
+    if (tierChanged) _resetPinterestBoards(null);
+    final account = _ensureLegacyAccount(PlatformKind.pinterest);
+    updateAccount(
+      account.copyWith(
+        appId: next.pinterestAppId,
+        standardAccess: next.pinterestStandardAccess,
+      ),
+    );
+    notifyListeners();
   }
 
-  void _resetPinterestBoards() {
-    _boardSyncCancelToken?.cancel();
-    _hasRealCachedBoards = false;
-    _boards = _isDemoDataOnly ? defaultBoards : const <PinterestBoard>[];
-    _enqueuePersist(() => _repository!.saveCachedBoards(const []));
+  void _resetPinterestBoards(String? accountId) {
+    final scope = accountId ?? '';
+    _syncingBoardAccounts.remove(scope)?.cancel();
+    _boardSyncErrors.remove(scope);
+    _syncedPinterestAccounts.remove(scope);
+    _boardsByAccount.remove(scope);
+    if (!_demoAccounts) {
+      _enqueuePersist(
+        () => _repository!.saveCachedBoards(const [], accountId: accountId),
+      );
+    }
   }
 
   void _invalidateConnection(ConnectionServiceKind service) {
@@ -2934,30 +4115,131 @@ class StudioViewModel extends ChangeNotifier {
 
   Future<bool> clearSecret(String key) => _changeSecret(key, null);
 
-  Future<bool> _changeSecret(String key, String? value) =>
-      _serializeVault(() => _writeSecret(key, value));
+  static ConnectionServiceKind _serviceFor(PlatformKind platform) =>
+      ConnectionServiceKind.values.byName(platform.name);
 
-  Future<bool> _writeSecret(String key, String? value) async {
-    final service = switch (key) {
-      SecretKeys.aiApiKey => ConnectionServiceKind.ai,
-      SecretKeys.telegramBotToken => ConnectionServiceKind.telegram,
-      SecretKeys.instagramAccessToken ||
-      SecretKeys.instagramSystemUserAccessToken ||
-      SecretKeys.instagramAppSecret => ConnectionServiceKind.instagram,
-      SecretKeys.r2AccessKeyId ||
-      SecretKeys.r2SecretAccessKey => ConnectionServiceKind.staging,
-      SecretKeys.pinterestAppSecret ||
-      SecretKeys.pinterestAccessToken ||
-      SecretKeys.pinterestRefreshToken => ConnectionServiceKind.pinterest,
-      _ => null,
-    };
-    if (service == null || _disposed) return false;
-    final vault = _secretVault;
-    if (vault == null) {
-      _persistenceError();
-      return false;
+  int accountSecretGeneration(String accountId) =>
+      _accountGenerations[accountId] ?? 0;
+
+  void _bumpGeneration(ConnectionServiceKind service, String? accountId) {
+    _secretGenerations[service] = secretGeneration(service) + 1;
+    if (accountId == null) return;
+    _accountGenerations[accountId] = accountSecretGeneration(accountId) + 1;
+    _accountResults.remove(accountId);
+    for (final c in telegramChannelsForBot(accountId)) {
+      _accountResults.remove('ch:${c.id}');
     }
-    try {
+  }
+
+  bool hasAccountSecret(
+    PlatformKind platform,
+    String accountId, {
+    String? key,
+  }) {
+    final account = _account(platform, accountId);
+    if (account == null) return false;
+    final legacy =
+        key ??
+        switch (platform) {
+          PlatformKind.telegram => SecretKeys.telegramBotToken,
+          PlatformKind.instagram => SecretKeys.instagramTokenFor(
+            account.instagramAuthMode,
+          ),
+          PlatformKind.pinterest => SecretKeys.pinterestAccessToken,
+        };
+    final scoped = SecretKeys.all.contains(legacy)
+        ? _scopedKey(legacy, accountId)
+        : legacy;
+    return SecretKeys.keysForAccount(platform, accountId).contains(scoped) &&
+        (hasSecret(scoped) ||
+            (_legacyIds[platform] == accountId &&
+                hasSecret(_legacyKey(scoped))));
+  }
+
+  // Publishers and connection checks share the same fallback policy.
+  Future<String> readAccountSecret(
+    PlatformAccount? account,
+    String legacyKey,
+  ) async {
+    if (!SecretKeys.all.contains(legacyKey)) return '';
+    if (account == null || account.id.startsWith('demo_')) return '';
+    final id = account.id;
+    if (account.platform == PlatformKind.instagram &&
+        legacyKey != SecretKeys.instagramAppSecret &&
+        (legacyKey != SecretKeys.instagramTokenFor(account.instagramAuthMode) ||
+            accountById(id)?.instagramAuthMode != account.instagramAuthMode)) {
+      return '';
+    }
+    if (_account(account.platform, id) == null ||
+        !legacyKey.startsWith('${account.platform.name}.')) {
+      return '';
+    }
+    final snapshot = _requestGenerations;
+    final generation = snapshot == null
+        ? accountSecretGeneration(id)
+        : snapshot[id] ?? 0;
+    // A concurrent config read must not see the middle of a rotation.
+    if (account.platform == PlatformKind.pinterest) await _vaultTail;
+    var value = await _secret(_scopedKey(legacyKey, id));
+    if (value.isEmpty &&
+        _legacyIds[account.platform] == id &&
+        hasSecret(legacyKey)) {
+      value = await _secret(legacyKey);
+    }
+    if (_disposed ||
+        !_accounts.containsKey(id) ||
+        generation != accountSecretGeneration(id)) {
+      throw StateError('Account changed while reading credentials');
+    }
+    return value;
+  }
+
+  Future<T> _queueVault<T>(Future<T> Function() task) {
+    final run = _vaultTail.then((_) => task());
+    _vaultTail = run.then<void>(
+      (_) {},
+      onError: (Object _) => _persistenceError(),
+    );
+    return run;
+  }
+
+  Future<void> _migrateLegacyKeys(PlatformKind platform) async {
+    final vault = _secretVault;
+    if (vault == null) return;
+    final id = _legacyIds[platform]!;
+    if (_account(platform, id) == null) return;
+    for (final scoped in SecretKeys.keysForAccount(platform, id)) {
+      final legacy = _legacyKey(scoped);
+      if (!hasSecret(legacy)) continue;
+      try {
+        final value = await vault.read(legacy);
+        if (value == null || value.isEmpty) continue;
+        final existing = await vault.read(scoped);
+        if (existing == null || existing.isEmpty) {
+          await vault.write(scoped, value);
+        }
+        // A different scoped value may have been rotated independently.
+        // Never overwrite it or discard an unverified legacy credential.
+        if (await vault.read(scoped) != value) {
+          _persistenceError();
+          continue;
+        }
+        _savedSecretKeys.add(scoped);
+        await vault.delete(legacy);
+        _savedSecretKeys.remove(legacy);
+      } catch (_) {
+        _persistenceError();
+      }
+    }
+  }
+
+  Future<void> _writeCredential(
+    String legacyKey,
+    PlatformAccount? account,
+    String? value,
+  ) async {
+    final vault = _secretVault!;
+    Future<void> write(String key) async {
       if (value == null) {
         await vault.delete(key);
         _savedSecretKeys.remove(key);
@@ -2965,40 +4247,107 @@ class StudioViewModel extends ChangeNotifier {
         await vault.write(key, value);
         _savedSecretKeys.add(key);
       }
-    } catch (_) {
+    }
+
+    if (account == null) {
+      await write(legacyKey);
+      return;
+    }
+    if (account.id.startsWith('demo_')) throw StateError('Demo account');
+    await write(_scopedKey(legacyKey, account.id));
+  }
+
+  Future<bool> _changeSecret(String key, String? value) {
+    if (!SecretKeys.isSecretKey(key) || _disposed) return Future.value(false);
+    if (_secretVault == null) {
       _persistenceError();
-      return false;
+      return Future.value(false);
     }
-    _secretGenerations[service] = secretGeneration(service) + 1;
-    if (key == SecretKeys.instagramAccessToken) {
-      final nextExpiry =
+    final legacy = SecretKeys.all.contains(key);
+    final parts = key.split('.');
+    final platform = PlatformKind.values
+        .where((p) => p.name == parts.first)
+        .firstOrNull;
+    final demo =
+        platform != null &&
+        !legacy &&
+        _demoAccounts &&
+        _account(platform, parts[2]) != null;
+    final account = platform == null
+        ? null
+        : legacy || demo
+        ? _ensureLegacyAccount(platform)
+        : _account(platform, parts[2]);
+    if (account != null && account.id.startsWith('demo_')) {
+      return Future.value(false);
+    }
+    if (platform != null && account == null) return Future.value(false);
+    final service = platform != null
+        ? _serviceFor(platform)
+        : key == SecretKeys.aiApiKey
+        ? ConnectionServiceKind.ai
+        : ConnectionServiceKind.staging;
+    final legacyKey = _legacyKey(key);
+    return _queueVault(() async {
+      if (_disposed ||
+          (account != null && !_accounts.containsKey(account.id))) {
+        return false;
+      }
+      try {
+        await _writeCredential(legacyKey, account, value);
+        // Only an explicit clear may remove an unmigrated credential.
+        if (value == null &&
+            account != null &&
+            _legacyIds[account.platform] == account.id &&
+            hasSecret(legacyKey)) {
+          await _secretVault!.delete(legacyKey);
+          _savedSecretKeys.remove(legacyKey);
+        }
+      } catch (_) {
+        _persistenceError();
+        return false;
+      }
+      if (_disposed ||
+          (account != null && !_accounts.containsKey(account.id))) {
+        return false;
+      }
+      _bumpGeneration(service, account?.id);
+      if (platform == PlatformKind.instagram &&
+          legacyKey ==
+              SecretKeys.instagramTokenFor(
+                accountById(account!.id)!.instagramAuthMode,
+              )) {
+        _setExpiry(
+          PlatformKind.instagram,
+          account.id,
           value == null ||
-              _settings.instagramAuthMode != InstagramAuthMode.instagramLogin
-          ? ''
-          : DateTime.now()
-                .toUtc()
-                .add(const Duration(days: 55))
-                .toIso8601String();
-      if (nextExpiry != _settings.instagramSessionExpiresAt) {
-        _settings = _settings.copyWith(instagramSessionExpiresAt: nextExpiry);
-        _persistSettings();
+                  legacyKey == SecretKeys.instagramSystemUserAccessToken
+              ? ''
+              : DateTime.now()
+                    .toUtc()
+                    .add(const Duration(days: 55))
+                    .toIso8601String(),
+        );
+      } else if (legacyKey == SecretKeys.pinterestAccessToken ||
+          legacyKey == SecretKeys.pinterestRefreshToken) {
+        _setExpiry(PlatformKind.pinterest, account!.id, '');
+        _resetPinterestBoards(account.id);
+        if (account.id == defaultAccountFor(PlatformKind.pinterest)?.id) {
+          _resetPinterestBoards(null);
+        }
       }
-    } else if (key == SecretKeys.pinterestAccessToken ||
-        key == SecretKeys.pinterestRefreshToken) {
-      if (_settings.pinterestSessionExpiresAt.isNotEmpty) {
-        _settings = _settings.copyWith(pinterestSessionExpiresAt: '');
-        _persistSettings();
+      if (account == null ||
+          defaultAccountFor(account.platform)?.id == account.id) {
+        _invalidateConnection(service);
       }
-      _resetPinterestBoards();
-    }
-    _invalidateConnection(service);
-    _emitNotice(
-      value == null
-          ? StudioNoticeKind.secretCleared
-          : StudioNoticeKind.secretSaved,
-    );
-    notifyListeners();
-    return true;
+      _emitNotice(
+        value == null
+            ? StudioNoticeKind.secretCleared
+            : StudioNoticeKind.secretSaved,
+      );
+      notifyListeners();
+      return true;
+    });
   }
 
   Future<String> _secret(String key) async =>
@@ -3012,45 +4361,179 @@ class StudioViewModel extends ChangeNotifier {
     ),
   );
 
-  Future<ConnectionCheckResult> testTelegramConnection() => _testConnection(
-    ConnectionServiceKind.telegram,
-    (tester, settings) async => tester.testTelegram(
-      botToken: await _secret(SecretKeys.telegramBotToken),
-      channelId: settings.telegramChannelId,
-    ),
-  );
+  bool isTestingAccount(String targetKey) =>
+      _testingAccounts.contains(targetKey);
+  ConnectionCheckResult? accountConnectionResult(String targetKey) =>
+      _accountResults[targetKey];
 
-  void markInstagramTokenRevoked({required int expectedGeneration}) {
+  int _instagramGeneration(String? id) => id == null
+      ? secretGeneration(ConnectionServiceKind.instagram)
+      : accountSecretGeneration(id);
+
+  void markInstagramTokenRevoked({
+    String? accountId,
+    required int expectedGeneration,
+  }) {
     const service = ConnectionServiceKind.instagram;
-    if (_disposed || secretGeneration(service) != expectedGeneration) return;
-    _invalidateConnection(service);
-    _connectionResults[service] = ConnectionCheckResult(
+    if (_disposed || _instagramGeneration(accountId) != expectedGeneration) {
+      return;
+    }
+    final primary = defaultAccountFor(PlatformKind.instagram)?.id;
+    final id = accountId ?? primary;
+    if (id != null && _account(PlatformKind.instagram, id) == null) return;
+    _bumpGeneration(service, id);
+    final result = ConnectionCheckResult(
       ok: false,
       messageSafe: 'Instagram token expired or revoked',
       metadata: const {'code': 'ig_token_revoked'},
     );
+    if (id != null) _accountResults[id] = result;
+    if (id == primary) {
+      _invalidateConnection(service);
+      _connectionResults[service] = result;
+    }
     notifyListeners();
   }
 
-  Future<ConnectionCheckResult> testInstagramConnection() => _testConnection(
-    ConnectionServiceKind.instagram,
-    (tester, settings) async {
-      const service = ConnectionServiceKind.instagram;
-      final generation = secretGeneration(service);
-      final mode = settings.instagramAuthMode;
-      final token = await _secret(SecretKeys.instagramTokenFor(mode));
-      if (_disposed ||
-          secretGeneration(service) != generation ||
-          _settings.instagramAuthMode != mode) {
-        return ConnectionCheckResult(ok: false, messageSafe: '');
-      }
-      return tester.testInstagram(
-        accessToken: token,
-        userId: settings.instagramUserId,
-        authMode: mode,
+  Future<ConnectionCheckResult> testTelegramConnection() {
+    final channel = defaultTelegramChannel;
+    return channel == null
+        ? _testDefaultAccount(PlatformKind.telegram)
+        : testTelegramChannelConnection(channel.id);
+  }
+
+  Future<ConnectionCheckResult> testInstagramConnection() =>
+      _testDefaultAccount(PlatformKind.instagram);
+  Future<ConnectionCheckResult> testPinterestConnection() =>
+      _testDefaultAccount(PlatformKind.pinterest);
+
+  Future<ConnectionCheckResult> _testDefaultAccount(PlatformKind platform) =>
+      testAccountConnection(
+        (defaultAccountFor(platform) ?? _ensureLegacyAccount(platform)).id,
       );
-    },
-  );
+
+  Future<ConnectionCheckResult> testAccountConnection(String accountId) =>
+      _probeAccount(accountById(accountId));
+
+  Future<ConnectionCheckResult> testTelegramChannelConnection(
+    String channelId,
+  ) {
+    final channel = telegramChannelById(channelId);
+    return _probeAccount(accountById(channel?.accountId), channel);
+  }
+
+  Future<ConnectionCheckResult> _probeAccount(
+    PlatformAccount? account, [
+    TelegramChannel? channel,
+  ]) async {
+    final failure = ConnectionCheckResult(ok: false, messageSafe: '');
+    if (account == null || _disposed) return failure;
+    final id = account.id;
+    final key = channel == null ? id : 'ch:${channel.id}';
+    if (!_testingAccounts.add(key)) return failure;
+    final service = _serviceFor(account.platform);
+    bool isDefault() => channel == null
+        ? defaultAccountFor(account.platform)?.id == id
+        : defaultTelegramChannel?.id == channel.id;
+    final generation = accountSecretGeneration(id);
+    _accountResults.remove(key);
+    if (isDefault()) _connectionResults.remove(service);
+    notifyListeners();
+    ConnectionCheckResult result;
+    Future<String> read(String legacy) => readAccountSecret(account, legacy);
+    try {
+      final tester = _connectionTester;
+      result = tester == null
+          ? failure
+          : await switch (account.platform) {
+              PlatformKind.telegram => tester.testTelegram(
+                botToken: await read(SecretKeys.telegramBotToken),
+                channelId: channel?.channelId ?? '',
+              ),
+              PlatformKind.instagram => tester.testInstagram(
+                authMode: account.instagramAuthMode,
+                accessToken: await read(
+                  SecretKeys.instagramTokenFor(account.instagramAuthMode),
+                ),
+                userId: account.externalId,
+              ),
+              PlatformKind.pinterest => tester.testPinterest(
+                accessToken: await read(SecretKeys.pinterestAccessToken),
+                appSecret: await read(SecretKeys.pinterestAppSecret),
+                appId: account.appId,
+                standardAccess: account.standardAccess,
+              ),
+            };
+    } catch (_) {
+      result = failure;
+    }
+    _testingAccounts.remove(key);
+    final current = accountById(id);
+    if (_disposed ||
+        generation != accountSecretGeneration(id) ||
+        current == null ||
+        current.appId != account.appId ||
+        current.instagramAuthMode != account.instagramAuthMode ||
+        current.externalId != account.externalId ||
+        current.standardAccess != account.standardAccess ||
+        (channel != null && telegramChannelById(channel.id) != channel)) {
+      notifyListeners();
+      return failure;
+    }
+    if (result.ok) {
+      final data = result.metadata;
+      final user = (data['botUsername'] ?? data['username'] ?? '').trim();
+      final updated = current.copyWith(
+        handle: user.isEmpty
+            ? null
+            : user.startsWith('@')
+            ? user
+            : '@$user',
+        externalId:
+            account.platform == PlatformKind.instagram &&
+                account.instagramAuthMode ==
+                    InstagramAuthMode.facebookBusinessSystemUser
+            ? current.externalId
+            : data['instagramUserId'] ?? data['externalId'] ?? data['id'],
+      );
+      if (updated != current) {
+        if (account.platform == PlatformKind.instagram &&
+            updated.externalId != current.externalId) {
+          _bumpGeneration(service, id);
+        }
+        _storeAccount(updated);
+        if (account.platform == PlatformKind.instagram && isDefault()) {
+          _mirrorAccount(account.platform);
+        }
+      }
+      if (channel != null) {
+        final next = channel.copyWith(
+          label:
+              channel.label.trim().isEmpty || channel.label == channel.channelId
+              ? data['channelTitle']
+              : null,
+          discussionGroupId: data['discussionGroupId'] ?? '',
+        );
+        if (next != channel) {
+          _storeChannel(next);
+          if (isDefault()) _mirrorChannel();
+        }
+      }
+      if (account.platform == PlatformKind.pinterest &&
+          data['mode'] != 'app_only') {
+        unawaited(syncPinterestBoards(accountId: id, silent: true));
+      }
+    }
+    _accountResults[key] = result;
+    if (isDefault()) _connectionResults[service] = result;
+    _emitNotice(
+      result.ok
+          ? StudioNoticeKind.connectionOk
+          : StudioNoticeKind.connectionFailed,
+    );
+    notifyListeners();
+    return result;
+  }
 
   Future<ConnectionCheckResult> testStagingConnection() => _testConnection(
     ConnectionServiceKind.staging,
@@ -3066,16 +4549,6 @@ class StudioViewModel extends ChangeNotifier {
         secretAccessKey: await _secret(SecretKeys.r2SecretAccessKey),
       ),
     },
-  );
-
-  Future<ConnectionCheckResult> testPinterestConnection() => _testConnection(
-    ConnectionServiceKind.pinterest,
-    (tester, settings) async => tester.testPinterest(
-      appId: settings.pinterestAppId,
-      standardAccess: settings.pinterestStandardAccess,
-      accessToken: await _secret(SecretKeys.pinterestAccessToken),
-      appSecret: await _secret(SecretKeys.pinterestAppSecret),
-    ),
   );
 
   Future<ConnectionCheckResult> _testConnection(
@@ -3106,31 +4579,6 @@ class StudioViewModel extends ChangeNotifier {
     _connectionResults[service] = result;
     if (service == ConnectionServiceKind.ai) {
       _discoveredAiModels = result.ok ? result.discoveredModels : const [];
-    }
-    if (result.ok) {
-      var next = _settings;
-      if (service == ConnectionServiceKind.telegram) {
-        next = _settings.copyWith(
-          telegramDiscussionGroupId: result.metadata['discussionGroupId'],
-        );
-      } else if (service == ConnectionServiceKind.instagram &&
-          _settings.instagramAuthMode == InstagramAuthMode.instagramLogin) {
-        final discovered = result.metadata['instagramUserId']?.trim() ?? '';
-        if (discovered.isNotEmpty &&
-            discovered != _settings.instagramUserId.trim()) {
-          _secretGenerations[service] = startGen + 1;
-          next = _settings.copyWith(instagramUserId: discovered);
-        }
-      }
-      if (next != _settings) {
-        _settings = next;
-        _persistSettings();
-      }
-      if (service == ConnectionServiceKind.pinterest &&
-          result.metadata['mode'] != 'app_only' &&
-          _pinterestBoardCatalog != null) {
-        unawaited(syncPinterestBoards(silent: true));
-      }
     }
     _emitNotice(
       result.ok
@@ -3199,6 +4647,11 @@ class StudioViewModel extends ChangeNotifier {
       photoCount: run.photoCount,
       dateLabel: run.createdAt.toLocal().toString().substring(0, 16),
       targets: run.targets.map((key, target) => MapEntry(key, target.status)),
+      targetDestinations: {
+        for (final t in run.targets.values)
+          if (t.destinationLabel?.trim().isNotEmpty ?? false)
+            t.platform: t.destinationLabel!.trim(),
+      },
       tgAttachOriginals: run.tgAttachOriginals,
       isWarning: run.targets.values.any((t) => t.status.canRetry),
       errorSummary: errors.isEmpty ? null : errors.join(' · '),
@@ -3250,6 +4703,9 @@ class StudioViewModel extends ChangeNotifier {
             pHash: item.pHash,
             label: run.groupTitle,
             platform: platform,
+            accountId: target.accountId,
+            destinationId: target.destinationId,
+            destinationLabel: target.destinationLabel,
             publishedAt: target.updatedAt,
             remoteUrl: target.remoteUrl,
           ),
@@ -3258,6 +4714,7 @@ class StudioViewModel extends ChangeNotifier {
     }
     if (records.isEmpty) return;
     _publishedHashes.addAll(records);
+    _refreshDuplicates(_groups);
     _enqueuePersist(() => _repository!.savePublishedHashes(records));
   }
 
@@ -3325,7 +4782,7 @@ class StudioViewModel extends ChangeNotifier {
 
   Map<PlatformKind, PlatformDraft> _defaultPhotoDrafts({
     bool pinterestAllPhotos = false,
-  }) => <PlatformKind, PlatformDraft>{
+  }) => _inheritTargets(<PlatformKind, PlatformDraft>{
     PlatformKind.telegram: PlatformDraft(
       platform: PlatformKind.telegram,
       enabled: true,
@@ -3337,10 +4794,9 @@ class StudioViewModel extends ChangeNotifier {
     PlatformKind.pinterest: PlatformDraft(
       platform: PlatformKind.pinterest,
       enabled: true,
-      boardId: boards.first.id,
       pinterestAllPhotos: pinterestAllPhotos,
     ),
-  };
+  });
 
   static String _presetEnglishName(CaptionStylePreset preset) =>
       switch (preset) {
@@ -3352,6 +4808,100 @@ class StudioViewModel extends ChangeNotifier {
       };
 
   void _seedDemoData() {
+    _demoAccounts = true;
+    for (final account in const [
+      PlatformAccount(
+        id: 'demo_tg_bot_main',
+        platform: PlatformKind.telegram,
+        label: 'Main Bot',
+        handle: '@finepost_bot',
+        isDefault: true,
+      ),
+      PlatformAccount(
+        id: 'demo_tg_bot_work',
+        platform: PlatformKind.telegram,
+        label: 'Studio Bot',
+        handle: '@studio_deliver_bot',
+        sortOrder: 1,
+      ),
+      PlatformAccount(
+        id: 'demo_ig_street',
+        platform: PlatformKind.instagram,
+        label: 'Street',
+        handle: '@alex.street',
+        isDefault: true,
+      ),
+      PlatformAccount(
+        id: 'demo_ig_portraits',
+        platform: PlatformKind.instagram,
+        label: 'Portraits',
+        handle: '@alex.portraits',
+        sortOrder: 1,
+      ),
+      PlatformAccount(
+        id: 'demo_pin_main',
+        platform: PlatformKind.pinterest,
+        label: 'Alex Pins',
+        handle: '@alex_pins',
+        standardAccess: true,
+        isDefault: true,
+      ),
+      PlatformAccount(
+        id: 'demo_pin_client',
+        platform: PlatformKind.pinterest,
+        label: 'Client Boards',
+        handle: '@client_boards',
+        sortOrder: 1,
+      ),
+    ]) {
+      _accounts[account.id] = account;
+    }
+    for (final channel in const [
+      TelegramChannel(
+        id: 'demo_tg_ch_street',
+        accountId: 'demo_tg_bot_main',
+        channelId: '@street_daily',
+        label: 'Street Daily',
+        discussionGroupId: '-100192837455',
+        isDefault: true,
+      ),
+      TelegramChannel(
+        id: 'demo_tg_ch_bw',
+        accountId: 'demo_tg_bot_main',
+        channelId: '@bw_film',
+        label: 'B&W Film Log',
+        sortOrder: 1,
+      ),
+      TelegramChannel(
+        id: 'demo_tg_ch_archive',
+        accountId: 'demo_tg_bot_work',
+        channelId: '-100204819200',
+        label: 'Private Archive',
+        sortOrder: 2,
+      ),
+    ]) {
+      _channels[channel.id] = channel;
+    }
+    for (final preset in const [
+      AccountPreset(
+        id: 'demo_preset_street',
+        name: 'Street Brand',
+        telegramChannelId: 'demo_tg_ch_street',
+        instagramAccountId: 'demo_ig_street',
+        pinterestAccountId: 'demo_pin_main',
+      ),
+      AccountPreset(
+        id: 'demo_preset_personal',
+        name: 'Personal Diary',
+        sortOrder: 1,
+        telegramChannelId: 'demo_tg_ch_bw',
+        instagramAccountId: 'demo_ig_portraits',
+        pinterestAccountId: 'demo_pin_client',
+      ),
+    ]) {
+      _presets[preset.id] = preset;
+    }
+
     // Normalized 4D embeddings calibrated so PhotoClusterer splits p3 at >=0.85
     // and merges it back below 0.85 while keeping each pair intact up to 0.95.
     final demoMedia = <MediaItem>[
@@ -3666,11 +5216,14 @@ class StudioViewModel extends ChangeNotifier {
       },
     );
 
-    _groups = <PostGroup>[g1, g2, g3];
-    _templatesByLeadMedia['p1'] = g1;
-    _templatesByLeadMedia['p3'] = gSplitTemplate;
-    _templatesByLeadMedia['p4'] = g2;
-    _templatesByLeadMedia['p6'] = g3;
+    _groups = [
+      for (final group in [g1, g2, g3])
+        group.copyWith(drafts: _inheritTargets(group.drafts)),
+    ];
+    for (final group in _groups) {
+      _rememberTemplate(group);
+    }
+    _rememberTemplate(gSplitTemplate);
   }
 
   @override
@@ -3687,7 +5240,9 @@ class StudioViewModel extends ChangeNotifier {
     _aiCancelToken?.cancel();
     _importCancelToken?.cancel();
     _siglipDownloadCancelToken?.cancel();
-    _boardSyncCancelToken?.cancel();
+    for (final token in _syncingBoardAccounts.values) {
+      token.cancel();
+    }
     for (final token in _publishCancelTokens.values) {
       token.cancel();
     }

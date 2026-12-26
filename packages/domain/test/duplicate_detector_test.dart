@@ -12,6 +12,162 @@ void main() {
     pHash: zero,
   );
   final copy = item.copyWith(id: 'b', fileName: 'b.jpg');
+  const tg = PlatformKind.telegram;
+  const target = TargetDestinationRef(
+    platform: tg,
+    accountId: 'bot',
+    destinationId: 'ch',
+  );
+  PublishedHashRecord history({
+    PlatformKind? platform = tg,
+    String? account = 'bot',
+    String? destination = 'ch',
+    String label = 'Travel',
+  }) => PublishedHashRecord(
+    sha256: sha,
+    label: 'Published',
+    platform: platform,
+    accountId: account,
+    destinationId: destination,
+    destinationLabel: label,
+  );
+
+  DuplicateMatch check(
+    PublishedHashRecord record, {
+    TargetDestinationRef active = target,
+  }) => DuplicateDetector.checkItem(
+    item,
+    published: [record],
+    activeTargets: [active],
+  )!;
+
+  test('destination references and history compare by value', () {
+    final ref = TargetDestinationRef(
+      platform: tg,
+      accountId: 'bot',
+      destinationId: 'ch',
+    );
+    expect(ref, target);
+    expect(ref.hashCode, target.hashCode);
+    expect(
+      ref,
+      isNot(const TargetDestinationRef(platform: tg, accountId: 'bot')),
+    );
+    expect(history(), history());
+    expect(history().hashCode, history().hashCode);
+    expect(history(account: 'another'), isNot(history()));
+    expect(history(destination: 'another'), isNot(history()));
+    expect(history(label: 'Other'), isNot(history()));
+  });
+
+  test('channel IDs take priority over bot IDs on a compatible platform', () {
+    expect(check(history()).scope, DuplicateScope.sameDestination);
+    expect(
+      check(history(account: 'other')).scope,
+      DuplicateScope.sameDestination,
+    );
+    final other = check(history(destination: 'other'));
+    expect(other.scope, DuplicateScope.otherDestination);
+    expect(other.matchedPlatform, tg);
+    expect(other.matchedDestinationLabel, 'Travel');
+    expect(
+      check(history(platform: PlatformKind.instagram)).scope,
+      DuplicateScope.otherDestination,
+    );
+    expect(
+      check(history(platform: null)).scope,
+      DuplicateScope.sameDestination,
+    );
+  });
+
+  test(
+    'missing destinations fall back to accounts or compatible legacy records',
+    () {
+      const same = DuplicateScope.sameDestination;
+      const other = DuplicateScope.otherDestination;
+      const bot = TargetDestinationRef(platform: tg, accountId: 'bot');
+      expect(check(history(destination: '')).scope, same);
+      expect(check(history(), active: bot).scope, same);
+      expect(check(history(account: 'other', destination: null)).scope, other);
+      expect(check(history(account: null), active: bot).scope, other);
+      expect(check(history(account: null, destination: null)).scope, same);
+      expect(
+        check(history(platform: null, account: '', destination: '')).scope,
+        same,
+      );
+      expect(
+        check(
+          history(
+            platform: PlatformKind.pinterest,
+            account: null,
+            destination: null,
+          ),
+        ).scope,
+        other,
+      );
+    },
+  );
+
+  test(
+    'any selected destination outranks workspace, then other destinations',
+    () {
+      final other = history(destination: 'other');
+      const near = PublishedHashRecord(
+        label: 'Near',
+        pHash: '0000000000000001',
+        platform: tg,
+        destinationId: 'ch',
+      );
+      DuplicateMatch best(List<PublishedHashRecord> records) =>
+          DuplicateDetector.checkItem(
+            item,
+            activeTargets: const [
+              TargetDestinationRef(platform: PlatformKind.instagram),
+              target,
+            ],
+            published: records,
+            workspaceItems: [copy],
+          )!;
+      final workspace = best([other]);
+      expect(workspace.scope, DuplicateScope.workspace);
+      expect(workspace.matchedLabel, copy.fileName);
+      expect(workspace.matchedPlatform, isNull);
+      expect(workspace.matchedDestinationLabel, isNull);
+      final same = best([other, near]);
+      expect(same.scope, DuplicateScope.sameDestination);
+      expect(same.reason, DuplicateReason.perceptualHash);
+      expect(same.hammingDistance, 1);
+      final exact = best([other, near, history()]);
+      expect(exact.scope, DuplicateScope.sameDestination);
+      expect(exact.reason, DuplicateReason.exactSha256);
+    },
+  );
+
+  test(
+    'empty target selection keeps the first published match and metadata',
+    () {
+      final match = DuplicateDetector.checkItem(
+        item,
+        published: [
+          const PublishedHashRecord(
+            pHash: zero,
+            label: 'First',
+            platform: tg,
+            destinationId: 'other',
+            destinationLabel: 'Archive',
+          ),
+          history(),
+        ],
+        workspaceItems: [copy],
+        activeTargets: const [],
+      )!;
+      expect(match.scope, DuplicateScope.sameDestination);
+      expect(match.reason, DuplicateReason.perceptualHash);
+      expect(match.matchedLabel, 'First');
+      expect(match.matchedPlatform, tg);
+      expect(match.matchedDestinationLabel, 'Archive');
+    },
+  );
 
   test('counts every Hamming distance across both 32-bit halves', () {
     for (var bits = 0; bits <= 64; bits++) {
@@ -71,6 +227,7 @@ void main() {
     );
     expect(match?.reason, DuplicateReason.exactSha256);
     expect(match?.matchedLabel, 'b.jpg');
+    expect(match?.scope, DuplicateScope.workspace);
   });
 
   test('near duplicates honor inclusive and custom thresholds', () {
@@ -78,6 +235,7 @@ void main() {
     final match = DuplicateDetector.checkItem(item, workspaceItems: [near]);
     expect(match?.reason, DuplicateReason.perceptualHash);
     expect(match?.matchedLabel, 'b.jpg');
+    expect(match?.scope, DuplicateScope.workspace);
     expect(match?.hammingDistance, 6);
     expect(
       DuplicateDetector.checkItem(

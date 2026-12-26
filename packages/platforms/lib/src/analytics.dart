@@ -1,6 +1,17 @@
+import 'dart:async';
+
 import 'package:finepost_domain/finepost_domain.dart';
 
 import 'platform_http.dart';
+
+// A missing bound account must never fall back to another account's credentials.
+FutureOr<T?> Function(String?) analyticsConfig<T>(
+  FutureOr<T> Function() defaultConfig,
+  FutureOr<T?> Function(String?)? resolveConfig,
+) =>
+    (accountId) => accountId != null && resolveConfig != null
+    ? resolveConfig(accountId)
+    : defaultConfig();
 
 // Test endpoints may use loopback. Outside loopback credentials stay on the
 // platform's HTTPS origin, even when a caller overrides the base URI.
@@ -41,6 +52,8 @@ PlatformMetricsSnapshot analyticsFailure(
       MetricAvailability.permissionDenied,
       'pin_permission_denied',
     ),
+    'ig_account_not_accessible' ||
+    'ig_rate_limited' ||
     'analytics_config_missing' => (MetricAvailability.failed, code),
     'cancelled' => (MetricAvailability.failed, 'analytics_cancelled'),
     _ => (MetricAvailability.failed, 'analytics_refresh_failed'),

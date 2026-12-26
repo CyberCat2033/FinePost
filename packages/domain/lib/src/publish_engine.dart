@@ -99,8 +99,9 @@ final class PublishEngine {
       void handleProgress(
         PublishTargetStatus status, {
         String? detail,
-        String? remotePostId,
         String? destinationId,
+        String? remotePostId,
+        bool? isSandbox,
         List<String>? remotePostIds,
         String? remoteUrl,
         CommentDeliveryStatus? commentStatus,
@@ -122,6 +123,7 @@ final class PublishEngine {
           latest.copyWith(
             status: effectiveStatus,
             detail: detail == null ? latest.detail : _safe(detail),
+            isSandbox: isSandbox,
             remotePostId: _safeNullable(remotePostId),
             destinationId: _safeNullable(destinationId),
             remotePostIds: remotePostIds?.map(_safe).toList() ?? const [],

@@ -6,6 +6,8 @@ import 'package:finepost_domain/finepost_domain.dart';
 import 'analytics.dart';
 import 'media_preparer.dart';
 import 'platform_http.dart';
+import 'publisher_key.dart';
+import 'shared_refresh.dart';
 
 part 'instagram_analytics_provider.dart';
 
@@ -13,6 +15,7 @@ final class InstagramPublisherConfig {
   const InstagramPublisherConfig({
     required this.accessToken,
     this.userId = '',
+    this.accountId = '',
     this.authMode = InstagramAuthMode.instagramLogin,
     this.tokenExpiresAt,
     this.credentialGeneration = 0,
@@ -21,23 +24,45 @@ final class InstagramPublisherConfig {
 
   final String accessToken;
   final String userId;
+  final String accountId;
   final InstagramAuthMode authMode;
   bool get supportsTokenRefresh => authMode == InstagramAuthMode.instagramLogin;
   final DateTime? tokenExpiresAt;
   final int credentialGeneration;
   final InstagramTokenRefreshCallback? onTokenRefreshed;
+
+  InstagramPublisherConfig _boundTo(String? requested) {
+    final id = publisherAccountId(accountId, requested);
+    if (id == accountId) return this;
+    return InstagramPublisherConfig(
+      accountId: id,
+      userId: userId,
+      authMode: authMode,
+      accessToken: accessToken,
+      tokenExpiresAt: tokenExpiresAt,
+      credentialGeneration: credentialGeneration,
+      onTokenRefreshed: onTokenRefreshed,
+    );
+  }
 }
 
 typedef InstagramTokenRefreshCallback =
     Future<void> Function(String accessToken, DateTime? expiresAt);
 
+typedef InstagramAccountTokenRefreshCallback =
+    Future<void> Function(
+      String accountId,
+      String accessToken,
+      DateTime? expiresAt,
+    );
+
 /// Share between publishing and analytics for the same credential store.
 final class InstagramRefreshCoordinator {
-  final Map<
-    (InstagramAuthMode, int),
-    Future<({String accessToken, DateTime? expiresAt})>
-  >
-  _inFlight = {};
+  final _inFlight =
+      SharedRefresh<
+        (String, InstagramAuthMode, int),
+        ({String accessToken, DateTime? expiresAt})
+      >();
 }
 
 const _instagramOrigin = 'https://graph.instagram.com';
@@ -50,6 +75,7 @@ mixin _InstagramApi {
   Duration get requestTimeout;
   DateTime Function() get clock;
   InstagramTokenRefreshCallback? get onTokenRefreshed;
+  InstagramAccountTokenRefreshCallback? get onAccountTokenRefreshed => null;
   Uri get apiBase;
   Uri get facebookApiBase;
 
@@ -73,14 +99,16 @@ mixin _InstagramApi {
         ),
       );
     }
-    final generation = (config.authMode, config.credentialGeneration);
-    final inFlight = refreshCoordinator._inFlight;
-    return inFlight.putIfAbsent(
-      generation,
-      () => _refreshAccessTokenImpl(config, cancelToken: cancelToken)
-          .whenComplete(() {
-            inFlight.remove(generation);
-          }),
+    final key = (
+      publisherKey(config.accountId, [config.accessToken.trim()]),
+      config.authMode,
+      config.credentialGeneration,
+    );
+    return refreshCoordinator._inFlight.run(
+      key,
+      cancelToken,
+      _cancelled,
+      (token) => _refreshAccessTokenImpl(config, cancelToken: token),
     );
   }
 
@@ -115,10 +143,14 @@ mixin _InstagramApi {
       final expiresAt = seconds == null
           ? null
           : clock().toUtc().add(Duration(seconds: seconds));
-      await (config.onTokenRefreshed ?? onTokenRefreshed)?.call(
-        token,
-        expiresAt,
-      );
+      final accountId = config.accountId.trim();
+      if (config.onTokenRefreshed != null) {
+        await config.onTokenRefreshed!(token, expiresAt);
+      } else if (accountId.isNotEmpty && onAccountTokenRefreshed != null) {
+        await onAccountTokenRefreshed!(accountId, token, expiresAt);
+      } else {
+        await onTokenRefreshed?.call(token, expiresAt);
+      }
       return (accessToken: token, expiresAt: expiresAt);
     } catch (_) {
       if (cancelToken?.isCancelled ?? false) throw _cancelled;
@@ -135,6 +167,7 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
     required InstagramPublisherConfig config,
     required this.stagingProviderFactory,
     this.onTokenRefreshed,
+    this.onAccountTokenRefreshed,
     InstagramRefreshCoordinator? refreshCoordinator,
     Uri? apiBase,
     Uri? facebookApiBase,
@@ -145,7 +178,8 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
     this.containerTimeout = const Duration(seconds: 90),
     this.requestTimeout = PlatformHttpClient.defaultTimeout,
     this.clock = DateTime.now,
-  }) : _configProvider = (() => config),
+  }) : _configForJob = null,
+       _configProvider = (() => config),
        refreshCoordinator = refreshCoordinator ?? InstagramRefreshCoordinator(),
        apiBase = analyticsBase(apiBase, _instagramGraph),
        facebookApiBase = analyticsBase(facebookApiBase, _facebookGraph),
@@ -153,8 +187,10 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
 
   InstagramPublisher.dynamic({
     required FutureOr<InstagramPublisherConfig> Function() configProvider,
+    FutureOr<InstagramPublisherConfig> Function(PublishJob job)? configForJob,
     required this.stagingProviderFactory,
     this.onTokenRefreshed,
+    this.onAccountTokenRefreshed,
     InstagramRefreshCoordinator? refreshCoordinator,
     Uri? apiBase,
     Uri? facebookApiBase,
@@ -165,16 +201,21 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
     this.containerTimeout = const Duration(seconds: 90),
     this.requestTimeout = PlatformHttpClient.defaultTimeout,
     this.clock = DateTime.now,
-  }) : _configProvider = configProvider,
+  }) : _configForJob = configForJob,
+       _configProvider = configProvider,
        refreshCoordinator = refreshCoordinator ?? InstagramRefreshCoordinator(),
        apiBase = analyticsBase(apiBase, _instagramGraph),
        facebookApiBase = analyticsBase(facebookApiBase, _facebookGraph),
        refreshApiBase = analyticsBase(refreshApiBase, _instagramOrigin);
 
   final FutureOr<InstagramPublisherConfig> Function() _configProvider;
+  final FutureOr<InstagramPublisherConfig> Function(PublishJob job)?
+  _configForJob;
   final MediaStagingProvider Function() stagingProviderFactory;
   @override
   final InstagramTokenRefreshCallback? onTokenRefreshed;
+  @override
+  final InstagramAccountTokenRefreshCallback? onAccountTokenRefreshed;
   @override
   final InstagramRefreshCoordinator refreshCoordinator;
   @override
@@ -248,7 +289,11 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
     final handles = <StagedMediaHandle>[];
     var isR2 = true;
     var cleanupFailed = false;
-    final knownSecrets = <String>[];
+    var knownSecrets = <String>[];
+    String? destinationId;
+    String? safeDestination() => destinationId == null
+        ? null
+        : SecretSanitizer.redact(destinationId, knownSecrets: knownSecrets);
 
     Future<void> cleanupAll() async {
       for (final handle in handles) {
@@ -268,6 +313,25 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
     }
 
     try {
+      final target = job.targets[kind];
+      final draft = job.group.drafts[kind];
+      final config = (await (_configForJob?.call(job) ?? _configProvider()))
+          ._boundTo(target?.accountId ?? draft?.accountId);
+      knownSecrets.add(config.accessToken);
+      final account = config.accountId.trim();
+      final user = config.userId.trim();
+      final frozenUser = target?.destinationAddress?.trim();
+      final frozenMode = target?.instagramAuthMode;
+      if ((frozenUser != null && frozenUser != user) ||
+          (frozenMode != null && frozenMode != config.authMode)) {
+        throw const _Failure(
+          'ig_target_account_mismatch',
+          'Instagram account or login mode differs from the original target',
+        );
+      }
+      destinationId = account.isNotEmpty
+          ? account
+          : (user.isNotEmpty ? user : null);
       if (job.mediaItems.isEmpty) {
         throw const _Failure('ig_photo_required', 'Instagram requires a photo');
       }
@@ -277,26 +341,23 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
           'Instagram accepts up to 10 photos',
         );
       }
-      final config = await _configProvider();
-      knownSecrets.add(config.accessToken);
       final graph = _Graph(this, config, cancelToken);
-      final target = job.targets[kind];
+      knownSecrets = graph._tokens;
       final confirmed = target?.effectiveRemotePostIds.firstOrNull;
       if (confirmed != null && confirmed.isNotEmpty) {
         final id = graph.id(confirmed);
-        final user = target?.destinationId ?? config.userId.trim();
-        final destination = user.isEmpty ? null : graph.redact(user);
+        destinationId = target?.destinationId ?? destinationId;
         onProgress?.call(
           PublishTargetStatus.postActions,
-          destinationId: destination,
+          destinationId: safeDestination(),
           remotePostId: id,
           remotePostIds: [id],
         );
         return PlatformPublishResult(
           platform: kind,
+          destinationId: safeDestination(),
           status: PublishTargetStatus.published,
           remotePostId: id,
-          destinationId: destination,
           remotePostIds: [id],
         );
       }
@@ -305,9 +366,11 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
           ? (await graph.verifyAccount()).accountId
           : null;
       await graph.refreshIfNeeded(config.tokenExpiresAt);
-      knownSecrets.addAll(graph._tokens);
 
-      onProgress?.call(PublishTargetStatus.preparingMedia);
+      onProgress?.call(
+        PublishTargetStatus.preparingMedia,
+        destinationId: safeDestination(),
+      );
       batch = await mediaPreparer.prepareForInstagram(
         job.mediaItems,
         cropMode: job.group.igCropMode,
@@ -318,6 +381,7 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
       isR2 = staging!.kind == StagingProviderKind.cloudflareR2;
       onProgress?.call(
         PublishTargetStatus.staging,
+        destinationId: safeDestination(),
         detail: isR2 ? 'staging_r2' : 'staging_tunnel',
       );
       for (final file in batch!.files) {
@@ -325,13 +389,16 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
         handles.add(await staging!.stageFile(file.filePath, cancelToken));
       }
       if (cancelToken.isCancelled) throw _cancelled;
-      onProgress?.call(PublishTargetStatus.publishing);
+      onProgress?.call(
+        PublishTargetStatus.publishing,
+        destinationId: safeDestination(),
+      );
       final userId =
           unifiedId ??
           (config.userId.trim().isNotEmpty
               ? graph.id(config.userId)
               : graph.id((await graph.request(['me'], fields: 'id'))['id']));
-      final draft = job.group.drafts[kind];
+      destinationId ??= userId;
       final caption = [
         draft?.caption.trim() ?? '',
         draft?.hashtags.join(' ').trim() ?? '',
@@ -381,7 +448,7 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
       final publishedId = graph.id(published['id']);
       onProgress?.call(
         PublishTargetStatus.postActions,
-        destinationId: userId,
+        destinationId: safeDestination(),
         remotePostId: publishedId,
         remotePostIds: [publishedId],
       );
@@ -415,9 +482,9 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
           : (cleanupFailed ? 'ig_published_cleanup_warning' : 'ig_published');
       return PlatformPublishResult(
         platform: kind,
+        destinationId: safeDestination(),
         status: PublishTargetStatus.published,
         remotePostId: publishedId,
-        destinationId: userId,
         remotePostIds: [publishedId],
         remoteUrl: url,
         detail: detail,
@@ -437,6 +504,7 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
           : SecretSanitizer.redact(failure.message, knownSecrets: knownSecrets);
       return PlatformPublishResult(
         platform: kind,
+        destinationId: safeDestination(),
         status: PublishTargetStatus.failed,
         errorCode: failure.code,
         errorMessageSafe: safeMsg,

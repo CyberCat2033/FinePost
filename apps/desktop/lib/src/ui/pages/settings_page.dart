@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:finepost_design_system/finepost_design_system.dart';
 import 'package:finepost_domain/finepost_domain.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../state/studio_view_model.dart';
 import '../l10n_helpers.dart';
+
+part 'settings_accounts_card.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key, required this.viewModel});
@@ -18,6 +21,26 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   final _controllers = <String, TextEditingController>{};
+  // Incomplete Unified Login edits belong to the form, never the workspace.
+  final _pendingInstagramIds = <String, String>{};
+  final _selectedIds = <PlatformKind, String>{};
+  // The legacy channel field moves inside a card on its first keystroke.
+  final _primaryChannelField = GlobalKey();
+
+  void _setPendingInstagramId(String id, String? text) {
+    setState(() {
+      if (text == null) {
+        _pendingInstagramIds.remove(id);
+      } else {
+        _pendingInstagramIds[id] = text;
+      }
+    });
+  }
+
+  void _selectAccount(PlatformAccount account) {
+    setState(() => _selectedIds[account.platform] = account.id);
+  }
+
   StudioViewModel get vm => widget.viewModel;
 
   @override
@@ -69,12 +92,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 16,
                         children: [
-                          Expanded(
-                            child: stack([appearance, defaults, platforms]),
-                          ),
-                          Expanded(child: stack([ai, staging])),
+                          Expanded(child: stack([appearance, defaults])),
+                          Expanded(child: ai),
                         ],
                       ),
+                      platforms,
+                      staging,
                       siglip,
                     ])
                   : stack([
@@ -232,9 +255,11 @@ class _SettingsPageState extends State<SettingsPage> {
     String value,
     ValueChanged<String> onChanged, {
     String? hint,
+    String? errorText,
+    String? entityId,
   }) {
     final controller = _controllers.putIfAbsent(
-      id,
+      entityId == null ? id : '$entityId:$id',
       () => TextEditingController(text: value),
     );
     // Keep auto-detected IDs in sync without disturbing an active IME selection.
@@ -247,12 +272,25 @@ class _SettingsPageState extends State<SettingsPage> {
     return TextField(
       key: Key(id),
       controller: controller,
+      inputFormatters: entityId == null ? null : [_metadataFormatter(context)],
       decoration: InputDecoration(
         labelText: label,
         helperText: hint,
+        errorText: errorText,
+        errorMaxLines: 3,
+        helperStyle: context.textTheme.bodyMedium?.copyWith(
+          color: context.colorScheme.onSurface,
+        ),
         helperMaxLines: 3,
       ),
-      onChanged: onChanged,
+      onChanged: (text) {
+        try {
+          onChanged(text);
+        } on FormatException {
+          controller.text = value;
+          _metadataError(context);
+        }
+      },
     );
   }
 
@@ -405,209 +443,6 @@ class _SettingsPageState extends State<SettingsPage> {
     ], key: const Key('settings_defaults_card'));
   }
 
-  Widget _platforms() {
-    final l = context.l10n;
-    final s = vm.settings;
-    final unified =
-        s.instagramAuthMode == InstagramAuthMode.facebookBusinessSystemUser;
-    return _card(l.settingsPlatformsTitle, [
-      _tile(ConnectionServiceKind.telegram, l.settingsTgSectionTitle, [
-        _secret(
-          'secret_tg_bot_token',
-          SecretKeys.telegramBotToken,
-          l.settingsTgBotTokenLabel,
-        ),
-        _input(
-          'settings_tg_channel',
-          l.settingsTgChannelLabel,
-          s.telegramChannelId,
-          (value) => vm.setTelegramConfig(channelId: value),
-        ),
-        _input(
-          'settings_tg_discussion',
-          l.settingsTgDiscussionLabel,
-          s.telegramDiscussionGroupId,
-          (value) => vm.setTelegramConfig(discussionGroupId: value),
-          hint: l.settingsTgDiscussionHint,
-        ),
-        _check(ConnectionServiceKind.telegram, vm.testTelegramConnection),
-      ]),
-      _tile(ConnectionServiceKind.instagram, l.settingsIgSectionTitle, [
-        Text(l.settingsIgAuthModeLabel, style: context.textTheme.labelLarge),
-        FpSegmentedPill<InstagramAuthMode>(
-          key: const Key('settings_ig_mode_switcher'),
-          expand: true,
-          semanticLabel: l.settingsIgAuthModeLabel,
-          selected: s.instagramAuthMode,
-          onSelected: (mode) => vm.setInstagramConfig(authMode: mode),
-          items: [
-            FpSegmentItem(
-              value: InstagramAuthMode.facebookBusinessSystemUser,
-              label: l.settingsIgModeUnified,
-              tooltip: l.settingsIgModeUnified,
-            ),
-            FpSegmentItem(
-              value: InstagramAuthMode.instagramLogin,
-              label: l.settingsIgModeLogin,
-              tooltip: l.settingsIgModeLogin,
-            ),
-          ],
-        ),
-        _note(unified ? l.settingsIgUnifiedNote : l.settingsIgLoginNote),
-        _input(
-          'settings_ig_user_id',
-          unified ? l.settingsIgAccountIdLabel : l.settingsIgUserIdLabel,
-          s.instagramUserId,
-          (value) => vm.setInstagramConfig(userId: value),
-          hint: unified
-              ? l.settingsIgAccountIdUnifiedHint
-              : l.settingsIgUserIdLoginHint,
-        ),
-        _secret(
-          'secret_ig_token_${s.instagramAuthMode.name}',
-          SecretKeys.instagramTokenFor(s.instagramAuthMode),
-          unified ? l.settingsIgSystemUserTokenLabel : l.settingsIgTokenLabel,
-        ),
-        if (!unified) ...[
-          _input(
-            'settings_ig_app_id',
-            l.settingsIgAppIdLabel,
-            s.instagramAppId,
-            (value) => vm.setInstagramConfig(appId: value),
-          ),
-          _secret(
-            'secret_ig_app_secret',
-            SecretKeys.instagramAppSecret,
-            l.settingsIgAppSecretLabel,
-          ),
-        ],
-        _check(ConnectionServiceKind.instagram, vm.testInstagramConnection),
-      ]),
-      _tile(ConnectionServiceKind.pinterest, l.settingsPinSectionTitle, [
-        Text(l.settingsPinAccessTierLabel, style: context.textTheme.labelLarge),
-        FpSegmentedPill<bool>(
-          key: const Key('settings_pin_tier_switcher'),
-          expand: true,
-          semanticLabel: l.settingsPinAccessTierLabel,
-          selected: s.pinterestStandardAccess,
-          onSelected: (value) => vm.setPinterestConfig(standardAccess: value),
-          items: [
-            FpSegmentItem(
-              value: false,
-              label: l.settingsPinTierTrial,
-              tooltip: l.settingsPinTierTrial,
-            ),
-            FpSegmentItem(
-              value: true,
-              label: l.settingsPinTierStandard,
-              tooltip: l.settingsPinTierStandard,
-            ),
-          ],
-        ),
-        _input(
-          'settings_pin_app_id',
-          l.settingsPinAppIdLabel,
-          s.pinterestAppId,
-          (value) => vm.setPinterestConfig(appId: value),
-        ),
-        _secret(
-          'secret_pin_app_secret',
-          SecretKeys.pinterestAppSecret,
-          l.settingsPinAppSecretLabel,
-        ),
-        _secret(
-          'secret_pin_token',
-          SecretKeys.pinterestAccessToken,
-          l.settingsPinTokenLabel,
-        ),
-        _secret(
-          'secret_pin_refresh_token',
-          SecretKeys.pinterestRefreshToken,
-          l.settingsPinRefreshTokenLabel,
-        ),
-        _check(ConnectionServiceKind.pinterest, vm.testPinterestConnection),
-        if (vm.isLivePublishEnabled)
-          Wrap(
-            spacing: 10,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              OutlinedButton.icon(
-                key: const Key('btn_settings_sync_boards'),
-                onPressed: vm.isSyncingBoards
-                    ? null
-                    : () => unawaited(vm.syncPinterestBoards()),
-                icon: const Icon(Icons.sync_rounded, size: 16),
-                label: Text(
-                  vm.isSyncingBoards
-                      ? l.actionSyncingBoards
-                      : l.actionSyncBoards,
-                ),
-              ),
-              if (vm.hasRealCachedBoards)
-                FpStatusBadge(
-                  label: l.settingsPinBoardsSynced(vm.boards.length),
-                  tone: FpStatusTone.ok,
-                  showDot: false,
-                ),
-            ],
-          ),
-      ]),
-    ], key: const Key('settings_platforms_card'));
-  }
-
-  Widget _tile(
-    ConnectionServiceKind service,
-    String title,
-    List<Widget> children,
-  ) {
-    final l = context.l10n;
-    final duration = AppMotion.duration(context, AppMotion.medium);
-    return Material(
-      color: context.colorScheme.surfaceContainer,
-      clipBehavior: Clip.antiAlias,
-      borderRadius: AppRadii.smBorder,
-      child: ExpansionTile(
-        key: Key('platform_tile_${service.name}'),
-        shape: const Border(),
-        collapsedShape: const Border(),
-        expansionAnimationStyle: AnimationStyle(
-          duration: duration,
-          reverseDuration: duration,
-          curve: AppMotion.standard,
-        ),
-        tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        childrenPadding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-        title: Wrap(
-          spacing: 10,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(title, style: context.textTheme.titleSmall),
-            _status(service),
-            if (service == ConnectionServiceKind.pinterest)
-              FpStatusBadge(
-                label: vm.settings.pinterestStandardAccess
-                    ? l.settingsStatusStandard
-                    : l.settingsStatusTrial,
-                tone: vm.settings.pinterestStandardAccess
-                    ? FpStatusTone.neutral
-                    : FpStatusTone.warning,
-                showDot: false,
-              ),
-          ],
-        ),
-        children: [
-          Column(
-            spacing: 12,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _staging() {
     final l = context.l10n;
     final s = vm.settings;
@@ -663,23 +498,45 @@ class _SettingsPageState extends State<SettingsPage> {
     ], key: const Key('settings_staging_card'));
   }
 
-  Widget _status(ConnectionServiceKind service) {
+  Widget _status(
+    ConnectionServiceKind service, {
+    PlatformAccount? account,
+    String? channelId,
+  }) {
     final l = context.l10n;
     final s = vm.settings;
-    final result = vm.connectionResult(service);
+    if (service == ConnectionServiceKind.instagram &&
+        _pendingInstagramIds.containsKey(
+          account?.id ?? StudioViewModel.defaultInstagramAccountId,
+        )) {
+      return FpStatusBadge(
+        label: l.settingsStatusNotConfigured,
+        tone: FpStatusTone.warning,
+      );
+    }
+    final result = account == null
+        ? vm.connectionResult(service)
+        : vm.accountConnectionResult(account.id) ??
+              (channelId == null
+                  ? null
+                  : vm.accountConnectionResult('ch:$channelId'));
+    bool saved(String key) => account == null
+        ? vm.hasSecret(key)
+        : vm.hasAccountSecret(account.platform, account.id, key: key);
+    final mode = account?.instagramAuthMode ?? s.instagramAuthMode;
     final configured = switch (service) {
       ConnectionServiceKind.ai => s.aiBaseUrl.trim().isNotEmpty,
-      ConnectionServiceKind.telegram => vm.hasSecret(
-        SecretKeys.telegramBotToken,
-      ),
+      ConnectionServiceKind.telegram => saved(SecretKeys.telegramBotToken),
       ConnectionServiceKind.instagram =>
-        vm.hasSecret(SecretKeys.instagramTokenFor(s.instagramAuthMode)) &&
-            (s.instagramAuthMode == InstagramAuthMode.instagramLogin ||
-                s.instagramUserId.trim().isNotEmpty),
+        saved(SecretKeys.instagramTokenFor(mode)) &&
+            (mode == InstagramAuthMode.instagramLogin ||
+                StudioViewModel.isInstagramAccountId(
+                  account?.externalId ?? s.instagramUserId,
+                )),
       ConnectionServiceKind.pinterest =>
-        vm.hasSecret(SecretKeys.pinterestAccessToken) ||
-            (s.pinterestAppId.isNotEmpty &&
-                vm.hasSecret(SecretKeys.pinterestAppSecret)),
+        saved(SecretKeys.pinterestAccessToken) ||
+            ((account?.appId ?? s.pinterestAppId).isNotEmpty &&
+                saved(SecretKeys.pinterestAppSecret)),
       ConnectionServiceKind.staging =>
         s.stagingProvider == StagingProviderKind.cloudflaredTunnel ||
             (s.r2AccountId.isNotEmpty &&
@@ -704,11 +561,18 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _check(
     ConnectionServiceKind service,
-    Future<ConnectionCheckResult> Function() test,
-  ) {
+    Future<ConnectionCheckResult> Function() test, {
+    String? target,
+    String? buttonId,
+    String? label,
+  }) {
     final l = context.l10n;
-    final busy = vm.isTestingConnection(service);
-    final result = vm.connectionResult(service);
+    final busy = target == null
+        ? vm.isTestingConnection(service)
+        : vm.isTestingAccount(target);
+    final result = target == null
+        ? vm.connectionResult(service)
+        : vm.accountConnectionResult(target);
     return Column(
       spacing: 8,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -719,10 +583,12 @@ class _SettingsPageState extends State<SettingsPage> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             FilledButton.tonal(
-              key: Key('btn_test_${service.name}'),
+              key: Key(buttonId ?? 'btn_test_${service.name}'),
               onPressed: busy ? null : test,
               child: Text(
-                busy ? l.actionTestingConnection : l.actionTestConnection,
+                busy
+                    ? l.actionTestingConnection
+                    : label ?? l.actionTestConnection,
               ),
             ),
             if (service == ConnectionServiceKind.ai ||
@@ -748,11 +614,15 @@ class _SecretVaultField extends StatefulWidget {
     required this.id,
     required this.secretKey,
     required this.label,
+    this.hasSaved,
+    this.firstSaveKey,
   });
 
   final StudioViewModel vm;
   final String id;
   final String secretKey;
+  final bool? hasSaved;
+  final String? firstSaveKey;
   final String label;
 
   @override
@@ -763,6 +633,18 @@ class _SecretVaultFieldState extends State<_SecretVaultField> {
   final _controller = TextEditingController();
   bool _obscure = true;
   bool _busy = false;
+  int _revision = 0;
+
+  @override
+  void didUpdateWidget(_SecretVaultField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.secretKey != widget.secretKey) {
+      _revision++;
+      _controller.clear();
+      _obscure = true;
+      _busy = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -776,10 +658,14 @@ class _SecretVaultFieldState extends State<_SecretVaultField> {
       _busy = true;
       _obscure = true;
     });
+    final revision = _revision;
     final ok = clear
         ? await widget.vm.clearSecret(widget.secretKey)
-        : await widget.vm.saveSecret(widget.secretKey, _controller.text);
-    if (!mounted) return;
+        : await widget.vm.saveSecret(
+            widget.firstSaveKey ?? widget.secretKey,
+            _controller.text,
+          );
+    if (!mounted || revision != _revision) return;
     if (ok) _controller.clear();
     setState(() => _busy = false);
   }
@@ -787,33 +673,37 @@ class _SecretVaultFieldState extends State<_SecretVaultField> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final saved = widget.vm.hasSecret(widget.secretKey);
+    final saved = widget.hasSaved ?? widget.vm.hasSecret(widget.secretKey);
     return Column(
       spacing: 6,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          key: Key(widget.id),
-          controller: _controller,
-          enabled: !_busy,
-          obscureText: _obscure,
-          autocorrect: false,
-          enableSuggestions: false,
-          enableIMEPersonalizedLearning: false,
-          onSubmitted: (_) => _update(),
-          decoration: InputDecoration(
-            labelText: widget.label,
-            hintText: saved ? l.settingsSecretPlaceholderSaved : null,
-            suffixIcon: IconButton(
-              tooltip: _obscure ? l.actionShowSecret : l.actionHideSecret,
-              icon: Icon(
-                _obscure
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
+        // Discard the previous field's undo history as well as its text.
+        KeyedSubtree(
+          key: ValueKey(widget.secretKey),
+          child: TextField(
+            key: Key(widget.id),
+            controller: _controller,
+            enabled: !_busy,
+            obscureText: _obscure,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            onSubmitted: (_) => _update(),
+            decoration: InputDecoration(
+              labelText: widget.label,
+              hintText: saved ? l.settingsSecretPlaceholderSaved : null,
+              suffixIcon: IconButton(
+                tooltip: _obscure ? l.actionShowSecret : l.actionHideSecret,
+                icon: Icon(
+                  _obscure
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+                onPressed: _busy
+                    ? null
+                    : () => setState(() => _obscure = !_obscure),
               ),
-              onPressed: _busy
-                  ? null
-                  : () => setState(() => _obscure = !_obscure),
             ),
           ),
         ),

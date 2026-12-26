@@ -3,12 +3,15 @@ part of 'telegram_publisher.dart';
 final class TelegramAnalyticsProvider implements PlatformAnalyticsProvider {
   TelegramAnalyticsProvider({
     required TelegramPublisherConfig config,
+    FutureOr<TelegramPublisherConfig?> Function(String? accountId)?
+    resolveConfig,
     Uri? apiBase,
     Uri? embedBaseUri,
     PlatformHttpClient? httpClient,
     DateTime Function()? clock,
   }) : this.dynamic(
          configProvider: () => config,
+         resolveConfig: resolveConfig,
          apiBase: apiBase,
          embedBaseUri: embedBaseUri,
          httpClient: httpClient,
@@ -17,17 +20,19 @@ final class TelegramAnalyticsProvider implements PlatformAnalyticsProvider {
 
   TelegramAnalyticsProvider.dynamic({
     required FutureOr<TelegramPublisherConfig> Function() configProvider,
+    FutureOr<TelegramPublisherConfig?> Function(String? accountId)?
+    resolveConfig,
     Uri? apiBase,
     Uri? embedBaseUri,
     PlatformHttpClient? httpClient,
     DateTime Function()? clock,
-  }) : _configProvider = configProvider,
+  }) : _configProvider = analyticsConfig(configProvider, resolveConfig),
        _apiBase = analyticsBase(apiBase, 'https://api.telegram.org'),
        _embedBase = analyticsBase(embedBaseUri, 'https://t.me'),
        _http = httpClient ?? const PlatformHttpClient(),
        _clock = clock ?? DateTime.now;
 
-  final FutureOr<TelegramPublisherConfig> Function() _configProvider;
+  final FutureOr<TelegramPublisherConfig?> Function(String?) _configProvider;
   final Uri _apiBase;
   final Uri _embedBase;
   final PlatformHttpClient _http;
@@ -45,7 +50,8 @@ final class TelegramAnalyticsProvider implements PlatformAnalyticsProvider {
     try {
       if (cancelToken.isCancelled) throw _cancelled;
       final target = request.target;
-      final destination = target.destinationId?.trim() ?? '';
+      final destination =
+          (target.destinationAddress ?? target.destinationId)?.trim() ?? '';
       final url = target.remoteUrl?.trim() ?? '';
       final link = _publicLink.firstMatch(url);
       final private =
@@ -61,7 +67,12 @@ final class TelegramAnalyticsProvider implements PlatformAnalyticsProvider {
               : 'tg_legacy_channel_unknown',
         );
       }
-      final config = await _configProvider();
+      final accountId = request.accountId ?? request.target.accountId;
+      final config = await _configProvider(accountId);
+      if (config == null) {
+        return analyticsFailure(kind, now, 'analytics_config_missing');
+      }
+      publisherAccountId(config.accountId, accountId);
       final token = config.botToken.trim();
       if (token.isEmpty) {
         return analyticsFailure(kind, now, 'analytics_config_missing');

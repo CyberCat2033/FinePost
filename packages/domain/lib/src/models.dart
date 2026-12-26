@@ -195,9 +195,186 @@ final class MediaItem extends _Value {
   ];
 }
 
+String _displayName(List<String> candidates) {
+  for (final candidate in candidates) {
+    final name = candidate.trim();
+    if (name.isNotEmpty) return name;
+  }
+  return '';
+}
+
+final class PlatformAccount extends _Value {
+  const PlatformAccount({
+    required this.id,
+    required this.platform,
+    this.label = '',
+    this.handle = '',
+    this.externalId = '',
+    this.appId = '',
+    this.instagramAuthMode = InstagramAuthMode.instagramLogin,
+    this.standardAccess = false,
+    this.sessionExpiresAt = '',
+    this.isDefault = false,
+    this.sortOrder = 0,
+  });
+
+  final String id;
+  final PlatformKind platform;
+  final String label;
+  final String handle;
+  final String externalId;
+  final String appId;
+  final InstagramAuthMode instagramAuthMode;
+  final bool standardAccess;
+  final String sessionExpiresAt;
+  final bool isDefault;
+  final int sortOrder;
+
+  String get displayName => _displayName([label, handle, externalId, id]);
+
+  PlatformAccount copyWith({
+    String? id,
+    PlatformKind? platform,
+    String? label,
+    String? handle,
+    String? externalId,
+    String? appId,
+    InstagramAuthMode? instagramAuthMode,
+    bool? standardAccess,
+    String? sessionExpiresAt,
+    bool? isDefault,
+    int? sortOrder,
+  }) => PlatformAccount(
+    id: id ?? this.id,
+    platform: platform ?? this.platform,
+    label: label ?? this.label,
+    handle: handle ?? this.handle,
+    externalId: externalId ?? this.externalId,
+    appId: appId ?? this.appId,
+    instagramAuthMode: instagramAuthMode ?? this.instagramAuthMode,
+    standardAccess: standardAccess ?? this.standardAccess,
+    sessionExpiresAt: sessionExpiresAt ?? this.sessionExpiresAt,
+    isDefault: isDefault ?? this.isDefault,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+
+  @override
+  List<Object?> get _fields => [
+    id,
+    platform,
+    label,
+    handle,
+    externalId,
+    appId,
+    instagramAuthMode,
+    standardAccess,
+    sessionExpiresAt,
+    isDefault,
+    sortOrder,
+  ];
+}
+
+final class TelegramChannel extends _Value {
+  const TelegramChannel({
+    required this.id,
+    required this.accountId,
+    required this.channelId,
+    this.label = '',
+    this.discussionGroupId = '',
+    this.isDefault = false,
+    this.sortOrder = 0,
+  });
+
+  final String id;
+  final String accountId;
+  final String channelId;
+  final String label;
+  final String discussionGroupId;
+  final bool isDefault;
+  final int sortOrder;
+
+  String get displayName => _displayName([label, channelId, id]);
+  bool get hasDiscussionGroup => discussionGroupId.trim().isNotEmpty;
+
+  TelegramChannel copyWith({
+    String? id,
+    String? accountId,
+    String? channelId,
+    String? label,
+    String? discussionGroupId,
+    bool? isDefault,
+    int? sortOrder,
+  }) => TelegramChannel(
+    id: id ?? this.id,
+    accountId: accountId ?? this.accountId,
+    channelId: channelId ?? this.channelId,
+    label: label ?? this.label,
+    discussionGroupId: discussionGroupId ?? this.discussionGroupId,
+    isDefault: isDefault ?? this.isDefault,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+
+  @override
+  List<Object?> get _fields => [
+    id,
+    accountId,
+    channelId,
+    label,
+    discussionGroupId,
+    isDefault,
+    sortOrder,
+  ];
+}
+
+final class AccountPreset extends _Value {
+  const AccountPreset({
+    required this.id,
+    required this.name,
+    this.telegramChannelId,
+    this.instagramAccountId,
+    this.pinterestAccountId,
+    this.sortOrder = 0,
+  });
+
+  final String id;
+  final String name;
+  final String? telegramChannelId;
+  final String? instagramAccountId;
+  final String? pinterestAccountId;
+  final int sortOrder;
+
+  AccountPreset copyWith({
+    String? id,
+    String? name,
+    Object? telegramChannelId = _Field.omitted,
+    Object? instagramAccountId = _Field.omitted,
+    Object? pinterestAccountId = _Field.omitted,
+    int? sortOrder,
+  }) => AccountPreset(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    telegramChannelId: _replace(telegramChannelId, this.telegramChannelId),
+    instagramAccountId: _replace(instagramAccountId, this.instagramAccountId),
+    pinterestAccountId: _replace(pinterestAccountId, this.pinterestAccountId),
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+
+  @override
+  List<Object?> get _fields => [
+    id,
+    name,
+    telegramChannelId,
+    instagramAccountId,
+    pinterestAccountId,
+    sortOrder,
+  ];
+}
+
 final class PlatformDraft extends _Value {
   PlatformDraft({
     required this.platform,
+    this.accountId,
+    this.telegramChannelId,
     this.enabled = false,
     this.caption = '',
     this.title = '',
@@ -207,6 +384,8 @@ final class PlatformDraft extends _Value {
   }) : hashtags = List.unmodifiable(hashtags);
 
   final PlatformKind platform;
+  final String? accountId;
+  final String? telegramChannelId;
   final bool enabled;
   final String caption;
   final String title;
@@ -216,6 +395,8 @@ final class PlatformDraft extends _Value {
 
   PlatformDraft copyWith({
     PlatformKind? platform,
+    Object? accountId = _Field.omitted,
+    Object? telegramChannelId = _Field.omitted,
     bool? enabled,
     String? caption,
     String? title,
@@ -224,6 +405,8 @@ final class PlatformDraft extends _Value {
     bool? pinterestAllPhotos,
   }) => PlatformDraft(
     platform: platform ?? this.platform,
+    accountId: _replace(accountId, this.accountId),
+    telegramChannelId: _replace(telegramChannelId, this.telegramChannelId),
     enabled: enabled ?? this.enabled,
     caption: caption ?? this.caption,
     title: title ?? this.title,
@@ -235,6 +418,8 @@ final class PlatformDraft extends _Value {
   @override
   List<Object?> get _fields => [
     platform,
+    accountId,
+    telegramChannelId,
     enabled,
     caption,
     title,
@@ -338,29 +523,33 @@ final class PinterestBoard extends _Value {
   const PinterestBoard({
     required this.id,
     required this.name,
+    this.accountId,
     this.description = '',
     this.privacy = '',
   });
 
   final String id;
   final String name;
+  final String? accountId;
   final String description;
   final String privacy;
 
   PinterestBoard copyWith({
     String? id,
     String? name,
+    Object? accountId = _Field.omitted,
     String? description,
     String? privacy,
   }) => PinterestBoard(
     id: id ?? this.id,
     name: name ?? this.name,
+    accountId: _replace(accountId, this.accountId),
     description: description ?? this.description,
     privacy: privacy ?? this.privacy,
   );
 
   @override
-  List<Object?> get _fields => [id, name, description, privacy];
+  List<Object?> get _fields => [id, name, accountId, description, privacy];
 }
 
 final class AppSettings extends _Value {
@@ -389,6 +578,7 @@ final class AppSettings extends _Value {
     this.pinterestStandardAccess = false,
     this.instagramSessionExpiresAt = '',
     this.pinterestSessionExpiresAt = '',
+    this.activePresetId,
   }) : assert(clusteringSensitivity >= 0 && clusteringSensitivity <= 1);
 
   final CanvasModePreference canvasMode;
@@ -415,6 +605,7 @@ final class AppSettings extends _Value {
   final bool pinterestStandardAccess;
   final String instagramSessionExpiresAt;
   final String pinterestSessionExpiresAt;
+  final String? activePresetId;
 
   AppSettings copyWith({
     CanvasModePreference? canvasMode,
@@ -441,6 +632,7 @@ final class AppSettings extends _Value {
     bool? pinterestStandardAccess,
     String? instagramSessionExpiresAt,
     String? pinterestSessionExpiresAt,
+    Object? activePresetId = _Field.omitted,
   }) => AppSettings(
     canvasMode: canvasMode ?? this.canvasMode,
     brightness: brightness ?? this.brightness,
@@ -473,6 +665,7 @@ final class AppSettings extends _Value {
         instagramSessionExpiresAt ?? this.instagramSessionExpiresAt,
     pinterestSessionExpiresAt:
         pinterestSessionExpiresAt ?? this.pinterestSessionExpiresAt,
+    activePresetId: _replace(activePresetId, this.activePresetId),
   );
 
   @override
@@ -501,6 +694,7 @@ final class AppSettings extends _Value {
     pinterestStandardAccess,
     instagramSessionExpiresAt,
     pinterestSessionExpiresAt,
+    activePresetId,
   ];
 }
 
@@ -544,6 +738,11 @@ final class PublishedMediaSnapshot extends _Value {
 final class PublishedTargetSnapshot extends _Value {
   PublishedTargetSnapshot({
     required this.platform,
+    this.accountId,
+    this.destinationId,
+    this.destinationLabel,
+    this.destinationAddress,
+    this.instagramAuthMode,
     this.caption = '',
     this.title = '',
     List<String> hashtags = const [],
@@ -555,6 +754,11 @@ final class PublishedTargetSnapshot extends _Value {
   }) : hashtags = List.unmodifiable(hashtags);
 
   final PlatformKind platform;
+  final String? accountId;
+  final String? destinationId;
+  final String? destinationLabel;
+  final String? destinationAddress;
+  final InstagramAuthMode? instagramAuthMode;
   final String caption;
   final String title;
   final List<String> hashtags;
@@ -567,6 +771,11 @@ final class PublishedTargetSnapshot extends _Value {
   @override
   List<Object?> get _fields => [
     platform,
+    accountId,
+    destinationId,
+    destinationLabel,
+    destinationAddress,
+    instagramAuthMode,
     caption,
     title,
     boardId,
@@ -584,6 +793,7 @@ final class PublishedPostSnapshot extends _Value {
     this.groupTitle = '',
     this.paletteSeed,
     required this.capturedAt,
+    this.stripGps = true,
     List<PublishedMediaSnapshot> media = const [],
     Map<PlatformKind, PublishedTargetSnapshot> targets = const {},
   }) : media = List.unmodifiable(media),
@@ -593,6 +803,7 @@ final class PublishedPostSnapshot extends _Value {
   final String groupTitle;
   final String? paletteSeed;
   final DateTime capturedAt;
+  final bool stripGps;
   final List<PublishedMediaSnapshot> media;
   final Map<PlatformKind, PublishedTargetSnapshot> targets;
 
@@ -602,6 +813,7 @@ final class PublishedPostSnapshot extends _Value {
     groupTitle,
     paletteSeed,
     capturedAt,
+    stripGps,
     for (final platform in PlatformKind.values) targets[platform],
     ...media,
   ];
@@ -715,10 +927,16 @@ enum PublishRunStatus {
 final class PublishTargetState extends _Value {
   PublishTargetState({
     required this.platform,
+    this.accountId,
+    this.destinationId,
+    this.destinationLabel,
+    this.destinationAddress,
+    this.instagramAuthMode,
+    this.boardId,
+    bool? standardAccess,
+    bool? isSandbox,
     this.status = PublishTargetStatus.draft,
     this.remotePostId,
-    this.destinationId,
-    this.isSandbox,
     List<String> remotePostIds = const <String>[],
     this.remoteUrl,
     this.commentStatus = CommentDeliveryStatus.notApplicable,
@@ -727,13 +945,25 @@ final class PublishTargetState extends _Value {
     this.attemptCount = 1,
     this.detail,
     required this.updatedAt,
-  }) : remotePostIds = List.unmodifiable(remotePostIds);
+  }) : isSandbox = platform == PlatformKind.pinterest && standardAccess != null
+           ? isSandbox ?? !standardAccess
+           : isSandbox,
+       standardAccess = platform == PlatformKind.pinterest && isSandbox != null
+           ? !isSandbox
+           : standardAccess,
+       remotePostIds = List.unmodifiable(remotePostIds);
 
   final PlatformKind platform;
+  final String? accountId;
+  final String? destinationId;
+  final String? destinationLabel;
+  final String? destinationAddress;
+  final InstagramAuthMode? instagramAuthMode;
+  final String? boardId;
+  final bool? standardAccess;
+  final bool? isSandbox;
   final PublishTargetStatus status;
   final String? remotePostId;
-  final String? destinationId;
-  final bool? isSandbox;
   final List<String> remotePostIds;
   final String? remoteUrl;
   final CommentDeliveryStatus commentStatus;
@@ -742,6 +972,18 @@ final class PublishTargetState extends _Value {
   final int attemptCount;
   final String? detail;
   final DateTime updatedAt;
+
+  bool get isOutcomeUnknown =>
+      status == PublishTargetStatus.failed && errorCode == 'outcome_unknown';
+
+  bool get hasUncertainOutcome => isOutcomeUnknown;
+
+  // Before local channel IDs, destinationId held the Telegram chat address.
+  String? get legacyTelegramAddress {
+    if (platform != PlatformKind.telegram) return null;
+    final id = destinationId?.trim() ?? '';
+    return RegExp(r'^(@[a-zA-Z0-9_]+|-?[0-9]+)$').hasMatch(id) ? id : null;
+  }
 
   bool get isSandboxTier => isSandbox ?? (detail == 'pin_published_trial');
 
@@ -757,10 +999,16 @@ final class PublishTargetState extends _Value {
 
   PublishTargetState copyWith({
     PlatformKind? platform,
+    Object? accountId = _Field.omitted,
+    Object? destinationId = _Field.omitted,
+    Object? destinationLabel = _Field.omitted,
+    Object? destinationAddress = _Field.omitted,
+    Object? instagramAuthMode = _Field.omitted,
+    Object? boardId = _Field.omitted,
+    Object? standardAccess = _Field.omitted,
+    Object? isSandbox = _Field.omitted,
     PublishTargetStatus? status,
     Object? remotePostId = _Field.omitted,
-    Object? destinationId = _Field.omitted,
-    Object? isSandbox = _Field.omitted,
     List<String>? remotePostIds,
     Object? remoteUrl = _Field.omitted,
     CommentDeliveryStatus? commentStatus,
@@ -771,10 +1019,22 @@ final class PublishTargetState extends _Value {
     DateTime? updatedAt,
   }) => PublishTargetState(
     platform: platform ?? this.platform,
+    accountId: _replace(accountId, this.accountId),
+    destinationId: _replace(destinationId, this.destinationId),
+    destinationLabel: _replace(destinationLabel, this.destinationLabel),
+    destinationAddress: _replace(destinationAddress, this.destinationAddress),
+    instagramAuthMode: _replace(instagramAuthMode, this.instagramAuthMode),
+    boardId: _replace(boardId, this.boardId),
+    standardAccess: _replace(
+      standardAccess,
+      isSandbox == _Field.omitted ? this.standardAccess : null,
+    ),
+    isSandbox: _replace(
+      isSandbox,
+      standardAccess == _Field.omitted ? this.isSandbox : null,
+    ),
     status: status ?? this.status,
     remotePostId: _replace(remotePostId, this.remotePostId),
-    destinationId: _replace(destinationId, this.destinationId),
-    isSandbox: _replace(isSandbox, this.isSandbox),
     remotePostIds: remotePostIds ?? this.remotePostIds,
     remoteUrl: _replace(remoteUrl, this.remoteUrl),
     commentStatus: commentStatus ?? this.commentStatus,
@@ -788,6 +1048,14 @@ final class PublishTargetState extends _Value {
   @override
   List<Object?> get _fields => [
     platform,
+    accountId,
+    destinationId,
+    destinationLabel,
+    destinationAddress,
+    instagramAuthMode,
+    boardId,
+    standardAccess,
+    isSandbox,
     status,
     remotePostId,
     remoteUrl,
@@ -797,8 +1065,6 @@ final class PublishTargetState extends _Value {
     attemptCount,
     detail,
     updatedAt,
-    destinationId,
-    isSandbox,
     ...remotePostIds,
   ];
 }

@@ -42,6 +42,7 @@ const _analyticsCodes = {
   'pin_sandbox_no_analytics',
   'pin_partial_metrics',
   'pin_permission_denied',
+  'pin_token_persistence_failed',
   'analytics_provider_unavailable',
   'analytics_config_missing',
   'analytics_refresh_failed',
@@ -117,6 +118,7 @@ class HistoryController extends ChangeNotifier {
     this.repository,
     this.analyticsProviders = const {},
     this.instagramGeneration,
+    this.legacyAccount,
     this.onInstagramRevoked,
     bool loadDemoData = true,
   }) : isDemo = repository == null && loadDemoData {
@@ -125,8 +127,10 @@ class HistoryController extends ChangeNotifier {
 
   final WorkspaceRepository? repository;
   final Map<PlatformKind, PlatformAnalyticsProvider> analyticsProviders;
-  final int Function()? instagramGeneration;
-  final void Function({required int expectedGeneration})? onInstagramRevoked;
+  final PlatformAccount? Function(PlatformKind)? legacyAccount;
+  final int Function(String? accountId)? instagramGeneration;
+  final void Function({String? accountId, required int expectedGeneration})?
+  onInstagramRevoked;
   final bool isDemo;
   final _runs = <String, PublishRun>{};
   List<PublishRun> get runs => _runs.values.toList(growable: false);
@@ -403,7 +407,6 @@ class HistoryController extends ChangeNotifier {
   Future<void> refreshStats(String runId) async {
     final run = _runs[runId];
     if (_disposed || run == null || _tokens.containsKey(runId)) return;
-    final generation = instagramGeneration?.call();
     final token = _tokens[runId] = CancelToken();
     _errors.remove(runId);
     notifyListeners();
@@ -431,11 +434,41 @@ class HistoryController extends ChangeNotifier {
           );
         } else {
           try {
+            final snapshot = snapshotFor(runId);
+            final frozen = snapshot?.targets[platform];
+            final accountId =
+                target.accountId ??
+                frozen?.accountId ??
+                legacyAccount?.call(platform)?.id;
+            if (accountId == null) {
+              fetched.add(
+                PlatformMetricsSnapshot(
+                  platform: platform,
+                  capturedAt: now,
+                  availability: MetricAvailability.failed,
+                  errorCode: 'analytics_config_missing',
+                ),
+              );
+              continue;
+            }
+            final generation = platform == PlatformKind.instagram
+                ? instagramGeneration?.call(accountId)
+                : null;
             final metric = await provider.fetchMetrics(
               AnalyticsFetchRequest(
                 run: run,
-                target: target,
-                snapshot: snapshotFor(runId),
+                accountId: accountId,
+                target: target.copyWith(
+                  accountId: accountId,
+                  instagramAuthMode:
+                      target.instagramAuthMode ?? frozen?.instagramAuthMode,
+                  destinationId: target.destinationId ?? frozen?.destinationId,
+                  destinationLabel:
+                      target.destinationLabel ?? frozen?.destinationLabel,
+                  destinationAddress:
+                      target.destinationAddress ?? frozen?.destinationAddress,
+                ),
+                snapshot: snapshot,
               ),
               token,
             );
@@ -443,7 +476,10 @@ class HistoryController extends ChangeNotifier {
             if (generation != null &&
                 platform == PlatformKind.instagram &&
                 metric.errorCode == 'ig_token_revoked') {
-              onInstagramRevoked?.call(expectedGeneration: generation);
+              onInstagramRevoked?.call(
+                accountId: accountId,
+                expectedGeneration: generation,
+              );
             }
             fetched.add(metric);
           } catch (_) {

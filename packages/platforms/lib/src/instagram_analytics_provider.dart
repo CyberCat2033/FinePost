@@ -5,6 +5,8 @@ final class InstagramAnalyticsProvider
     implements PlatformAnalyticsProvider {
   InstagramAnalyticsProvider({
     required InstagramPublisherConfig config,
+    FutureOr<InstagramPublisherConfig?> Function(String? accountId)?
+    resolveConfig,
     Uri? graphBaseUri,
     Uri? facebookGraphBaseUri,
     InstagramTokenRefreshCallback? onTokenRefreshed,
@@ -14,6 +16,7 @@ final class InstagramAnalyticsProvider
     DateTime Function()? clock,
   }) : this.dynamic(
          configProvider: () => config,
+         resolveConfig: resolveConfig,
          graphBaseUri: graphBaseUri,
          facebookGraphBaseUri: facebookGraphBaseUri,
          onTokenRefreshed: onTokenRefreshed,
@@ -25,6 +28,8 @@ final class InstagramAnalyticsProvider
 
   InstagramAnalyticsProvider.dynamic({
     required FutureOr<InstagramPublisherConfig> Function() configProvider,
+    FutureOr<InstagramPublisherConfig?> Function(String? accountId)?
+    resolveConfig,
     Uri? graphBaseUri,
     Uri? facebookGraphBaseUri,
     this.onTokenRefreshed,
@@ -32,14 +37,14 @@ final class InstagramAnalyticsProvider
     this.tokenRefreshWindow = const Duration(days: 7),
     PlatformHttpClient? httpClient,
     DateTime Function()? clock,
-  }) : _configProvider = configProvider,
+  }) : _configProvider = analyticsConfig(configProvider, resolveConfig),
        refreshCoordinator = refreshCoordinator ?? InstagramRefreshCoordinator(),
        apiBase = analyticsBase(graphBaseUri, _instagramGraph),
        facebookApiBase = analyticsBase(facebookGraphBaseUri, _facebookGraph),
        httpClient = httpClient ?? const PlatformHttpClient(),
        clock = clock ?? DateTime.now;
 
-  final FutureOr<InstagramPublisherConfig> Function() _configProvider;
+  final FutureOr<InstagramPublisherConfig?> Function(String?) _configProvider;
   @override
   final Uri apiBase;
   @override
@@ -70,12 +75,13 @@ final class InstagramAnalyticsProvider
     final now = clock().toUtc();
     try {
       if (cancelToken.isCancelled) throw _cancelled;
-      final config = await _configProvider();
+      final accountId = request.accountId ?? request.target.accountId;
+      final config = await _configProvider(accountId);
       final id = request.target.effectiveRemotePostIds.firstOrNull;
-      if (id == null || config.accessToken.trim().isEmpty) {
+      if (config == null || id == null || config.accessToken.trim().isEmpty) {
         return analyticsFailure(kind, now, 'analytics_config_missing');
       }
-      final graph = _Graph(this, config, cancelToken);
+      final graph = _Graph(this, config._boundTo(accountId), cancelToken);
       final mediaId = graph.id(id);
       if (config.supportsTokenRefresh) {
         await graph.refreshIfNeeded(config.tokenExpiresAt);
@@ -116,6 +122,10 @@ final class InstagramAnalyticsProvider
         switch (error.code) {
           case 'ig_http_403' || 'ig_permission_denied':
             note = 'ig_insights_permission_missing';
+          // Instagram Login cannot attribute a missing media object to a SUAT assignment.
+          case 'ig_account_not_accessible'
+              when config.authMode == InstagramAuthMode.instagramLogin:
+            return analyticsFailure(kind, now, 'analytics_refresh_failed');
           case 'ig_graph_invalid_request' || 'ig_http_400':
             note = 'ig_insights_unavailable';
           default:

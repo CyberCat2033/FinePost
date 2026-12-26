@@ -223,9 +223,13 @@ void main() {
         restored.publishRunFor(run.groupId)!.overallStatus,
         PublishRunStatus.published,
       );
-      expect(restored.hasSecret(SecretKeys.telegramBotToken), isTrue);
+      final scoped = SecretKeys.telegramBotTokenFor(
+        StudioViewModel.defaultTelegramBotId,
+      );
+      expect(restored.hasSecret(scoped), isTrue);
       expect(restored.hasSecret(SecretKeys.r2SecretAccessKey), isTrue);
-      expect(await vault.read(SecretKeys.telegramBotToken) == token, isTrue);
+      expect(await vault.read(scoped) == token, isTrue);
+      expect(await vault.containsKey(SecretKeys.telegramBotToken), isFalse);
       expect(await vault.read(SecretKeys.r2SecretAccessKey) == secret, isTrue);
       await checkFiles();
       restored.createTextPost();

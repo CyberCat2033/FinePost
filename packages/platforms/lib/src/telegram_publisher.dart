@@ -7,20 +7,31 @@ import 'package:path/path.dart' as p;
 
 import 'media_preparer.dart';
 import 'platform_http.dart';
+import 'publisher_key.dart';
 
 final class TelegramPublisherConfig {
   const TelegramPublisherConfig({
     required this.botToken,
+    this.accountId = '',
+    this.destinationId = '',
     this.channelId = '',
     this.discussionGroupId = '',
   });
 
   final String botToken;
+  final String accountId;
+  final String destinationId;
   final String channelId;
   final String discussionGroupId;
 
   String _safe(String value) =>
       SecretSanitizer.redact(value, knownSecrets: [botToken]);
+}
+
+final class _TelegramBotPollState {
+  final forwards = <String, ({int group, int message})>{};
+  int? lastUpdateOffset;
+  Future<void> pollChain = Future<void>.value();
 }
 
 final class TelegramPublisher implements PlatformPublisher {
@@ -34,10 +45,12 @@ final class TelegramPublisher implements PlatformPublisher {
     this.forwardPollTimeout = const Duration(seconds: 28),
     this.forwardPollInterval = const Duration(milliseconds: 1200),
   }) : apiBase = apiBase ?? Uri.parse('https://api.telegram.org'),
+       _configForJob = null,
        _configProvider = (() => config);
 
   TelegramPublisher.dynamic({
     required FutureOr<TelegramPublisherConfig> Function() configProvider,
+    FutureOr<TelegramPublisherConfig> Function(PublishJob job)? configForJob,
     Uri? apiBase,
     this.httpClient = const PlatformHttpClient(),
     this.mediaPreparer = const PublishMediaPreparer(),
@@ -46,9 +59,12 @@ final class TelegramPublisher implements PlatformPublisher {
     this.forwardPollTimeout = const Duration(seconds: 28),
     this.forwardPollInterval = const Duration(milliseconds: 1200),
   }) : apiBase = apiBase ?? Uri.parse('https://api.telegram.org'),
+       _configForJob = configForJob,
        _configProvider = configProvider;
 
   final FutureOr<TelegramPublisherConfig> Function() _configProvider;
+  final FutureOr<TelegramPublisherConfig> Function(PublishJob job)?
+  _configForJob;
   final Uri apiBase;
   final PlatformHttpClient httpClient;
   final PublishMediaPreparer mediaPreparer;
@@ -56,9 +72,7 @@ final class TelegramPublisher implements PlatformPublisher {
   final Duration uploadTimeout;
   final Duration forwardPollTimeout;
   final Duration forwardPollInterval;
-  final _forwards = <String, ({int group, int message})>{};
-  int? _lastUpdateOffset;
-  Future<void> _pollChain = Future<void>.value();
+  final _botStates = <String, _TelegramBotPollState>{};
 
   @override
   PlatformKind get kind => PlatformKind.telegram;
@@ -117,12 +131,14 @@ final class TelegramPublisher implements PlatformPublisher {
     var postId = existingTarget?.remotePostId;
     var url = existingTarget?.remoteUrl;
     var config = const TelegramPublisherConfig(botToken: '');
+    String? effectiveDestinationId;
     PreparedMediaBatch? originals;
     PreparedMediaBatch? photos;
 
     void progress(PublishTargetStatus status, String detail) {
       onProgress?.call(
         status,
+        destinationId: effectiveDestinationId,
         detail: config._safe(detail),
         remotePostId: postId == null ? null : config._safe(postId),
         remoteUrl: url,
@@ -130,9 +146,16 @@ final class TelegramPublisher implements PlatformPublisher {
     }
 
     try {
-      config = await _configProvider();
-      final base = _endpoint(config);
+      config = await (_configForJob != null
+          ? _configForJob(job)
+          : _configProvider());
       final channel = config.channelId.trim();
+      final destination = config.destinationId.trim();
+      final effective = destination.isNotEmpty ? destination : channel;
+      if (effective.isNotEmpty) {
+        effectiveDestinationId = config._safe(effective);
+      }
+      final base = _endpoint(config);
       if (channel.isEmpty) {
         throw const _Failure('tg_missing_channel', 'Enter a channel ID');
       }
@@ -248,17 +271,17 @@ final class TelegramPublisher implements PlatformPublisher {
         }
         if (channelId == null) throw _invalidResponse;
         final key = '$channelId:$messageId';
-        final cached = _forwards[key];
-        final forwardId = cached != null && cached.group == discussion
-            ? cached.message
-            : await _waitForForward(
-                base,
-                key,
-                channelId,
-                messageId,
-                discussion,
-                cancelToken,
-              );
+        final state = _botStates.putIfAbsent(
+          publisherKey(config.accountId, [config.botToken.trim()]),
+          _TelegramBotPollState.new,
+        );
+        final forwardId = await _waitForForward(
+          state,
+          base,
+          key,
+          discussion,
+          cancelToken,
+        );
         progress(PublishTargetStatus.postActions, 'tg_uploading_originals');
         for (var start = 0; start < eligible.length; start += 10) {
           await _upload(
@@ -269,11 +292,12 @@ final class TelegramPublisher implements PlatformPublisher {
             replyTo: forwardId,
           );
         }
-        _forwards.remove(key);
+        state.forwards.remove(key);
       }
 
       return PlatformPublishResult(
         platform: kind,
+        destinationId: effectiveDestinationId,
         status: PublishTargetStatus.published,
         remotePostId: config._safe(postId),
         remoteUrl: url,
@@ -290,6 +314,7 @@ final class TelegramPublisher implements PlatformPublisher {
       final failure = _failure(error);
       return PlatformPublishResult(
         platform: kind,
+        destinationId: effectiveDestinationId,
         status: postId == null
             ? PublishTargetStatus.failed
             : PublishTargetStatus.partialFailed,
@@ -375,10 +400,9 @@ final class TelegramPublisher implements PlatformPublisher {
   );
 
   Future<int> _waitForForward(
+    _TelegramBotPollState state,
     Uri base,
     String key,
-    int channel,
-    int post,
     int discussion,
     CancelToken cancelToken,
   ) async {
@@ -386,9 +410,9 @@ final class TelegramPublisher implements PlatformPublisher {
     Duration remaining() => forwardPollTimeout - clock.elapsed;
 
     Future<void> pollOnce() {
-      final run = _pollChain.then((_) async {
+      final run = state.pollChain.then((_) async {
         // Another concurrent publish may have already cached our forward.
-        final cached = _forwards[key];
+        final cached = state.forwards[key];
         if (cached != null && cached.group == discussion) return;
         final left = remaining();
         if (left <= Duration.zero || cancelToken.isCancelled) return;
@@ -398,7 +422,8 @@ final class TelegramPublisher implements PlatformPublisher {
           query: {
             'timeout': '0',
             'allowed_updates': '["message"]',
-            if (_lastUpdateOffset != null) 'offset': '$_lastUpdateOffset',
+            if (state.lastUpdateOffset != null)
+              'offset': '${state.lastUpdateOffset}',
           },
           cancelToken: cancelToken,
           timeout: left < requestTimeout ? left : requestTimeout,
@@ -408,16 +433,17 @@ final class TelegramPublisher implements PlatformPublisher {
           if (update is! JsonMap) continue;
           final id = update['update_id'];
           if (id is! int ||
-              (_lastUpdateOffset != null && id < _lastUpdateOffset!)) {
+              (state.lastUpdateOffset != null &&
+                  id < state.lastUpdateOffset!)) {
             continue;
           }
-          _lastUpdateOffset = id + 1;
+          state.lastUpdateOffset = id + 1;
           final message = update['message'];
           if (message is! JsonMap) continue;
           final extracted = _extractAutomaticForward(message);
           if (extracted != null) {
             final extractedKey = '${extracted.channel}:${extracted.post}';
-            _forwards[extractedKey] = (
+            state.forwards[extractedKey] = (
               group: extracted.group,
               message: extracted.forwardMessage,
             );
@@ -437,7 +463,7 @@ final class TelegramPublisher implements PlatformPublisher {
                 query: {
                   'timeout': '0',
                   'allowed_updates': '["message"]',
-                  'offset': '$_lastUpdateOffset',
+                  'offset': '${state.lastUpdateOffset}',
                 },
                 cancelToken: cancelToken,
                 timeout: ackLeft < requestTimeout ? ackLeft : requestTimeout,
@@ -448,18 +474,18 @@ final class TelegramPublisher implements PlatformPublisher {
           }
         }
       });
-      _pollChain = run.catchError((Object _) {});
+      state.pollChain = run.catchError((Object _) {});
       return run;
     }
 
     try {
       while (!cancelToken.isCancelled && remaining() > Duration.zero) {
-        final hitBefore = _forwards[key];
+        final hitBefore = state.forwards[key];
         if (hitBefore != null && hitBefore.group == discussion) {
           return hitBefore.message;
         }
         await pollOnce();
-        final hitAfter = _forwards[key];
+        final hitAfter = state.forwards[key];
         if (hitAfter != null && hitAfter.group == discussion) {
           return hitAfter.message;
         }

@@ -1921,6 +1921,366 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Theme brightness'**
   String get settingsBrightnessSemantics;
+
+  /// No description provided for @presetPillLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}'**
+  String presetPillLabel(String name);
+
+  /// No description provided for @presetCustomLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get presetCustomLabel;
+
+  /// No description provided for @presetNoPresets.
+  ///
+  /// In en, this message translates to:
+  /// **'No presets'**
+  String get presetNoPresets;
+
+  /// No description provided for @presetTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch account preset'**
+  String get presetTooltip;
+
+  /// No description provided for @presetDefaultSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Default for new posts'**
+  String get presetDefaultSection;
+
+  /// No description provided for @presetApplyToPost.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply to current post'**
+  String get presetApplyToPost;
+
+  /// No description provided for @presetManageAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage accounts…'**
+  String get presetManageAccounts;
+
+  /// No description provided for @routingTargetTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'{platform}: {target}'**
+  String routingTargetTooltip(String platform, String target);
+
+  /// No description provided for @routingNoAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get routingNoAccount;
+
+  /// No description provided for @routingNoChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'No channel'**
+  String get routingNoChannel;
+
+  /// No description provided for @routingManageChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage channels…'**
+  String get routingManageChannels;
+
+  /// No description provided for @routingManageAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage accounts…'**
+  String get routingManageAccounts;
+
+  /// No description provided for @routingBotGroupLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Bot · {bot}'**
+  String routingBotGroupLabel(String bot);
+
+  /// No description provided for @routingDiscussionLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'Discussion linked'**
+  String get routingDiscussionLinked;
+
+  /// No description provided for @routingNoDiscussion.
+  ///
+  /// In en, this message translates to:
+  /// **'No discussion group'**
+  String get routingNoDiscussion;
+
+  /// No description provided for @routingNoDiscussionOriginalsWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected channel has no linked discussion group — originals cannot be posted to comments.'**
+  String get routingNoDiscussionOriginalsWarning;
+
+  /// No description provided for @routingSwitchDestinationTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch destination'**
+  String get routingSwitchDestinationTooltip;
+
+  /// No description provided for @routingTrialBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Trial'**
+  String get routingTrialBadge;
+
+  /// No description provided for @routingStandardBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get routingStandardBadge;
+
+  /// No description provided for @duplicateSameDestinationNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Already posted to {destination}'**
+  String duplicateSameDestinationNote(String destination);
+
+  /// No description provided for @duplicateOtherDestinationNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Posted earlier to {destination} — clear for current target'**
+  String duplicateOtherDestinationNote(String destination);
+
+  /// No description provided for @settingsAccountsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts & Channels'**
+  String get settingsAccountsTitle;
+
+  /// No description provided for @settingsPresetsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick Presets'**
+  String get settingsPresetsTitle;
+
+  /// No description provided for @settingsPresetsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No presets yet. Combine a Telegram channel, Instagram and Pinterest account for 1-click switching.'**
+  String get settingsPresetsEmpty;
+
+  /// No description provided for @actionAddPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'New preset'**
+  String get actionAddPreset;
+
+  /// No description provided for @actionEditPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get actionEditPreset;
+
+  /// No description provided for @actionDeletePreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get actionDeletePreset;
+
+  /// No description provided for @presetNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Preset name'**
+  String get presetNameLabel;
+
+  /// No description provided for @presetTelegramChannelLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram channel'**
+  String get presetTelegramChannelLabel;
+
+  /// No description provided for @presetInstagramAccountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram account'**
+  String get presetInstagramAccountLabel;
+
+  /// No description provided for @presetPinterestAccountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinterest account'**
+  String get presetPinterestAccountLabel;
+
+  /// No description provided for @presetNoneOption.
+  ///
+  /// In en, this message translates to:
+  /// **'None (keep default)'**
+  String get presetNoneOption;
+
+  /// No description provided for @settingsTgBotsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram bots & channels'**
+  String get settingsTgBotsTitle;
+
+  /// No description provided for @actionAddTgBot.
+  ///
+  /// In en, this message translates to:
+  /// **'Add bot'**
+  String get actionAddTgBot;
+
+  /// No description provided for @actionAddTgChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Add channel'**
+  String get actionAddTgChannel;
+
+  /// No description provided for @settingsBotNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Bot label'**
+  String get settingsBotNameLabel;
+
+  /// No description provided for @settingsChannelNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel label'**
+  String get settingsChannelNameLabel;
+
+  /// No description provided for @actionVerifyChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify channel'**
+  String get actionVerifyChannel;
+
+  /// No description provided for @actionSetDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Set default'**
+  String get actionSetDefault;
+
+  /// No description provided for @badgeDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get badgeDefault;
+
+  /// No description provided for @actionDeleteAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get actionDeleteAccount;
+
+  /// No description provided for @settingsNoTgChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'No channels added under this bot yet.'**
+  String get settingsNoTgChannels;
+
+  /// No description provided for @settingsIgAccountsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram accounts'**
+  String get settingsIgAccountsTitle;
+
+  /// No description provided for @actionAddIgAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Add account'**
+  String get actionAddIgAccount;
+
+  /// No description provided for @settingsPinAccountsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinterest accounts'**
+  String get settingsPinAccountsTitle;
+
+  /// No description provided for @actionAddPinAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Add account'**
+  String get actionAddPinAccount;
+
+  /// No description provided for @settingsAccountLabelField.
+  ///
+  /// In en, this message translates to:
+  /// **'Account label'**
+  String get settingsAccountLabelField;
+
+  /// No description provided for @settingsConfirmDeleteAccountTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account?'**
+  String get settingsConfirmDeleteAccountTitle;
+
+  /// No description provided for @settingsConfirmDeleteBotBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This bot has {count} linked channels that will also be removed, and its token will be cleared from the Vault.'**
+  String settingsConfirmDeleteBotBody(int count);
+
+  /// No description provided for @settingsConfirmDeleteAccountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved credentials for this account will be cleared from the Vault.'**
+  String get settingsConfirmDeleteAccountBody;
+
+  /// No description provided for @actionConfirmDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get actionConfirmDelete;
+
+  /// No description provided for @noticeAccountAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Account added'**
+  String get noticeAccountAdded;
+
+  /// No description provided for @noticeAccountDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Account removed'**
+  String get noticeAccountDeleted;
+
+  /// No description provided for @noticeTelegramChannelAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram channel added'**
+  String get noticeTelegramChannelAdded;
+
+  /// No description provided for @noticeTelegramChannelDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram channel removed'**
+  String get noticeTelegramChannelDeleted;
+
+  /// No description provided for @noticePresetSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Preset saved'**
+  String get noticePresetSaved;
+
+  /// No description provided for @noticePresetDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Preset removed'**
+  String get noticePresetDeleted;
+
+  /// No description provided for @noticePresetApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied preset: {name}'**
+  String noticePresetApplied(String name);
+
+  /// No description provided for @noticePresetDefaultChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Default preset: {name}'**
+  String noticePresetDefaultChanged(String name);
+
+  /// No description provided for @historyTargetWithDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'{platform} · {destination}'**
+  String historyTargetWithDestination(String platform, String destination);
 }
 
 class _AppLocalizationsDelegate

@@ -96,6 +96,27 @@ class HistoryPage extends StatelessWidget {
                                   ),
                                 ],
                               ),
+                              if (entry.targetDestinations.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  key: Key('history_destinations_${entry.id}'),
+                                  spacing: 12,
+                                  runSpacing: 4,
+                                  children: [
+                                    for (final dest
+                                        in entry.targetDestinations.entries)
+                                      Text(
+                                        l10n.historyTargetWithDestination(
+                                          platformLabel(l10n, dest.key),
+                                          dest.value,
+                                        ),
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
                               if (entry.errorSummary != null) ...<Widget>[
                                 const SizedBox(height: 6),
                                 Text(

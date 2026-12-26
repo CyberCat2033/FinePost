@@ -193,9 +193,181 @@ final class MediaItem extends _Value {
   ];
 }
 
+String _displayName(List<String> candidates) {
+  for (final candidate in candidates) {
+    final name = candidate.trim();
+    if (name.isNotEmpty) return name;
+  }
+  return '';
+}
+
+final class PlatformAccount extends _Value {
+  const PlatformAccount({
+    required this.id,
+    required this.platform,
+    this.label = '',
+    this.handle = '',
+    this.externalId = '',
+    this.appId = '',
+    this.standardAccess = false,
+    this.sessionExpiresAt = '',
+    this.isDefault = false,
+    this.sortOrder = 0,
+  });
+
+  final String id;
+  final PlatformKind platform;
+  final String label;
+  final String handle;
+  final String externalId;
+  final String appId;
+  final bool standardAccess;
+  final String sessionExpiresAt;
+  final bool isDefault;
+  final int sortOrder;
+
+  String get displayName => _displayName([label, handle, externalId, id]);
+
+  PlatformAccount copyWith({
+    String? id,
+    PlatformKind? platform,
+    String? label,
+    String? handle,
+    String? externalId,
+    String? appId,
+    bool? standardAccess,
+    String? sessionExpiresAt,
+    bool? isDefault,
+    int? sortOrder,
+  }) => PlatformAccount(
+    id: id ?? this.id,
+    platform: platform ?? this.platform,
+    label: label ?? this.label,
+    handle: handle ?? this.handle,
+    externalId: externalId ?? this.externalId,
+    appId: appId ?? this.appId,
+    standardAccess: standardAccess ?? this.standardAccess,
+    sessionExpiresAt: sessionExpiresAt ?? this.sessionExpiresAt,
+    isDefault: isDefault ?? this.isDefault,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+
+  @override
+  List<Object?> get _fields => [
+    id,
+    platform,
+    label,
+    handle,
+    externalId,
+    appId,
+    standardAccess,
+    sessionExpiresAt,
+    isDefault,
+    sortOrder,
+  ];
+}
+
+final class TelegramChannel extends _Value {
+  const TelegramChannel({
+    required this.id,
+    required this.accountId,
+    required this.channelId,
+    this.label = '',
+    this.discussionGroupId = '',
+    this.isDefault = false,
+    this.sortOrder = 0,
+  });
+
+  final String id;
+  final String accountId;
+  final String channelId;
+  final String label;
+  final String discussionGroupId;
+  final bool isDefault;
+  final int sortOrder;
+
+  String get displayName => _displayName([label, channelId, id]);
+  bool get hasDiscussionGroup => discussionGroupId.trim().isNotEmpty;
+
+  TelegramChannel copyWith({
+    String? id,
+    String? accountId,
+    String? channelId,
+    String? label,
+    String? discussionGroupId,
+    bool? isDefault,
+    int? sortOrder,
+  }) => TelegramChannel(
+    id: id ?? this.id,
+    accountId: accountId ?? this.accountId,
+    channelId: channelId ?? this.channelId,
+    label: label ?? this.label,
+    discussionGroupId: discussionGroupId ?? this.discussionGroupId,
+    isDefault: isDefault ?? this.isDefault,
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+
+  @override
+  List<Object?> get _fields => [
+    id,
+    accountId,
+    channelId,
+    label,
+    discussionGroupId,
+    isDefault,
+    sortOrder,
+  ];
+}
+
+final class AccountPreset extends _Value {
+  const AccountPreset({
+    required this.id,
+    required this.name,
+    this.telegramChannelId,
+    this.instagramAccountId,
+    this.pinterestAccountId,
+    this.sortOrder = 0,
+  });
+
+  final String id;
+  final String name;
+  final String? telegramChannelId;
+  final String? instagramAccountId;
+  final String? pinterestAccountId;
+  final int sortOrder;
+
+  AccountPreset copyWith({
+    String? id,
+    String? name,
+    Object? telegramChannelId = _Field.omitted,
+    Object? instagramAccountId = _Field.omitted,
+    Object? pinterestAccountId = _Field.omitted,
+    int? sortOrder,
+  }) => AccountPreset(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    telegramChannelId: _replace(telegramChannelId, this.telegramChannelId),
+    instagramAccountId: _replace(instagramAccountId, this.instagramAccountId),
+    pinterestAccountId: _replace(pinterestAccountId, this.pinterestAccountId),
+    sortOrder: sortOrder ?? this.sortOrder,
+  );
+
+  @override
+  List<Object?> get _fields => [
+    id,
+    name,
+    telegramChannelId,
+    instagramAccountId,
+    pinterestAccountId,
+    sortOrder,
+  ];
+}
+
 final class PlatformDraft extends _Value {
   PlatformDraft({
     required this.platform,
+    this.accountId,
+    this.telegramChannelId,
     this.enabled = false,
     this.caption = '',
     this.title = '',
@@ -205,6 +377,8 @@ final class PlatformDraft extends _Value {
   }) : hashtags = List.unmodifiable(hashtags);
 
   final PlatformKind platform;
+  final String? accountId;
+  final String? telegramChannelId;
   final bool enabled;
   final String caption;
   final String title;
@@ -214,6 +388,8 @@ final class PlatformDraft extends _Value {
 
   PlatformDraft copyWith({
     PlatformKind? platform,
+    Object? accountId = _Field.omitted,
+    Object? telegramChannelId = _Field.omitted,
     bool? enabled,
     String? caption,
     String? title,
@@ -222,6 +398,8 @@ final class PlatformDraft extends _Value {
     bool? pinterestAllPhotos,
   }) => PlatformDraft(
     platform: platform ?? this.platform,
+    accountId: _replace(accountId, this.accountId),
+    telegramChannelId: _replace(telegramChannelId, this.telegramChannelId),
     enabled: enabled ?? this.enabled,
     caption: caption ?? this.caption,
     title: title ?? this.title,
@@ -233,6 +411,8 @@ final class PlatformDraft extends _Value {
   @override
   List<Object?> get _fields => [
     platform,
+    accountId,
+    telegramChannelId,
     enabled,
     caption,
     title,
@@ -336,29 +516,33 @@ final class PinterestBoard extends _Value {
   const PinterestBoard({
     required this.id,
     required this.name,
+    this.accountId,
     this.description = '',
     this.privacy = '',
   });
 
   final String id;
   final String name;
+  final String? accountId;
   final String description;
   final String privacy;
 
   PinterestBoard copyWith({
     String? id,
     String? name,
+    Object? accountId = _Field.omitted,
     String? description,
     String? privacy,
   }) => PinterestBoard(
     id: id ?? this.id,
     name: name ?? this.name,
+    accountId: _replace(accountId, this.accountId),
     description: description ?? this.description,
     privacy: privacy ?? this.privacy,
   );
 
   @override
-  List<Object?> get _fields => [id, name, description, privacy];
+  List<Object?> get _fields => [id, name, accountId, description, privacy];
 }
 
 final class AppSettings extends _Value {
@@ -386,6 +570,7 @@ final class AppSettings extends _Value {
     this.pinterestStandardAccess = false,
     this.instagramSessionExpiresAt = '',
     this.pinterestSessionExpiresAt = '',
+    this.activePresetId,
   }) : assert(clusteringSensitivity >= 0 && clusteringSensitivity <= 1);
 
   final CanvasModePreference canvasMode;
@@ -411,6 +596,7 @@ final class AppSettings extends _Value {
   final bool pinterestStandardAccess;
   final String instagramSessionExpiresAt;
   final String pinterestSessionExpiresAt;
+  final String? activePresetId;
 
   AppSettings copyWith({
     CanvasModePreference? canvasMode,
@@ -436,6 +622,7 @@ final class AppSettings extends _Value {
     bool? pinterestStandardAccess,
     String? instagramSessionExpiresAt,
     String? pinterestSessionExpiresAt,
+    Object? activePresetId = _Field.omitted,
   }) => AppSettings(
     canvasMode: canvasMode ?? this.canvasMode,
     brightness: brightness ?? this.brightness,
@@ -467,6 +654,7 @@ final class AppSettings extends _Value {
         instagramSessionExpiresAt ?? this.instagramSessionExpiresAt,
     pinterestSessionExpiresAt:
         pinterestSessionExpiresAt ?? this.pinterestSessionExpiresAt,
+    activePresetId: _replace(activePresetId, this.activePresetId),
   );
 
   @override
@@ -494,6 +682,7 @@ final class AppSettings extends _Value {
     pinterestStandardAccess,
     instagramSessionExpiresAt,
     pinterestSessionExpiresAt,
+    activePresetId,
   ];
 }
 
@@ -529,6 +718,12 @@ enum PublishRunStatus {
 final class PublishTargetState extends _Value {
   const PublishTargetState({
     required this.platform,
+    this.accountId,
+    this.destinationId,
+    this.destinationLabel,
+    this.destinationAddress,
+    this.boardId,
+    this.standardAccess,
     this.status = PublishTargetStatus.draft,
     this.remotePostId,
     this.remoteUrl,
@@ -541,6 +736,12 @@ final class PublishTargetState extends _Value {
   });
 
   final PlatformKind platform;
+  final String? accountId;
+  final String? destinationId;
+  final String? destinationLabel;
+  final String? destinationAddress;
+  final String? boardId;
+  final bool? standardAccess;
   final PublishTargetStatus status;
   final String? remotePostId;
   final String? remoteUrl;
@@ -553,6 +754,12 @@ final class PublishTargetState extends _Value {
 
   PublishTargetState copyWith({
     PlatformKind? platform,
+    Object? accountId = _Field.omitted,
+    Object? destinationId = _Field.omitted,
+    Object? destinationLabel = _Field.omitted,
+    Object? destinationAddress = _Field.omitted,
+    Object? boardId = _Field.omitted,
+    Object? standardAccess = _Field.omitted,
     PublishTargetStatus? status,
     Object? remotePostId = _Field.omitted,
     Object? remoteUrl = _Field.omitted,
@@ -564,6 +771,12 @@ final class PublishTargetState extends _Value {
     DateTime? updatedAt,
   }) => PublishTargetState(
     platform: platform ?? this.platform,
+    accountId: _replace(accountId, this.accountId),
+    destinationId: _replace(destinationId, this.destinationId),
+    destinationLabel: _replace(destinationLabel, this.destinationLabel),
+    destinationAddress: _replace(destinationAddress, this.destinationAddress),
+    boardId: _replace(boardId, this.boardId),
+    standardAccess: _replace(standardAccess, this.standardAccess),
     status: status ?? this.status,
     remotePostId: _replace(remotePostId, this.remotePostId),
     remoteUrl: _replace(remoteUrl, this.remoteUrl),
@@ -578,6 +791,12 @@ final class PublishTargetState extends _Value {
   @override
   List<Object?> get _fields => [
     platform,
+    accountId,
+    destinationId,
+    destinationLabel,
+    destinationAddress,
+    boardId,
+    standardAccess,
     status,
     remotePostId,
     remoteUrl,

@@ -1,0 +1,77 @@
+import 'package:finepost_domain/finepost_domain.dart';
+import 'package:test/test.dart';
+
+void main() {
+  const builders = {
+    PlatformKind.telegram: [SecretKeys.telegramBotTokenFor],
+    PlatformKind.instagram: [
+      SecretKeys.instagramAccessTokenFor,
+      SecretKeys.instagramAppSecretFor,
+    ],
+    PlatformKind.pinterest: [
+      SecretKeys.pinterestAppSecretFor,
+      SecretKeys.pinterestAccessTokenFor,
+      SecretKeys.pinterestRefreshTokenFor,
+    ],
+  };
+
+  test(
+    'scoped keys are platform-specific and recognized alongside legacy keys',
+    () {
+      expect(SecretKeys.all, hasLength(9));
+      expect(SecretKeys.all.every(SecretKeys.isSecretKey), isTrue);
+      for (final id in ['a', 'User_1-A', 'a' * 64]) {
+        final expected = {
+          PlatformKind.telegram: ['telegram.account.$id.bot_token'],
+          PlatformKind.instagram: [
+            'instagram.account.$id.access_token',
+            'instagram.account.$id.app_secret',
+          ],
+          PlatformKind.pinterest: [
+            'pinterest.account.$id.app_secret',
+            'pinterest.account.$id.access_token',
+            'pinterest.account.$id.refresh_token',
+          ],
+        };
+        for (final platform in PlatformKind.values) {
+          final keys = SecretKeys.keysForAccount(platform, id);
+          expect(keys, expected[platform]);
+          expect(builders[platform]!.map((build) => build(id)), keys);
+          expect(keys.every(SecretKeys.isSecretKey), isTrue);
+        }
+      }
+    },
+  );
+
+  test('all builders reject invalid account IDs without normalizing them', () {
+    for (final id in ['', 'a.b', 'a b', ' a', 'a/', 'a\n', 'ü', 'a' * 65]) {
+      for (final entry in builders.entries) {
+        for (final build in entry.value) {
+          expect(() => build(id), throwsArgumentError);
+        }
+        expect(
+          () => SecretKeys.keysForAccount(entry.key, id),
+          throwsArgumentError,
+        );
+      }
+      expect(SecretKeys.isSecretKey('telegram.account.$id.bot_token'), isFalse);
+    }
+  });
+
+  test('secret key recognition rejects malformed keys and wrong platforms', () {
+    for (final key in [
+      'telegram.account.a.access_token',
+      'instagram.account.a.refresh_token',
+      'pinterest.account.a.bot_token',
+      'r2.account.a.access_key_id',
+      'prefix.telegram.account.a.bot_token',
+      'telegram.account.a.bot_token.extra',
+      'instagram.account.a.access_token\n',
+      'pinterest.account.a.app_secret ',
+      'telegramXaccountXaXbot_token',
+      'unknown',
+    ]) {
+      expect(SecretKeys.isSecretKey(key), isFalse, reason: key);
+    }
+  });
+}

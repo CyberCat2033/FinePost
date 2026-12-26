@@ -33,6 +33,7 @@ class _DesktopShellState extends State<DesktopShell> {
   final FocusNode _shellFocusNode = FocusNode(debugLabel: 'desktop_shell');
   final FocusNode _searchFocusNode = FocusNode(debugLabel: 'search_input');
   final MenuController _importMenuController = MenuController();
+  final MenuController _presetMenuController = MenuController();
   late final TextEditingController _searchController;
 
   int _lastHandledNoticeSeq = 0;
@@ -48,7 +49,9 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   bool _isAnyMenuOpen() {
-    if (_importMenuController.isOpen) return true;
+    if (_importMenuController.isOpen || _presetMenuController.isOpen) {
+      return true;
+    }
     _openChildMenus.removeWhere((menu) => !menu.isOpen);
     if (_openChildMenus.isNotEmpty) return true;
     final ctx = FocusManager.instance.primaryFocus?.context;
@@ -175,6 +178,103 @@ class _DesktopShellState extends State<DesktopShell> {
     await widget.viewModel.importPaths(<String>[directory]);
   }
 
+  Widget _buildPresetMenu(BuildContext context, bool compact) {
+    final vm = widget.viewModel;
+    final l10n = context.l10n;
+    final presets = vm.accountPresets;
+    final hasPost = vm.section == AppSection.studio && vm.hasGroups;
+    final preset = hasPost
+        ? vm.matchingPresetForGroup(vm.activeGroup)
+        : vm.activePreset;
+    final label =
+        preset?.name ??
+        (presets.isEmpty ? l10n.presetNoPresets : l10n.presetCustomLabel);
+
+    Widget heading(String title) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Text(
+        title,
+        style: context.textTheme.labelSmall?.copyWith(
+          color: context.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+
+    return MenuAnchor(
+      controller: _presetMenuController,
+      onOpen: () => _handleChildMenuStateChanged(_presetMenuController, true),
+      onClose: () => _handleChildMenuStateChanged(_presetMenuController, false),
+      menuChildren: [
+        heading(l10n.presetDefaultSection),
+        for (final item in presets)
+          MenuItemButton(
+            key: Key('menu_preset_default_${item.id}'),
+            leadingIcon: vm.activePreset?.id == item.id
+                ? const Icon(Icons.check_rounded, size: 18)
+                : const SizedBox(width: 18),
+            onPressed: () => vm.setActivePreset(item.id),
+            child: Text(
+              item.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        if (hasPost && presets.isNotEmpty) ...[
+          const Divider(height: 1),
+          heading(l10n.presetApplyToPost),
+          for (final item in presets)
+            MenuItemButton(
+              key: Key('menu_preset_apply_${item.id}'),
+              onPressed: vm.isPublishingActiveGroup
+                  ? null
+                  : () => vm.applyPresetToActiveGroup(item.id),
+              child: Text(
+                item.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        const Divider(height: 1),
+        MenuItemButton(
+          key: const Key('menu_preset_manage'),
+          leadingIcon: const Icon(Icons.manage_accounts_outlined, size: 18),
+          onPressed: () => vm.setNavigationPage(AppSection.settings),
+          child: Text(l10n.presetManageAccounts),
+        ),
+      ],
+      builder: (context, controller, _) => Tooltip(
+        message: l10n.presetTooltip,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: compact ? 164 : 210),
+          child: FilledButton.tonal(
+            key: const Key('btn_preset_switcher'),
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            ),
+            onPressed: () =>
+                controller.isOpen ? controller.close() : controller.open(),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.circle, size: 7),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    l10n.presetPillLabel(label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -191,6 +291,10 @@ class _DesktopShellState extends State<DesktopShell> {
         keyboard.isAltPressed;
 
     if (key == LogicalKeyboardKey.escape) {
+      if (_presetMenuController.isOpen) {
+        _presetMenuController.close();
+        return KeyEventResult.handled;
+      }
       if (_importMenuController.isOpen) {
         _importMenuController.close();
         return KeyEventResult.handled;
@@ -384,7 +488,11 @@ class _DesktopShellState extends State<DesktopShell> {
                             effectiveWidth >= 980 &&
                             vm.section != AppSection.studio;
                         final compactButtons = effectiveWidth < 940;
-                        final wrapTopBar = effectiveWidth < 740;
+                        final wrapTopBar = effectiveWidth < 880;
+                        final presetMenu = _buildPresetMenu(
+                          context,
+                          compactButtons && !wrapTopBar,
+                        );
 
                         final brandWidget = Row(
                           mainAxisSize: MainAxisSize.min,
@@ -537,6 +645,14 @@ class _DesktopShellState extends State<DesktopShell> {
 
                         final importMenu = MenuAnchor(
                           controller: _importMenuController,
+                          onOpen: () => _handleChildMenuStateChanged(
+                            _importMenuController,
+                            true,
+                          ),
+                          onClose: () => _handleChildMenuStateChanged(
+                            _importMenuController,
+                            false,
+                          ),
                           menuChildren: <Widget>[
                             MenuItemButton(
                               key: const Key('menu_import_files'),
@@ -634,6 +750,7 @@ class _DesktopShellState extends State<DesktopShell> {
                                   ),
                                   child: searchField,
                                 ),
+                                presetMenu,
                                 importMenu,
                                 textPostButton,
                                 quickCanvasBtn,
@@ -676,6 +793,8 @@ class _DesktopShellState extends State<DesktopShell> {
                                 ),
                               ),
                               const SizedBox(width: 10),
+                              presetMenu,
+                              const SizedBox(width: 8),
                               if (showAiPill) ...<Widget>[
                                 aiBadge,
                                 const SizedBox(width: 10),

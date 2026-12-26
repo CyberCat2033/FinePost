@@ -171,7 +171,12 @@ class _PlatformLabViewState extends State<PlatformLabView> {
                 const VerticalDivider(width: 1, thickness: 1),
 
                 // Zone 3: Right Live Preview Stage
-                Expanded(child: PlatformPreviewStage(viewModel: vm)),
+                Expanded(
+                  child: PlatformPreviewStage(
+                    viewModel: vm,
+                    onMenuStateChanged: widget.onMenuStateChanged,
+                  ),
+                ),
               ],
             );
           },
@@ -404,6 +409,97 @@ class _CenterEditorColumn extends StatelessWidget {
   final TextEditingController pinDescController;
   final TextEditingController pinTagsController;
 
+  Widget _routingChip(BuildContext context, PlatformKind platform) {
+    final scheme = context.colorScheme;
+    final semantic = context.semanticColors;
+    final l10n = context.l10n;
+    final telegram = platform == PlatformKind.telegram;
+    final account = viewModel.resolvedAccountOf(group, platform);
+    final configured = viewModel.settings.telegramChannelId.trim();
+    final label = telegram
+        ? viewModel.resolvedTelegramChannelOf(group)?.displayName ??
+              (configured.isEmpty ? l10n.routingNoChannel : configured)
+        : account?.routingLabel ?? l10n.routingNoAccount;
+    final discussion =
+        telegram && viewModel.resolvedTelegramHasDiscussionOf(group);
+    final standard =
+        account?.standardAccess ?? viewModel.settings.pinterestStandardAccess;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: AppRadii.xsBorder,
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: DestinationSwitcher(
+        viewModel: viewModel,
+        group: group,
+        platform: platform,
+        onMenuStateChanged: onMenuStateChanged,
+        routeTooltip: l10n.routingTargetTooltip(
+          platformLabel(l10n, platform),
+          label,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              platformIcon(platform),
+              size: 14,
+              color: scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.labelSmall,
+              ),
+            ),
+            if (discussion)
+              Icon(
+                Icons.forum_outlined,
+                size: 14,
+                color: semantic.ok,
+                semanticLabel: l10n.routingDiscussionLinked,
+              )
+            else if (telegram &&
+                group.tgAttachOriginals &&
+                group.mediaIds.isNotEmpty)
+              Icon(
+                Icons.warning_amber_rounded,
+                size: 14,
+                color: semantic.warning,
+                semanticLabel: l10n.routingNoDiscussion,
+              ),
+            if (platform == PlatformKind.pinterest)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  borderRadius: AppRadii.pillBorder,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  child: Text(
+                    standard
+                        ? l10n.routingStandardBadge
+                        : l10n.routingTrialBadge,
+                    style: context.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -420,15 +516,43 @@ class _CenterEditorColumn extends StatelessWidget {
         .where((g) => g.id != group.id)
         .toList();
     final pinDraft = group.drafts[PlatformKind.pinterest];
+    final pinAccount = viewModel.resolvedAccountOf(
+      group,
+      PlatformKind.pinterest,
+    );
+    final boards = viewModel.boardsForGroup(group);
+    final standard =
+        pinAccount?.standardAccess ??
+        viewModel.settings.pinterestStandardAccess;
+    final targets = PublishStateMachine.eligibleTargets(group);
     final activeIndex = activePhoto == null ? -1 : photos.indexOf(activePhoto);
     final exifText = activePhoto == null
         ? ''
         : formatExifSummary(activePhoto.exif);
+    final dupMatch = activePhoto == null
+        ? null
+        : viewModel.duplicateMatchOf(group, activePhoto);
+    final otherDestination = dupMatch?.scope == DuplicateScope.otherDestination;
+    final duplicateNote = switch (dupMatch?.scope) {
+      DuplicateScope.sameDestination =>
+        dupMatch!.matchedDestinationLabel != null
+            ? l10n.duplicateSameDestinationNote(
+                dupMatch.matchedDestinationLabel!,
+              )
+            : (activePhoto?.duplicateNote ?? dupMatch.matchedLabel),
+      DuplicateScope.otherDestination => l10n.duplicateOtherDestinationNote(
+        dupMatch!.matchedDestinationLabel ?? dupMatch.matchedLabel,
+      ),
+      DuplicateScope.workspace =>
+        activePhoto?.duplicateNote ?? dupMatch!.matchedLabel,
+      null =>
+        activePhoto?.isDuplicate == true ? activePhoto?.duplicateNote : null,
+    };
     final showExifStrip =
         activePhoto != null &&
         (exifText.isNotEmpty ||
             activePhoto.exif.hasGps ||
-            (activePhoto.isDuplicate && activePhoto.duplicateNote != null));
+            duplicateNote != null);
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final highScale = textScale > 1.3;
     final filmstripHeight = 82.0 + ((textScale - 1.0).clamp(0.0, 1.0) * 18.0);
@@ -1015,12 +1139,18 @@ class _CenterEditorColumn extends StatelessWidget {
                               showDot: false,
                               icon: Icons.location_off_outlined,
                             ),
-                          if (activePhoto.isDuplicate &&
-                              activePhoto.duplicateNote != null)
+                          if (duplicateNote != null)
                             Text(
-                              activePhoto.duplicateNote!,
+                              duplicateNote,
+                              key: otherDestination
+                                  ? const Key(
+                                      'duplicate_other_destination_note',
+                                    )
+                                  : null,
                               style: textTheme.labelSmall?.copyWith(
-                                color: semantic.warning,
+                                color: otherDestination
+                                    ? scheme.onSurfaceVariant
+                                    : semantic.warning,
                               ),
                             ),
                         ],
@@ -1130,6 +1260,46 @@ class _CenterEditorColumn extends StatelessWidget {
                         ),
                     ],
                   ),
+                  if (targets.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final width = constraints.maxWidth;
+                        final tierWidth =
+                            targets.contains(PlatformKind.pinterest)
+                            ? 64.0 * textScale
+                            : 0.0;
+                        final columns =
+                            width >= (3 * 140 * textScale + tierWidth + 12) &&
+                                targets.length == 3
+                            ? 3
+                            : width >= 280 * textScale + 6 &&
+                                  targets.length >= 2
+                            ? 2
+                            : 1;
+                        final fullPin = columns == 2 && targets.length == 3;
+                        final reserve = columns > 1 && !fullPin
+                            ? tierWidth
+                            : 0.0;
+                        final chipWidth =
+                            (width - 6 * (columns - 1) - reserve) / columns;
+                        return Wrap(
+                          key: const Key('studio_routing_strip'),
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final platform in targets)
+                              SizedBox(
+                                width: platform == PlatformKind.pinterest
+                                    ? (fullPin ? width : chipWidth + reserve)
+                                    : chipWidth,
+                                child: _routingChip(context, platform),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
                   if (hasMedia) ...<Widget>[
                     const SizedBox(height: 8),
                     _InlineCheckbox(
@@ -1138,6 +1308,36 @@ class _CenterEditorColumn extends StatelessWidget {
                       value: group.tgAttachOriginals,
                       onChanged: viewModel.setTgOriginals,
                     ),
+                    if (group.tgAttachOriginals &&
+                        targets.contains(PlatformKind.telegram) &&
+                        !viewModel.resolvedTelegramHasDiscussionOf(group) &&
+                        (viewModel.telegramChannels.isNotEmpty ||
+                            viewModel.settings.telegramChannelId
+                                .trim()
+                                .isNotEmpty))
+                      Semantics(
+                        liveRegion: true,
+                        child: Row(
+                          key: const Key('tg_no_discussion_warning'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 16,
+                              color: semantic.warning,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                l10n.routingNoDiscussionOriginalsWarning,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: semantic.warning,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     if (group.tgAttachOriginals &&
                         viewModel
                             .oversizedTelegramOriginalsOf(group)
@@ -1500,8 +1700,9 @@ class _CenterEditorColumn extends StatelessWidget {
                                   child: DropdownButton<String>(
                                     key: const Key('dropdown_pin_board'),
                                     value:
-                                        viewModel.hasValidBoard(
-                                          pinDraft?.boardId,
+                                        boards.any(
+                                          (board) =>
+                                              board.id == pinDraft?.boardId,
                                         )
                                         ? pinDraft!.boardId
                                         : null,
@@ -1520,7 +1721,7 @@ class _CenterEditorColumn extends StatelessWidget {
                                       }
                                     },
                                     items: <DropdownMenuItem<String>>[
-                                      for (final board in viewModel.boards)
+                                      for (final board in boards)
                                         DropdownMenuItem<String>(
                                           value: board.id,
                                           child: Text(
@@ -1573,10 +1774,10 @@ class _CenterEditorColumn extends StatelessWidget {
                             ),
                             FpStatusBadge(
                               key: const Key('badge_editor_pin_tier'),
-                              label: viewModel.settings.pinterestStandardAccess
+                              label: standard
                                   ? l10n.settingsStatusStandard
                                   : l10n.settingsStatusTrial,
-                              tone: viewModel.settings.pinterestStandardAccess
+                              tone: standard
                                   ? FpStatusTone.neutral
                                   : FpStatusTone.warning,
                               showDot: false,

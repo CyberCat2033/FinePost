@@ -15,6 +15,27 @@ import 'state/studio_view_model.dart';
 import 'ui/l10n_helpers.dart';
 import 'ui/shell/desktop_shell.dart';
 
+({String channelId, String discussionGroupId}) telegramDestination(
+  PublishTargetState? target,
+  TelegramChannel? channel,
+  AppSettings settings,
+) {
+  final address = target?.destinationAddress?.trim() ?? '';
+  if (address.isNotEmpty) {
+    return (
+      channelId: address,
+      discussionGroupId: channel?.channelId.trim() == address
+          ? channel!.discussionGroupId
+          : '',
+    );
+  }
+  return (
+    channelId: channel?.channelId ?? settings.telegramChannelId,
+    discussionGroupId:
+        channel?.discussionGroupId ?? settings.telegramDiscussionGroupId,
+  );
+}
+
 class FinePostApp extends StatefulWidget {
   const FinePostApp({
     super.key,
@@ -115,63 +136,129 @@ class _FinePostAppState extends State<FinePostApp> {
           )
         : createR2Staging();
 
+    PlatformAccount? targetAccount(PlatformKind platform, String? id) {
+      if (id == null) return vm.defaultAccountFor(platform);
+      final account = vm.accountById(id);
+      // A deleted target must never redirect a retry to the new default.
+      if (account == null || account.platform != platform) {
+        throw StateError('Publishing account unavailable');
+      }
+      return account;
+    }
+
+    Future<TelegramPublisherConfig> telegramConfig([PublishJob? job]) async {
+      const platform = PlatformKind.telegram;
+      final target = job?.targets[platform];
+      final draft = job?.group.drafts[platform];
+      final id = target?.destinationId ?? draft?.telegramChannelId;
+      final channel = id == null
+          ? vm.defaultTelegramChannel
+          : vm.telegramChannelById(id);
+      if ((id != null && channel == null) ||
+          (target?.accountId != null &&
+              channel != null &&
+              channel.accountId != target!.accountId)) {
+        throw StateError('Publishing channel unavailable');
+      }
+      final bot = targetAccount(
+        platform,
+        channel?.accountId ?? target?.accountId ?? draft?.accountId,
+      );
+      final destination = telegramDestination(target, channel, vm.settings);
+      return TelegramPublisherConfig(
+        accountId: bot?.id ?? '',
+        destinationId: channel?.id ?? '',
+        botToken: await vm.readAccountSecret(bot, SecretKeys.telegramBotToken),
+        channelId: destination.channelId,
+        discussionGroupId: destination.discussionGroupId,
+      );
+    }
+
     final telegramPublisher = TelegramPublisher.dynamic(
-      configProvider: () async {
-        final s = vm.settings;
-        return TelegramPublisherConfig(
-          botToken: await readSecret(SecretKeys.telegramBotToken),
-          channelId: s.telegramChannelId,
-          discussionGroupId: s.telegramDiscussionGroupId,
-        );
-      },
+      configProvider: telegramConfig,
+      configForJob: telegramConfig,
       mediaPreparer: mediaPreparer,
     );
 
-    var igCredGen = 0;
+    Future<InstagramPublisherConfig> instagramConfig([PublishJob? job]) async {
+      const platform = PlatformKind.instagram;
+      final account = targetAccount(
+        platform,
+        job?.targets[platform]?.accountId ??
+            job?.group.drafts[platform]?.accountId,
+      );
+      final s = vm.settings;
+      return InstagramPublisherConfig(
+        accountId: account?.id ?? '',
+        userId: account?.externalId ?? s.instagramUserId,
+        tokenExpiresAt: DateTime.tryParse(
+          account?.sessionExpiresAt ?? s.instagramSessionExpiresAt,
+        ),
+        accessToken: await vm.readAccountSecret(
+          account,
+          SecretKeys.instagramAccessToken,
+        ),
+      );
+    }
+
     final instagramPublisher = InstagramPublisher.dynamic(
-      configProvider: () async {
-        igCredGen = vm.secretGeneration(ConnectionServiceKind.instagram);
-        final s = vm.settings;
-        return InstagramPublisherConfig(
-          accessToken: await readSecret(SecretKeys.instagramAccessToken),
-          userId: s.instagramUserId,
-          tokenExpiresAt: DateTime.tryParse(s.instagramSessionExpiresAt),
-        );
-      },
+      configProvider: instagramConfig,
+      configForJob: instagramConfig,
       stagingProviderFactory: createInstagramStaging,
       mediaPreparer: mediaPreparer,
-      onTokenRefreshed: (token, expiresAt) => vm.handleInstagramTokenRefreshed(
-        token,
-        expiresAt,
-        expectedGeneration: igCredGen,
-      ),
+      onAccountTokenRefreshed: (id, token, expiresAt) =>
+          vm.handleInstagramTokenRefreshed(token, expiresAt, accountId: id),
     );
 
-    var pinCredGen = 0;
+    Future<PinterestPublisherConfig> pinterestConfig([
+      String? accountId,
+    ]) async {
+      final account = targetAccount(PlatformKind.pinterest, accountId);
+      final s = vm.settings;
+      return PinterestPublisherConfig(
+        accountId: account?.id ?? '',
+        appId: account?.appId ?? s.pinterestAppId,
+        standardAccess:
+            vm.publishingPinterestTier ??
+            account?.standardAccess ??
+            s.pinterestStandardAccess,
+        tokenExpiresAt: DateTime.tryParse(
+          account?.sessionExpiresAt ?? s.pinterestSessionExpiresAt,
+        ),
+        accessToken: await vm.readAccountSecret(
+          account,
+          SecretKeys.pinterestAccessToken,
+        ),
+        refreshToken: await vm.readAccountSecret(
+          account,
+          SecretKeys.pinterestRefreshToken,
+        ),
+        appSecret: await vm.readAccountSecret(
+          account,
+          SecretKeys.pinterestAppSecret,
+        ),
+      );
+    }
+
     final pinterestPublisher = PinterestPublisher.dynamic(
-      configProvider: () async {
-        pinCredGen = vm.secretGeneration(ConnectionServiceKind.pinterest);
-        final s = vm.settings;
-        return PinterestPublisherConfig(
-          accessToken: await readSecret(SecretKeys.pinterestAccessToken),
-          refreshToken: await readSecret(SecretKeys.pinterestRefreshToken),
-          appId: s.pinterestAppId,
-          appSecret: await readSecret(SecretKeys.pinterestAppSecret),
-          standardAccess: s.pinterestStandardAccess,
-          tokenExpiresAt: DateTime.tryParse(s.pinterestSessionExpiresAt),
-        );
-      },
+      configProvider: pinterestConfig,
+      configForAccount: pinterestConfig,
       stagingProviderFactory: () =>
           vm.settings.stagingProvider == StagingProviderKind.cloudflareR2
           ? createR2Staging()
           : createInstagramStaging(),
       mediaPreparer: mediaPreparer,
-      onTokenRefreshed: ({required accessToken, refreshToken, expiresAt}) =>
-          vm.handlePinterestTokenRefreshed(
+      onAccountTokenRefreshed:
+          ({
+            required accountId,
+            required accessToken,
+            refreshToken,
+            expiresAt,
+          }) => vm.handlePinterestTokenRefreshed(
+            accountId: accountId,
             accessToken: accessToken,
             refreshToken: refreshToken,
             expiresAt: expiresAt,
-            expectedGeneration: pinCredGen,
           ),
     );
 

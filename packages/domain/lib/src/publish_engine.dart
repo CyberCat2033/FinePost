@@ -98,6 +98,7 @@ final class PublishEngine {
       void handleProgress(
         PublishTargetStatus status, {
         String? detail,
+        String? destinationId,
         String? remotePostId,
         String? remoteUrl,
         CommentDeliveryStatus? commentStatus,
@@ -118,6 +119,9 @@ final class PublishEngine {
           latest.copyWith(
             status: effectiveStatus,
             detail: detail == null ? latest.detail : _safe(detail),
+            destinationId: destinationId == null
+                ? latest.destinationId
+                : _safe(destinationId),
             remotePostId: remotePostId == null
                 ? latest.remotePostId
                 : _safe(remotePostId),
@@ -167,6 +171,8 @@ final class PublishEngine {
         apply(
           latest.copyWith(
             status: effectiveStatus,
+            destinationId:
+                _safeNullable(result.destinationId) ?? latest.destinationId,
             remotePostId: _safeNullable(result.remotePostId),
             remoteUrl: _safeNullable(result.remoteUrl),
             commentStatus: commentStatus,

@@ -12,7 +12,7 @@ part 'schema.dart';
 part 'settings.dart';
 
 final class SqliteWorkspaceRepository implements WorkspaceRepository {
-  static const schemaVersion = 1;
+  static const schemaVersion = 2;
 
   factory SqliteWorkspaceRepository.open({String? databasePath}) {
     final path = databasePath ?? defaultDatabasePath();
@@ -28,12 +28,17 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
       _db.execute('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
       if (file) _db.execute('PRAGMA journal_mode = WAL');
       _transaction(() {
-        if (_db.userVersion == 0) {
-          _db.execute(_schema);
-          _db.userVersion = schemaVersion;
-        } else if (_db.userVersion != schemaVersion) {
-          throw StateError('Unsupported FinePost database version.');
+        switch (_db.userVersion) {
+          case 0:
+            _db.execute(_schema);
+          case 1:
+            _db.execute(_upgradeV1ToV2);
+          case schemaVersion:
+            return;
+          default:
+            throw StateError('Unsupported FinePost database version.');
         }
+        _db.userVersion = schemaVersion;
       });
     } catch (_) {
       _db.dispose();
@@ -199,6 +204,8 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
       final platform = PlatformKind.values.byName(r['platform'] as String);
       (drafts[r['group_id'] as String] ??= {})[platform] = PlatformDraft(
         platform: platform,
+        accountId: r['account_id'] as String?,
+        telegramChannelId: r['telegram_channel_id'] as String?,
         enabled: r['enabled'] == 1,
         caption: r['caption'] as String,
         title: r['title'] as String,
@@ -280,8 +287,8 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
       '''
       INSERT INTO platform_drafts (
         group_id, platform, enabled, caption, title, hashtags_json, board_id,
-        pinterest_all_photos, updated_at
-      ) VALUES (?,?,?,?,?,?,?,?,?)
+        pinterest_all_photos, updated_at, account_id, telegram_channel_id
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
     ''',
       group.drafts.values.map(
         (d) => [
@@ -294,6 +301,8 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
           d.boardId,
           d.pinterestAllPhotos,
           now,
+          _checkedMetadata(d.accountId),
+          _checkedMetadata(d.telegramChannelId),
         ],
       ),
     );
@@ -322,12 +331,205 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
   }
 
   @override
+  Future<List<PlatformAccount>> loadAccounts() async => _db
+      .select(
+        'SELECT * FROM platform_accounts ORDER BY platform, sort_order, rowid',
+      )
+      .map(
+        (r) => PlatformAccount(
+          id: r['id'] as String,
+          platform: PlatformKind.values.byName(r['platform'] as String),
+          label: r['label'] as String,
+          handle: r['handle'] as String,
+          externalId: r['external_id'] as String,
+          appId: r['app_id'] as String,
+          standardAccess: r['standard_access'] == 1,
+          sessionExpiresAt: r['session_expires_at'] as String,
+          isDefault: r['is_default'] == 1,
+          sortOrder: r['sort_order'] as int,
+        ),
+      )
+      .toList();
+
+  @override
+  Future<void> saveAccount(PlatformAccount account) async => _transaction(() {
+    // REPLACE would cascade-delete the bot's channels.
+    _db.execute(
+      '''
+      INSERT INTO platform_accounts (
+        id, platform, label, handle, external_id, app_id, standard_access,
+        session_expires_at, is_default, sort_order
+      ) VALUES (?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET
+        platform=excluded.platform, label=excluded.label, handle=excluded.handle,
+        external_id=excluded.external_id, app_id=excluded.app_id,
+        standard_access=excluded.standard_access, session_expires_at=excluded.session_expires_at,
+        is_default=excluded.is_default, sort_order=excluded.sort_order
+    ''',
+      [
+        _checkedMetadata(account.id),
+        account.platform.name,
+        _checkedMetadata(account.label),
+        _checkedMetadata(account.handle),
+        _checkedMetadata(account.externalId),
+        _checkedMetadata(account.appId),
+        account.standardAccess,
+        _checkedMetadata(account.sessionExpiresAt),
+        account.isDefault,
+        account.sortOrder,
+      ],
+    );
+    if (account.isDefault) {
+      _db.execute(
+        'UPDATE platform_accounts SET is_default=0 WHERE platform=? AND id<>? AND is_default=1',
+        [account.platform.name, account.id],
+      );
+    }
+  });
+
+  @override
+  Future<void> deleteAccount(String accountId) async => _transaction(() {
+    _db.execute('DELETE FROM platform_accounts WHERE id=?', [accountId]);
+    _db.execute('''
+      UPDATE account_presets SET instagram_account_id=NULL
+        WHERE instagram_account_id NOT IN (SELECT id FROM platform_accounts);
+      UPDATE account_presets SET pinterest_account_id=NULL
+        WHERE pinterest_account_id NOT IN (SELECT id FROM platform_accounts);
+      UPDATE account_presets SET telegram_channel_id=NULL
+        WHERE telegram_channel_id NOT IN (SELECT id FROM telegram_channels);
+      UPDATE platform_drafts SET account_id=NULL
+        WHERE account_id NOT IN (SELECT id FROM platform_accounts);
+      UPDATE platform_drafts SET telegram_channel_id=NULL
+        WHERE telegram_channel_id NOT IN (SELECT id FROM telegram_channels);
+    ''');
+    _db.execute('DELETE FROM cached_boards WHERE account_id=?', [accountId]);
+  });
+
+  @override
+  Future<List<TelegramChannel>> loadTelegramChannels() async => _db
+      .select('SELECT * FROM telegram_channels ORDER BY sort_order, rowid')
+      .map(
+        (r) => TelegramChannel(
+          id: r['id'] as String,
+          accountId: r['account_id'] as String,
+          channelId: r['channel_id'] as String,
+          label: r['label'] as String,
+          discussionGroupId: r['discussion_group_id'] as String,
+          isDefault: r['is_default'] == 1,
+          sortOrder: r['sort_order'] as int,
+        ),
+      )
+      .toList();
+
+  @override
+  Future<void> saveTelegramChannel(
+    TelegramChannel channel,
+  ) async => _transaction(() {
+    _db.execute(
+      '''
+      INSERT INTO telegram_channels (
+        id, account_id, channel_id, label, discussion_group_id, is_default, sort_order
+      ) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET
+        account_id=excluded.account_id, channel_id=excluded.channel_id,
+        label=excluded.label, discussion_group_id=excluded.discussion_group_id,
+        is_default=excluded.is_default, sort_order=excluded.sort_order
+    ''',
+      [
+        _checkedMetadata(channel.id),
+        _checkedMetadata(channel.accountId),
+        _checkedMetadata(channel.channelId),
+        _checkedMetadata(channel.label),
+        _checkedMetadata(channel.discussionGroupId),
+        channel.isDefault,
+        channel.sortOrder,
+      ],
+    );
+    if (channel.isDefault) {
+      _db.execute(
+        'UPDATE telegram_channels SET is_default=0 WHERE id<>? AND is_default=1',
+        [channel.id],
+      );
+    }
+  });
+
+  @override
+  Future<void> deleteTelegramChannel(
+    String channelId,
+  ) async => _transaction(() {
+    _db.execute('DELETE FROM telegram_channels WHERE id=?', [channelId]);
+    _db.execute(
+      'UPDATE account_presets SET telegram_channel_id=NULL WHERE telegram_channel_id=?',
+      [channelId],
+    );
+    _db.execute(
+      'UPDATE platform_drafts SET telegram_channel_id=NULL WHERE telegram_channel_id=?',
+      [channelId],
+    );
+  });
+
+  @override
+  Future<List<AccountPreset>> loadAccountPresets() async => _db
+      .select('SELECT * FROM account_presets ORDER BY sort_order, rowid')
+      .map(
+        (r) => AccountPreset(
+          id: r['id'] as String,
+          name: r['name'] as String,
+          telegramChannelId: r['telegram_channel_id'] as String?,
+          instagramAccountId: r['instagram_account_id'] as String?,
+          pinterestAccountId: r['pinterest_account_id'] as String?,
+          sortOrder: r['sort_order'] as int,
+        ),
+      )
+      .toList();
+
+  @override
+  Future<void> saveAccountPreset(AccountPreset preset) async {
+    _db.execute(
+      '''
+      INSERT INTO account_presets (
+        id, name, telegram_channel_id, instagram_account_id, pinterest_account_id, sort_order
+      ) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET
+        name=excluded.name, telegram_channel_id=excluded.telegram_channel_id,
+        instagram_account_id=excluded.instagram_account_id,
+        pinterest_account_id=excluded.pinterest_account_id, sort_order=excluded.sort_order
+    ''',
+      [
+        _checkedMetadata(preset.id),
+        _checkedMetadata(preset.name),
+        _checkedMetadata(preset.telegramChannelId),
+        _checkedMetadata(preset.instagramAccountId),
+        _checkedMetadata(preset.pinterestAccountId),
+        preset.sortOrder,
+      ],
+    );
+  }
+
+  @override
+  Future<void> deleteAccountPreset(String presetId) async => _transaction(() {
+    _db.execute('DELETE FROM account_presets WHERE id=?', [presetId]);
+    _db.execute(
+      "DELETE FROM app_settings WHERE key='activePresetId' AND value_json=?",
+      [jsonEncode(presetId)],
+    );
+  });
+
+  @override
   Future<List<PublishRun>> loadPublishHistory() async => _transaction(() {
     final targets = <String, Map<PlatformKind, PublishTargetState>>{};
     for (final r in _db.select('SELECT * FROM publish_targets')) {
       final platform = PlatformKind.values.byName(r['platform'] as String);
       (targets[r['run_id'] as String] ??= {})[platform] = PublishTargetState(
         platform: platform,
+        accountId: r['account_id'] as String?,
+        destinationId: r['destination_id'] as String?,
+        destinationLabel: r['destination_label'] as String?,
+        destinationAddress: r['destination_address'] as String?,
+        boardId: r['board_id'] as String?,
+        standardAccess: r['standard_access'] == null
+            ? null
+            : r['standard_access'] == 1,
         status: PublishTargetStatus.values.byName(r['status'] as String),
         remotePostId: r['remote_post_id'] as String?,
         remoteUrl: r['remote_url'] as String?,
@@ -385,8 +587,9 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
       '''
       INSERT INTO publish_targets (
         id, run_id, platform, status, remote_post_id, remote_url, comment_status,
-        error_code, error_message_safe, attempt_count, detail, updated_at
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+        error_code, error_message_safe, attempt_count, detail, updated_at,
+        account_id, destination_id, destination_label, destination_address, board_id, standard_access
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ''',
       run.targets.values.map(
         (t) => [
@@ -402,6 +605,12 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
           t.attemptCount,
           _redact(t.detail),
           t.updatedAt.microsecondsSinceEpoch,
+          _checkedMetadata(t.accountId),
+          _redact(t.destinationId),
+          _redact(t.destinationLabel),
+          _redact(t.destinationAddress),
+          _redact(t.boardId),
+          t.standardAccess,
         ],
       ),
     );
@@ -418,6 +627,9 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
           platform: platform == null
               ? null
               : PlatformKind.values.byName(platform),
+          accountId: r['account_id'] as String?,
+          destinationId: r['destination_id'] as String?,
+          destinationLabel: r['destination_label'] as String?,
           publishedAt: _date(r['published_at']),
           remoteUrl: r['remote_url'] as String?,
         );
@@ -429,9 +641,12 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
         () => _batch(
           '''
         INSERT INTO published_media_hashes (
-          sha256, phash, label, platform, published_at, remote_url
-        ) VALUES (?,?,?,?,?,?)
-        ON CONFLICT DO UPDATE SET published_at=excluded.published_at, remote_url=excluded.remote_url
+          sha256, phash, label, platform, published_at, remote_url,
+          account_id, destination_id, destination_label
+        ) VALUES (?,?,?,?,?,?,?,?,?)
+        ON CONFLICT DO UPDATE SET
+          destination_label=coalesce(excluded.destination_label, published_media_hashes.destination_label),
+          published_at=excluded.published_at, remote_url=excluded.remote_url
       ''',
           records.map(
             (r) => [
@@ -441,40 +656,84 @@ final class SqliteWorkspaceRepository implements WorkspaceRepository {
               r.platform?.name,
               r.publishedAt?.microsecondsSinceEpoch,
               _redact(r.remoteUrl),
+              _checkedMetadata(r.accountId),
+              _redact(r.destinationId),
+              _redact(r.destinationLabel),
             ],
           ),
         ),
       );
 
   @override
-  Future<List<PinterestBoard>> loadCachedBoards() async => _db
-      .select(
-        "SELECT * FROM cached_boards WHERE platform='pinterest' ORDER BY rowid",
-      )
-      .map(
-        (r) => PinterestBoard(
-          id: r['board_id'] as String,
-          name: r['name'] as String,
-          description: r['description'] as String,
-          privacy: r['privacy'] as String,
-        ),
-      )
-      .toList();
+  Future<List<PinterestBoard>> loadCachedBoards({String? accountId}) async {
+    final scope = accountId?.trim() ?? '';
+    return _db
+        .select(
+          "SELECT * FROM cached_boards WHERE platform='pinterest' "
+          "${accountId == null ? '' : 'AND account_id=?'} ORDER BY rowid",
+          [if (accountId != null) scope],
+        )
+        .map(
+          (r) => PinterestBoard(
+            id: r['board_id'] as String,
+            accountId: r['account_id'] == '' ? null : r['account_id'] as String,
+            name: r['name'] as String,
+            description: r['description'] as String,
+            privacy: r['privacy'] as String,
+          ),
+        )
+        .toList();
+  }
 
+  /// An explicit account replaces its cache. Without one, replace only legacy
+  /// boards and upsert individually scoped boards, preserving their siblings.
   @override
-  Future<void> saveCachedBoards(List<PinterestBoard> boards) async =>
-      _transaction(() {
-        final now = DateTime.now().microsecondsSinceEpoch;
-        _db.execute("DELETE FROM cached_boards WHERE platform='pinterest'");
-        _batch('''
-      INSERT INTO cached_boards (platform, board_id, name, description, privacy, synced_at)
-      VALUES ('pinterest',?,?,?,?,?)
-    ''', boards.map((b) => [b.id, b.name, b.description, b.privacy, now]));
-      });
+  Future<void> saveCachedBoards(
+    List<PinterestBoard> boards, {
+    String? accountId,
+  }) async => _transaction(() {
+    final scope = accountId?.trim() ?? '';
+    final now = DateTime.now().microsecondsSinceEpoch;
+    _db.execute(
+      "DELETE FROM cached_boards WHERE platform='pinterest' AND account_id=?",
+      [scope],
+    );
+    _batch(
+      '''
+      INSERT INTO cached_boards (
+        platform, account_id, board_id, name, description, privacy, synced_at
+      ) VALUES ('pinterest',?,?,?,?,?,?)
+      ON CONFLICT(platform, account_id, board_id) DO UPDATE SET
+        name=excluded.name, description=excluded.description,
+        privacy=excluded.privacy, synced_at=excluded.synced_at
+    ''',
+      boards.map(
+        (b) => [
+          _checkedMetadata(
+            accountId == null ? b.accountId?.trim() ?? '' : scope,
+          ),
+          b.id,
+          b.name,
+          b.description,
+          b.privacy,
+          now,
+        ],
+      ),
+    );
+  });
 }
 
-String? _redact(String? value) =>
-    value == null ? null : SecretSanitizer.redact(value);
+String? _redact(String? value) {
+  if (value == null) return null;
+  final trimmed = value.trim();
+  if (SecretKeys.isSecretKey(trimmed) || _rawCredential.hasMatch(trimmed)) {
+    return '[REDACTED]';
+  }
+  return SecretSanitizer.redact(
+    value,
+    knownSecrets: _credential.allMatches(value).map((m) => m[1] ?? m[0]!),
+  );
+}
 
 DateTime? _date(Object? micros) => micros == null
     ? null

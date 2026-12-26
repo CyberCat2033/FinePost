@@ -6,6 +6,124 @@ void main() {
   const pin = PlatformKind.pinterest;
   const exif = ExifSummary(cameraModel: 'Camera', iso: 100, hasGps: true);
 
+  test(
+    'account names prefer trimmed labels, handles, external IDs, then IDs',
+    () {
+      const account = PlatformAccount(id: ' local ', platform: pin);
+      final external = account.copyWith(externalId: ' 123 ');
+      final verified = external.copyWith(handle: ' @pins ', label: ' ');
+      final named = verified.copyWith(
+        label: ' Travel ',
+        appId: 'app',
+        standardAccess: true,
+        sessionExpiresAt: '2026-12-26T00:00:00Z',
+        isDefault: true,
+        sortOrder: 1,
+      );
+      expect(account.displayName, 'local');
+      expect(external.displayName, '123');
+      expect(verified.displayName, '@pins');
+      expect(named.displayName, 'Travel');
+      expect(named.copyWith(), named);
+      expect(named.copyWith().hashCode, named.hashCode);
+      expect(named.copyWith(standardAccess: false), isNot(named));
+      expect(named.copyWith(isDefault: false), isNot(named));
+      expect(named.copyWith(sessionExpiresAt: ''), isNot(named));
+      expect(named.copyWith(appId: ''), isNot(named));
+      expect(named.copyWith(sortOrder: 0), isNot(named));
+    },
+  );
+
+  test('channel names and discussion groups ignore whitespace', () {
+    const channel = TelegramChannel(
+      id: ' local ',
+      accountId: 'bot',
+      channelId: ' @photos ',
+      discussionGroupId: ' ',
+    );
+    expect(channel.displayName, '@photos');
+    expect(channel.copyWith(channelId: ' ').displayName, 'local');
+    expect(channel.hasDiscussionGroup, isFalse);
+    final linked = channel.copyWith(
+      label: ' Photos ',
+      discussionGroupId: '-100123',
+      isDefault: true,
+      sortOrder: 1,
+    );
+    expect(linked.displayName, 'Photos');
+    expect(linked.hasDiscussionGroup, isTrue);
+    expect(linked.copyWith(), linked);
+    expect(linked.copyWith().hashCode, linked.hashCode);
+    expect(linked.copyWith(accountId: 'other'), isNot(linked));
+    expect(linked.copyWith(channelId: '@other'), isNot(linked));
+    expect(linked.copyWith(discussionGroupId: ''), isNot(linked));
+  });
+
+  test('preset target IDs can each be cleared independently', () {
+    const empty = AccountPreset(id: 'p', name: 'Travel', sortOrder: 2);
+    final preset = empty.copyWith(
+      telegramChannelId: 'channel',
+      instagramAccountId: 'ig',
+      pinterestAccountId: 'pin',
+    );
+    expect(preset.copyWith(), preset);
+    expect(preset.copyWith().hashCode, preset.hashCode);
+    final withoutTg = preset.copyWith(telegramChannelId: null);
+    expect(withoutTg, isNot(preset));
+    expect(withoutTg.telegramChannelId, isNull);
+    expect(withoutTg.instagramAccountId, 'ig');
+    final onlyPin = withoutTg.copyWith(instagramAccountId: null);
+    expect(onlyPin, isNot(withoutTg));
+    expect(onlyPin.pinterestAccountId, 'pin');
+    expect(onlyPin, isNot(empty));
+    expect(onlyPin.copyWith(pinterestAccountId: null), empty);
+  });
+
+  test('drafts, boards and settings retain or explicitly clear bindings', () {
+    final draft = PlatformDraft(platform: tg);
+    final bound = draft.copyWith(accountId: 'bot', telegramChannelId: 'ch');
+    expect(bound.copyWith(), bound);
+    expect(bound.copyWith(accountId: null), isNot(bound));
+    expect(bound.copyWith(telegramChannelId: null), isNot(bound));
+    expect(bound.copyWith(accountId: null, telegramChannelId: null), draft);
+
+    const board = PinterestBoard(id: 'b', name: 'Travel');
+    final scoped = board.copyWith(accountId: 'pin');
+    expect(scoped, isNot(board));
+    expect(scoped.copyWith(), scoped);
+    expect(scoped.copyWith(accountId: null), board);
+
+    const legacy = AppSettings(telegramChannelId: '@travel');
+    final settings = legacy.copyWith(activePresetId: 'p');
+    expect(settings, isNot(legacy));
+    expect(settings.copyWith(), settings);
+    expect(settings.copyWith(activePresetId: null), legacy);
+  });
+
+  test('each nullable target binding participates in value equality', () {
+    final target = PublishTargetState(
+      platform: tg,
+      updatedAt: DateTime.utc(2026),
+    );
+    final bound = target.copyWith(
+      accountId: 'bot',
+      destinationId: 'ch',
+      destinationLabel: 'Travel',
+    );
+    expect(bound.copyWith(), bound);
+    expect(bound.copyWith(accountId: null), isNot(bound));
+    expect(bound.copyWith(destinationId: null), isNot(bound));
+    expect(bound.copyWith(destinationLabel: null), isNot(bound));
+    expect(
+      bound.copyWith(
+        accountId: null,
+        destinationId: null,
+        destinationLabel: null,
+      ),
+      target,
+    );
+  });
+
   test('media snapshots embeddings and allows clearing optional fields', () {
     final vector = [1.0, 0.0];
     final item = MediaItem(

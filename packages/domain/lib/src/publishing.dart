@@ -16,6 +16,24 @@ abstract final class PlatformRules {
   ];
 }
 
+final class PublishTargetBinding {
+  const PublishTargetBinding({
+    this.accountId,
+    this.destinationId,
+    this.destinationLabel,
+    this.destinationAddress,
+    this.boardId,
+    this.standardAccess,
+  });
+
+  final String? accountId;
+  final String? destinationId;
+  final String? destinationLabel;
+  final String? destinationAddress;
+  final String? boardId;
+  final bool? standardAccess;
+}
+
 abstract final class PublishStateMachine {
   static List<PlatformKind> eligibleTargets(PostGroup group) => [
     for (final platform in PlatformKind.values)
@@ -31,28 +49,44 @@ abstract final class PublishStateMachine {
     PostGroup group, {
     required String runId,
     required DateTime now,
-  }) => PublishRun(
-    id: runId,
-    groupId: group.id,
-    groupTitle: group.title,
-    photoCount: group.mediaIds.length,
-    tgAttachOriginals: group.tgAttachOriginals && group.mediaIds.isNotEmpty,
-    createdAt: now,
-    targets: {
-      for (final platform in eligibleTargets(group))
-        platform: PublishTargetState(
-          platform: platform,
-          status: PublishTargetStatus.queued,
-          commentStatus:
-              platform == PlatformKind.telegram &&
-                  group.tgAttachOriginals &&
-                  group.mediaIds.isNotEmpty
-              ? CommentDeliveryStatus.pending
-              : CommentDeliveryStatus.notApplicable,
-          updatedAt: now,
-        ),
-    },
-  );
+    Map<PlatformKind, PublishTargetBinding> targetBindings = const {},
+  }) {
+    final attachOriginals =
+        group.tgAttachOriginals && group.mediaIds.isNotEmpty;
+    final targets = <PlatformKind, PublishTargetState>{};
+    for (final platform in eligibleTargets(group)) {
+      final binding = targetBindings[platform];
+      final draft = group.drafts[platform];
+      final isTelegram = platform == PlatformKind.telegram;
+      targets[platform] = PublishTargetState(
+        platform: platform,
+        accountId: binding?.accountId ?? draft?.accountId,
+        destinationId:
+            binding?.destinationId ??
+            (isTelegram ? draft?.telegramChannelId : null),
+        destinationLabel: binding?.destinationLabel,
+        destinationAddress: binding?.destinationAddress,
+        boardId:
+            binding?.boardId ??
+            (platform == PlatformKind.pinterest ? draft?.boardId : null),
+        standardAccess: binding?.standardAccess,
+        status: PublishTargetStatus.queued,
+        commentStatus: isTelegram && attachOriginals
+            ? CommentDeliveryStatus.pending
+            : CommentDeliveryStatus.notApplicable,
+        updatedAt: now,
+      );
+    }
+    return PublishRun(
+      id: runId,
+      groupId: group.id,
+      groupTitle: group.title,
+      photoCount: group.mediaIds.length,
+      tgAttachOriginals: attachOriginals,
+      createdAt: now,
+      targets: targets,
+    );
+  }
 
   static PublishRun planRetryFailed(
     PublishRun previous,
@@ -121,6 +155,13 @@ abstract final class PublishStateMachine {
     final targets = {
       ...run.targets,
       updated.platform: updated.copyWith(
+        accountId: current.accountId ?? updated.accountId,
+        destinationId: current.destinationId ?? updated.destinationId,
+        destinationLabel: current.destinationLabel ?? updated.destinationLabel,
+        destinationAddress:
+            current.destinationAddress ?? updated.destinationAddress,
+        boardId: current.boardId ?? updated.boardId,
+        standardAccess: current.standardAccess ?? updated.standardAccess,
         remotePostId: mergedRemotePostId,
         remoteUrl: current.remoteUrl ?? updated.remoteUrl,
         updatedAt: now,

@@ -666,5 +666,134 @@
   "previewChannelSwitcherSemantics": "Preview platform",
   "previewDeviceSwitcherSemantics": "Preview layout",
   "settingsCanvasSemantics": "Canvas color mode",
-  "settingsBrightnessSemantics": "Theme brightness"
+  "settingsBrightnessSemantics": "Theme brightness",
+  "presetPillLabel": "{name}",
+  "@presetPillLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "presetCustomLabel": "Custom",
+  "presetNoPresets": "No presets",
+  "presetTooltip": "Switch account preset",
+  "presetDefaultSection": "Default for new posts",
+  "presetApplyToPost": "Apply to current post",
+  "presetManageAccounts": "Manage accounts…",
+  "routingTargetTooltip": "{platform}: {target}",
+  "@routingTargetTooltip": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "routingNoAccount": "Not set",
+  "routingNoChannel": "No channel",
+  "routingManageChannels": "Manage channels…",
+  "routingManageAccounts": "Manage accounts…",
+  "routingBotGroupLabel": "Bot · {bot}",
+  "@routingBotGroupLabel": {
+    "placeholders": {
+      "bot": {
+        "type": "String"
+      }
+    }
+  },
+  "routingDiscussionLinked": "Discussion linked",
+  "routingNoDiscussion": "No discussion group",
+  "routingNoDiscussionOriginalsWarning": "Selected channel has no linked discussion group — originals cannot be posted to comments.",
+  "routingSwitchDestinationTooltip": "Switch destination",
+  "routingTrialBadge": "Trial",
+  "routingStandardBadge": "Standard",
+  "duplicateSameDestinationNote": "Already posted to {destination}",
+  "@duplicateSameDestinationNote": {
+    "placeholders": {
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "duplicateOtherDestinationNote": "Posted earlier to {destination} — clear for current target",
+  "@duplicateOtherDestinationNote": {
+    "placeholders": {
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAccountsTitle": "Accounts & Channels",
+  "settingsPresetsTitle": "Quick Presets",
+  "settingsPresetsEmpty": "No presets yet. Combine a Telegram channel, Instagram and Pinterest account for 1-click switching.",
+  "actionAddPreset": "New preset",
+  "actionEditPreset": "Edit",
+  "actionDeletePreset": "Delete",
+  "presetNameLabel": "Preset name",
+  "presetTelegramChannelLabel": "Telegram channel",
+  "presetInstagramAccountLabel": "Instagram account",
+  "presetPinterestAccountLabel": "Pinterest account",
+  "presetNoneOption": "None (keep default)",
+  "settingsTgBotsTitle": "Telegram bots & channels",
+  "actionAddTgBot": "Add bot",
+  "actionAddTgChannel": "Add channel",
+  "settingsBotNameLabel": "Bot label",
+  "settingsChannelNameLabel": "Channel label",
+  "actionVerifyChannel": "Verify channel",
+  "actionSetDefault": "Set default",
+  "badgeDefault": "Default",
+  "actionDeleteAccount": "Delete",
+  "settingsNoTgChannels": "No channels added under this bot yet.",
+  "settingsIgAccountsTitle": "Instagram accounts",
+  "actionAddIgAccount": "Add account",
+  "settingsPinAccountsTitle": "Pinterest accounts",
+  "actionAddPinAccount": "Add account",
+  "settingsAccountLabelField": "Account label",
+  "settingsConfirmDeleteAccountTitle": "Delete account?",
+  "settingsConfirmDeleteBotBody": "This bot has {count} linked channels that will also be removed, and its token will be cleared from the Vault.",
+  "@settingsConfirmDeleteBotBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsConfirmDeleteAccountBody": "Saved credentials for this account will be cleared from the Vault.",
+  "actionConfirmDelete": "Delete",
+  "noticeAccountAdded": "Account added",
+  "noticeAccountDeleted": "Account removed",
+  "noticeTelegramChannelAdded": "Telegram channel added",
+  "noticeTelegramChannelDeleted": "Telegram channel removed",
+  "noticePresetSaved": "Preset saved",
+  "noticePresetDeleted": "Preset removed",
+  "noticePresetApplied": "Applied preset: {name}",
+  "@noticePresetApplied": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticePresetDefaultChanged": "Default preset: {name}",
+  "@noticePresetDefaultChanged": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "historyTargetWithDestination": "{platform} · {destination}",
+  "@historyTargetWithDestination": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      },
+      "destination": {
+        "type": "String"
+      }
+    }
+  }
 }

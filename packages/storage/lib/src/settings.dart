@@ -1,9 +1,22 @@
 part of 'sqlite_workspace_repository.dart';
 
+final _rawCredential = RegExp(
+  r'^(?:[0-9a-fA-F]{32,64}$|IGAA|IGQV|EAAG|pina_|pinr_|ghp_|github_pat_)',
+);
+
 final _credential = RegExp(
-  r'\b(?:[a-z_.-]*token|api[_-]?key|secret|password|app[_-]?secret|access[_-]?key(?:[_-]?id)?|signature)\s*[:=]\s*\S+|(?:^|\s)sk-[\w-]{16,}',
+  r'\b(?:[a-z_.-]*token|api[_-]?key|secret|password|app[_-]?secret|access[_-]?key(?:[_-]?id)?|signature)\s*[:=]\s*(\S+)'
+  r'|\b(?:sk-|pina_|pinr_|IGAA|IGQ|EAA)[\w-]{16,}'
+  r'|\b\d{6,12}:[\w-]{20,}',
   caseSensitive: false,
 );
+
+String? _checkedMetadata(String? value) {
+  if (_redact(value) != value) {
+    throw const FormatException('Credentials must be stored in SecretVault.');
+  }
+  return value;
+}
 
 Map<String, Object> _encodeSettings(AppSettings settings) {
   // Explicit allowlist. Newly introduced domain fields require an opt-in here.
@@ -31,14 +44,13 @@ Map<String, Object> _encodeSettings(AppSettings settings) {
     'pinterestStandardAccess': settings.pinterestStandardAccess,
     'instagramSessionExpiresAt': settings.instagramSessionExpiresAt,
     'pinterestSessionExpiresAt': settings.pinterestSessionExpiresAt,
+    'activePresetId': ?settings.activePresetId,
   };
   for (final entry in values.entries) {
-    final value = entry.value;
-    if (SecretKeys.all.contains(entry.key) ||
-        value is String &&
-            (_redact(value) != value || _credential.hasMatch(value))) {
+    if (SecretKeys.isSecretKey(entry.key)) {
       throw const FormatException('Credentials must be stored in SecretVault.');
     }
+    if (entry.value case final String value) _checkedMetadata(value);
   }
   for (final url in [settings.aiBaseUrl, settings.r2PublicBaseUrl]) {
     final uri = Uri.tryParse(url);
@@ -56,7 +68,9 @@ Map<String, Object> _encodeSettings(AppSettings settings) {
 
 AppSettings _decodeSettings(Map<String, Object?> values) {
   const defaults = AppSettings();
+  final activePresetId = values['activePresetId'] as String?;
   return AppSettings(
+    activePresetId: activePresetId == '' ? null : activePresetId,
     canvasMode: CanvasModePreference.values.byName(
       values['canvasMode'] as String? ?? defaults.canvasMode.name,
     ),

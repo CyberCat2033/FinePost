@@ -9,7 +9,13 @@ import '../l10n_helpers.dart';
 import 'media_thumbnail_image.dart';
 
 class PlatformPreviewStage extends StatelessWidget {
-  const PlatformPreviewStage({super.key, required this.viewModel});
+  const PlatformPreviewStage({
+    super.key,
+    required this.viewModel,
+    this.onMenuStateChanged,
+  });
+
+  final MenuStateChanged? onMenuStateChanged;
 
   final StudioViewModel viewModel;
 
@@ -155,16 +161,22 @@ class PlatformPreviewStage extends StatelessWidget {
                                       child: switch (channel) {
                                         PlatformKind.telegram => _TelegramProof(
                                           viewModel: viewModel,
+                                          onMenuStateChanged:
+                                              onMenuStateChanged,
                                           group: group,
                                         ),
                                         PlatformKind.instagram =>
                                           _InstagramProof(
                                             viewModel: viewModel,
+                                            onMenuStateChanged:
+                                                onMenuStateChanged,
                                             group: group,
                                           ),
                                         PlatformKind.pinterest =>
                                           _PinterestProof(
                                             viewModel: viewModel,
+                                            onMenuStateChanged:
+                                                onMenuStateChanged,
                                             group: group,
                                           ),
                                       },
@@ -234,13 +246,222 @@ class PlatformPreviewStage extends StatelessWidget {
   }
 }
 
+typedef MenuStateChanged = void Function(MenuController controller, bool open);
+
+/// The strip and proof header edit the same post through the same menu.
+class DestinationSwitcher extends StatefulWidget {
+  const DestinationSwitcher({
+    super.key,
+    required this.viewModel,
+    required this.group,
+    required this.platform,
+    required this.child,
+    required this.onMenuStateChanged,
+    this.routeTooltip,
+    this.subtitle,
+  });
+
+  final StudioViewModel viewModel;
+  final PostGroup group;
+  final PlatformKind platform;
+  final Widget child;
+  final MenuStateChanged? onMenuStateChanged;
+  final String? routeTooltip;
+  final Widget? subtitle;
+
+  @override
+  State<DestinationSwitcher> createState() => _DestinationSwitcherState();
+}
+
+class _DestinationSwitcherState extends State<DestinationSwitcher> {
+  final _controller = MenuController();
+
+  @override
+  void dispose() {
+    widget.onMenuStateChanged?.call(_controller, false);
+    super.dispose();
+  }
+
+  List<Widget> _menuItems(BuildContext context) {
+    final vm = widget.viewModel;
+    final platform = widget.platform;
+    final l10n = context.l10n;
+    final accounts = vm.accountsFor(platform);
+    final items = <Widget>[];
+    final detailStyle = context.textTheme.labelSmall?.copyWith(
+      color: context.colorScheme.onSurfaceVariant,
+    );
+
+    Widget item(
+      String key,
+      String title,
+      String? subtitle,
+      bool selected,
+      VoidCallback select, {
+      Widget? icon,
+    }) => MenuItemButton(
+      key: Key(key),
+      leadingIcon: selected
+          ? const Icon(Icons.check_rounded, size: 18)
+          : const SizedBox(width: 18),
+      trailingIcon: icon,
+      onPressed: select,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (subtitle != null)
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: detailStyle,
+            ),
+        ],
+      ),
+    );
+
+    if (platform == PlatformKind.telegram) {
+      final current = vm.resolvedTelegramChannelOf(widget.group);
+      final channels = vm.telegramChannels;
+      Widget channelItem(TelegramChannel ch) => item(
+        'menu_route_tg_${ch.id}',
+        ch.displayName,
+        ch.channelId,
+        ch.id == current?.id,
+        () => vm.setGroupTelegramChannel(ch.id),
+        icon: Icon(
+          ch.hasDiscussionGroup
+              ? Icons.forum_outlined
+              : Icons.speaker_notes_off_outlined,
+          size: 16,
+          color: ch.hasDiscussionGroup
+              ? context.semanticColors.ok
+              : context.colorScheme.onSurfaceVariant,
+          semanticLabel: ch.hasDiscussionGroup
+              ? l10n.routingDiscussionLinked
+              : l10n.routingNoDiscussion,
+        ),
+      );
+      for (final bot in accounts) {
+        final owned = channels.where((ch) => ch.accountId == bot.id);
+        if (owned.isEmpty) continue;
+        items.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(
+              l10n.routingBotGroupLabel(bot.displayName),
+              style: detailStyle,
+            ),
+          ),
+        );
+        items.addAll(owned.map(channelItem));
+      }
+      for (final ch in channels) {
+        if (!accounts.any((bot) => bot.id == ch.accountId)) {
+          items.add(channelItem(ch));
+        }
+      }
+    } else {
+      final current = vm.resolvedAccountOf(widget.group, platform);
+      final pin = platform == PlatformKind.pinterest;
+      for (final account in accounts) {
+        items.add(
+          item(
+            'menu_route_${pin ? 'pin' : 'ig'}_${account.id}',
+            account.routingLabel,
+            pin
+                ? (account.standardAccess
+                      ? l10n.routingStandardBadge
+                      : l10n.routingTrialBadge)
+                : null,
+            account.id == current?.id,
+            () => vm.setGroupPlatformAccount(platform, account.id),
+          ),
+        );
+      }
+    }
+    if (widget.routeTooltip != null) {
+      if (items.isNotEmpty) items.add(const Divider(height: 1));
+      items.add(
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.manage_accounts_outlined, size: 18),
+          onPressed: () => vm.setNavigationPage(AppSection.settings),
+          child: Text(
+            platform == PlatformKind.telegram
+                ? l10n.routingManageChannels
+                : l10n.routingManageAccounts,
+          ),
+        ),
+      );
+    }
+    return items;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inStrip = widget.routeTooltip != null;
+    final prefix = inStrip ? 'routing_chip' : 'preview_switcher';
+    final key = Key('${prefix}_${widget.platform.name}');
+    Widget content(Widget child) => widget.subtitle == null
+        ? child
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [child, widget.subtitle!],
+          );
+    if (widget.viewModel.isPublishingGroup(widget.group.id)) {
+      return KeyedSubtree(key: key, child: content(widget.child));
+    }
+    final items = _menuItems(context);
+    if (items.isEmpty) return content(widget.child);
+    return MenuAnchor(
+      key: key,
+      controller: _controller,
+      onOpen: () => widget.onMenuStateChanged?.call(_controller, true),
+      onClose: () => widget.onMenuStateChanged?.call(_controller, false),
+      menuChildren: items,
+      builder: (context, controller, _) => FpSelectableTile(
+        tooltip:
+            widget.routeTooltip ?? context.l10n.routingSwitchDestinationTooltip,
+        onTap: () => controller.isOpen ? controller.close() : controller.open(),
+        borderRadius: AppRadii.xsBorder,
+        padding: inStrip
+            ? const EdgeInsets.symmetric(horizontal: 5, vertical: 6)
+            : const EdgeInsets.symmetric(horizontal: 2),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 28),
+          child: content(
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Flexible(child: widget.child),
+                const Icon(Icons.keyboard_arrow_down_rounded, size: 16),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ProofAuthorRow extends StatelessWidget {
   const _ProofAuthorRow({
     required this.name,
     required this.subtitle,
     required this.isDisabled,
+    required this.viewModel,
+    required this.group,
+    required this.platform,
+    required this.onMenuStateChanged,
   });
 
+  final StudioViewModel viewModel;
+  final PostGroup group;
+  final PlatformKind platform;
+  final MenuStateChanged? onMenuStateChanged;
   final String name;
   final String subtitle;
   final bool isDisabled;
@@ -284,27 +505,28 @@ class _ProofAuthorRow extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                ),
+          child: DestinationSwitcher(
+            viewModel: viewModel,
+            group: group,
+            platform: platform,
+            onMenuStateChanged: onMenuStateChanged,
+            subtitle: Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+            ),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
               ),
-            ],
+            ),
           ),
         ),
         if (isDisabled)
@@ -319,7 +541,13 @@ class _ProofAuthorRow extends StatelessWidget {
 }
 
 class _TelegramProof extends StatefulWidget {
-  const _TelegramProof({required this.viewModel, required this.group});
+  const _TelegramProof({
+    required this.viewModel,
+    required this.group,
+    required this.onMenuStateChanged,
+  });
+
+  final MenuStateChanged? onMenuStateChanged;
 
   final StudioViewModel viewModel;
   final PostGroup group;
@@ -330,6 +558,20 @@ class _TelegramProof extends StatefulWidget {
 
 class _TelegramProofState extends State<_TelegramProof> {
   bool _discussionExpanded = true;
+
+  Widget _discussionBody(Widget child) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return _discussionExpanded ? child : const SizedBox.shrink();
+    }
+    return AnimatedCrossFade(
+      duration: AppMotion.duration(context, AppMotion.fast),
+      crossFadeState: _discussionExpanded
+          ? CrossFadeState.showFirst
+          : CrossFadeState.showSecond,
+      firstChild: child,
+      secondChild: const SizedBox.shrink(),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -343,11 +585,16 @@ class _TelegramProofState extends State<_TelegramProof> {
     final timeLabel = formatGroupTime(l10n, group);
     final configuredChannel = widget.viewModel.settings.telegramChannelId
         .trim();
+    final channel = widget.viewModel.resolvedTelegramChannelOf(group);
     final channelDisplay =
+        channel?.displayName ??
         widget.viewModel.connectedTelegramChannelTitle ??
         (configuredChannel.isNotEmpty
             ? configuredChannel
             : l10n.previewAccountStudio);
+    final noDiscussion =
+        (channel != null || configuredChannel.isNotEmpty) &&
+        !widget.viewModel.resolvedTelegramHasDiscussionOf(group);
     final skipOversized = widget.viewModel.skipOversizedTelegramOriginals;
 
     return Padding(
@@ -356,8 +603,14 @@ class _TelegramProofState extends State<_TelegramProof> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           _ProofAuthorRow(
+            viewModel: widget.viewModel,
+            group: group,
+            platform: PlatformKind.telegram,
+            onMenuStateChanged: widget.onMenuStateChanged,
             name: channelDisplay,
-            subtitle: l10n.previewPublicChannel,
+            subtitle: channel == null
+                ? l10n.previewPublicChannel
+                : '${channel.channelId} · ${channel.hasDiscussionGroup ? l10n.routingDiscussionLinked : l10n.routingNoDiscussion}',
             isDisabled: draft?.enabled != true,
           ),
           const SizedBox(height: 12),
@@ -451,12 +704,8 @@ class _TelegramProofState extends State<_TelegramProof> {
                     ),
                   ),
                 ),
-                AnimatedCrossFade(
-                  duration: AppMotion.duration(context, AppMotion.fast),
-                  crossFadeState: _discussionExpanded
-                      ? CrossFadeState.showFirst
-                      : CrossFadeState.showSecond,
-                  firstChild: Padding(
+                _discussionBody(
+                  Padding(
                     padding: const EdgeInsets.only(left: 12, top: 6),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
@@ -485,7 +734,9 @@ class _TelegramProofState extends State<_TelegramProof> {
                                   ),
                                 ),
                                 Text(
-                                  l10n.previewAutoReplySubtitle,
+                                  noDiscussion
+                                      ? l10n.routingNoDiscussionOriginalsWarning
+                                      : l10n.previewAutoReplySubtitle,
                                   style: textTheme.labelSmall?.copyWith(
                                     color: scheme.onSurfaceVariant,
                                   ),
@@ -662,7 +913,6 @@ class _TelegramProofState extends State<_TelegramProof> {
                       ),
                     ),
                   ),
-                  secondChild: const SizedBox.shrink(),
                 ),
               ],
             )
@@ -766,7 +1016,13 @@ class _TelegramAlbumGrid extends StatelessWidget {
 }
 
 class _InstagramProof extends StatefulWidget {
-  const _InstagramProof({required this.viewModel, required this.group});
+  const _InstagramProof({
+    required this.viewModel,
+    required this.group,
+    required this.onMenuStateChanged,
+  });
+
+  final MenuStateChanged? onMenuStateChanged;
 
   final StudioViewModel viewModel;
   final PostGroup group;
@@ -803,9 +1059,14 @@ class _InstagramProofState extends State<_InstagramProof> {
     final index = photos.indexOf(activePhoto);
     final draft = group.drafts[PlatformKind.instagram];
     final timeLabel = formatGroupTime(l10n, group);
+    final account = widget.viewModel.resolvedAccountOf(
+      group,
+      PlatformKind.instagram,
+    );
+    final connectedIg = widget.viewModel.connectedInstagramUsername;
     final handle =
-        widget.viewModel.connectedInstagramUsername ??
-        l10n.previewAccountIgHandle;
+        account?.routingLabel ??
+        (connectedIg != null ? '@$connectedIg' : l10n.previewAccountStudio);
     final fullCaption = draft?.caption ?? '';
     final canFoldCaption =
         fullCaption.length > _captionFoldLimit ||
@@ -815,13 +1076,17 @@ class _InstagramProofState extends State<_InstagramProof> {
         : fullCaption;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: _ProofAuthorRow(
+              viewModel: widget.viewModel,
+              group: group,
+              platform: PlatformKind.instagram,
+              onMenuStateChanged: widget.onMenuStateChanged,
               name: handle,
               subtitle: timeLabel,
               isDisabled: draft?.enabled != true,
@@ -1083,7 +1348,13 @@ class _RuleOfThirdsPainter extends CustomPainter {
 }
 
 class _PinterestProof extends StatelessWidget {
-  const _PinterestProof({required this.viewModel, required this.group});
+  const _PinterestProof({
+    required this.viewModel,
+    required this.group,
+    required this.onMenuStateChanged,
+  });
+
+  final MenuStateChanged? onMenuStateChanged;
 
   final StudioViewModel viewModel;
   final PostGroup group;
@@ -1097,7 +1368,10 @@ class _PinterestProof extends StatelessWidget {
     final activePhoto = viewModel.activePhotoOf(group);
     final coverPhoto = viewModel.coverPhotoOf(group);
     final draft = group.drafts[PlatformKind.pinterest];
-    final board = viewModel.boardById(draft?.boardId);
+    final account = viewModel.resolvedAccountOf(group, PlatformKind.pinterest);
+    final standard =
+        account?.standardAccess ?? viewModel.settings.pinterestStandardAccess;
+    final board = viewModel.boardById(draft?.boardId, accountId: account?.id);
     final allPhotos = draft?.pinterestAllPhotos == true;
     final displayPhoto = allPhotos ? activePhoto : coverPhoto;
     if (displayPhoto == null) return const SizedBox.shrink();
@@ -1148,12 +1422,10 @@ class _PinterestProof extends StatelessWidget {
               ),
               FpStatusBadge(
                 key: const Key('badge_preview_pin_tier'),
-                label: viewModel.settings.pinterestStandardAccess
+                label: standard
                     ? l10n.settingsStatusStandard
                     : l10n.settingsStatusTrial,
-                tone: viewModel.settings.pinterestStandardAccess
-                    ? FpStatusTone.neutral
-                    : FpStatusTone.warning,
+                tone: standard ? FpStatusTone.neutral : FpStatusTone.warning,
                 showDot: false,
               ),
               FpStatusBadge(label: badgeLabel, tone: badgeTone, showDot: false),
@@ -1209,7 +1481,11 @@ class _PinterestProof extends StatelessWidget {
           ],
           const SizedBox(height: 14),
           _ProofAuthorRow(
-            name: l10n.previewAccountStudio,
+            viewModel: viewModel,
+            group: group,
+            platform: PlatformKind.pinterest,
+            onMenuStateChanged: onMenuStateChanged,
+            name: account?.routingLabel ?? l10n.previewAccountStudio,
             subtitle: formatGroupTime(l10n, group),
             isDisabled: false,
           ),

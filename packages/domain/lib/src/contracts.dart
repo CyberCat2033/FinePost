@@ -99,6 +99,7 @@ typedef PublishProgressCallback =
     void Function(
       PublishTargetStatus status, {
       String? detail,
+      String? destinationId,
       String? remotePostId,
       String? remoteUrl,
       CommentDeliveryStatus? commentStatus,
@@ -108,6 +109,7 @@ final class PlatformPublishResult {
   const PlatformPublishResult({
     required this.platform,
     required this.status,
+    this.destinationId,
     this.remotePostId,
     this.remoteUrl,
     this.commentStatus = CommentDeliveryStatus.notApplicable,
@@ -118,6 +120,7 @@ final class PlatformPublishResult {
 
   final PlatformKind platform;
   final PublishTargetStatus status;
+  final String? destinationId;
   final String? remotePostId;
   final String? remoteUrl;
   final CommentDeliveryStatus commentStatus;
@@ -137,7 +140,10 @@ abstract interface class PlatformPublisher {
 }
 
 abstract interface class PinterestBoardCatalog {
-  Future<List<PinterestBoard>> listBoards({CancelToken? cancelToken});
+  Future<List<PinterestBoard>> listBoards({
+    String? accountId,
+    CancelToken? cancelToken,
+  });
 }
 
 final class StagedMediaHandle {
@@ -295,6 +301,55 @@ abstract final class SecretKeys {
     pinterestRefreshToken,
     aiApiKey,
   ];
+
+  static final _accountId = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+  static final _scopedKey = RegExp(
+    r'^(?:telegram\.account\.[A-Za-z0-9_-]{1,64}\.bot_token|'
+    r'instagram\.account\.[A-Za-z0-9_-]{1,64}\.(?:access_token|app_secret)|'
+    r'pinterest\.account\.[A-Za-z0-9_-]{1,64}\.(?:app_secret|access_token|refresh_token))$',
+  );
+
+  static String _checkedId(String accountId) {
+    if (!_accountId.hasMatch(accountId)) {
+      throw ArgumentError.value(accountId, 'accountId', 'Invalid account ID');
+    }
+    return accountId;
+  }
+
+  static String telegramBotTokenFor(String accountId) =>
+      'telegram.account.${_checkedId(accountId)}.bot_token';
+
+  static String instagramAccessTokenFor(String accountId) =>
+      'instagram.account.${_checkedId(accountId)}.access_token';
+
+  static String instagramAppSecretFor(String accountId) =>
+      'instagram.account.${_checkedId(accountId)}.app_secret';
+
+  static String pinterestAppSecretFor(String accountId) =>
+      'pinterest.account.${_checkedId(accountId)}.app_secret';
+
+  static String pinterestAccessTokenFor(String accountId) =>
+      'pinterest.account.${_checkedId(accountId)}.access_token';
+
+  static String pinterestRefreshTokenFor(String accountId) =>
+      'pinterest.account.${_checkedId(accountId)}.refresh_token';
+
+  static List<String> keysForAccount(PlatformKind platform, String accountId) =>
+      switch (platform) {
+        PlatformKind.telegram => [telegramBotTokenFor(accountId)],
+        PlatformKind.instagram => [
+          instagramAccessTokenFor(accountId),
+          instagramAppSecretFor(accountId),
+        ],
+        PlatformKind.pinterest => [
+          pinterestAppSecretFor(accountId),
+          pinterestAccessTokenFor(accountId),
+          pinterestRefreshTokenFor(accountId),
+        ],
+      };
+
+  static bool isSecretKey(String key) =>
+      all.contains(key) || _scopedKey.hasMatch(key);
 }
 
 abstract interface class SecretVault {
@@ -318,12 +373,24 @@ abstract interface class WorkspaceRepository {
   Future<void> deleteGroup(String groupId);
   Future<AppSettings> loadSettings();
   Future<void> saveSettings(AppSettings settings);
+  Future<List<PlatformAccount>> loadAccounts();
+  Future<void> saveAccount(PlatformAccount account);
+  Future<void> deleteAccount(String accountId);
+  Future<List<TelegramChannel>> loadTelegramChannels();
+  Future<void> saveTelegramChannel(TelegramChannel channel);
+  Future<void> deleteTelegramChannel(String channelId);
+  Future<List<AccountPreset>> loadAccountPresets();
+  Future<void> saveAccountPreset(AccountPreset preset);
+  Future<void> deleteAccountPreset(String presetId);
   Future<List<PublishRun>> loadPublishHistory();
   Future<void> savePublishRun(PublishRun run);
   Future<List<PublishedHashRecord>> loadPublishedHashes();
   Future<void> savePublishedHashes(List<PublishedHashRecord> records);
-  Future<List<PinterestBoard>> loadCachedBoards();
-  Future<void> saveCachedBoards(List<PinterestBoard> boards);
+  Future<List<PinterestBoard>> loadCachedBoards({String? accountId});
+  Future<void> saveCachedBoards(
+    List<PinterestBoard> boards, {
+    String? accountId,
+  });
   Future<void> close();
 }
 

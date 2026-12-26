@@ -4,6 +4,60 @@
 
 ---
 
+## Стадия 7 (ветка `feat/multi-accounts`) — Мультиаккаунты, каналы Telegram и быстрые пресеты (`done`)
+
+**Дата**: 2026-12-26
+
+### Сделано
+- **Интерактивный HTML-макет и фиксация решений**:
+  - создан автономный интерактивный макет [`design/stage7-accounts-options.html`](design/stage7-accounts-options.html) (Варианты A, B, C; Dark/Light, Neutral/Dynamic Canvas, демонстрация переключения пресетов, TG-каналов, досок Pinterest, дубликатов по каналу и Settings);
+  - владельцем утверждён **Вариант A (`Compact Routing Strip + Top-Bar Preset Pill`)** и зафиксирован в [`DECISIONS.md`](DECISIONS.md) (независимые аккаунты на площадку без дублирования токенов + вложенные TG-каналы под ботом + быстрые пресеты + per-post привязка + общий R2/`cloudflared` + дубликаты с учётом канала/аккаунта).
+- **Чистый Dart-слой (`packages/domain`)**:
+  - добавлены сущности `PlatformAccount`, `TelegramChannel`, `AccountPreset` и `PublishTargetBinding`;
+  - расширены `PlatformDraft` (`accountId`, `telegramChannelId`), `PinterestBoard` (`accountId`), `AppSettings` (`activePresetId`), `PublishTargetState` (`accountId`, `destinationId`, `destinationLabel`, иммутабельные снапшоты `destinationAddress`, `boardId`, `standardAccess`), `PlatformPublishResult` / `PublishProgressCallback` (`destinationId`), `PinterestBoardCatalog.listBoards({accountId})` и `WorkspaceRepository`;
+  - добавлены per-account построители ключей `SecretKeys.*For(accountId)` с валидацией ID и `SecretKeys.isSecretKey`;
+  - расширен `DuplicateDetector` (`DuplicateScope`: `sameDestination` / `otherDestination` / `workspace`, `TargetDestinationRef`), чтобы предупреждать о дублях в той же цели и показывать спокойную пометку при кросс-посте в другой канал/аккаунт.
+- **Хранилище (`packages/storage`)**:
+  - SQLite-миграция `schemaVersion = 2` (`_upgradeV1ToV2` с сохранением данных и транзакционным откатом): таблицы `platform_accounts`, `telegram_channels` (`ON DELETE CASCADE`), `account_presets`, аддитивные колонки на `platform_drafts`, `publish_targets`, `published_media_hashes`, изоляция `cached_boards` по `account_id`, обновление бота через `ON CONFLICT DO UPDATE` без каскадного сброса каналов, уникальность `is_default` на площадку и защита метаданных от утечки секретов (включая 32–64-символьные hex app-secret и префиксы токенов).
+- **Платформенные адаптеры (`packages/platforms`)**:
+  - per-job / per-account резолв конфигураций в `TelegramPublisher`, `InstagramPublisher` и `PinterestPublisher` с сохранением обратной совместимости прежних конструкторов;
+  - полная изоляция конкурентного состояния: `_botStates` (`getUpdates`-offset/forwards) в Telegram по `(accountId, tokenFingerprint)`, in-flight token refresh в Instagram и Pinterest по `(accountId, tier, credentialFingerprint)`, дедупликация пагинированных досок Pinterest и использование снапшота `existingTarget.boardId` при ретрае.
+- **Десктопное приложение (`apps/desktop`, Вариант A)**:
+  - `StudioViewModel` и `FinePostApp`: независимая поплощадочная автомиграция legacy-настроек и Vault-ключей (с изоляцией legacy-фоллбэка строго на канонический мигрированный ID), промоут демо-аккаунтов без записи в `demo_*` ключи Vault, per-post память целей, наследование активного пресета/дефолта новыми постами, защита от неоднозначного ретрая старых null-целей, иммутабельный адрес TG-канала и Trial/Standard-тариф Pinterest при ретрае и учёте хэшей, очистка `discussionGroupId` при смене адреса канала или верификации без `linked_chat_id`, дедупликация досок;
+  - `DesktopShell`: адаптивная пилюля пресета в шапке (`Default for new posts` + `Apply to current post` + `Manage accounts…`) с защитой хоткеев и закрытием по `Esc`;
+  - `PlatformLabView` и `PlatformPreviewStage`: компактная строка маршрутизации под `Publish to` (группировка TG-каналов по ботам, предупреждение при включённых оригиналах в канале без группы обсуждений, пометка `otherDestination` для дублей, адаптивная ширина чипа Pinterest без переноса), кликабельный переключатель аккаунта/канала прямо в шапке карточки живого превью;
+  - `SettingsPage` + `settings_accounts_card.dart`: секция `Accounts & Channels` (быстрые пресеты с диалогом редактирования, Telegram-боты с вложенными каналами и `Verify channel`, аккаунты Instagram, аккаунты Pinterest с изолированным `Sync boards` и Trial/Standard, подтверждение удаления, очистка незасохранённых полей секретов при смене аккаунта);
+  - `HistoryPage` и `l10n` (+60 пар ключей EN/RU, итого 364 ключа с полным паритетом): отображение целевых каналов/аккаунтов в записях истории.
+- Проведено независимое read-only код-ревью всего диффа через Codex (`gpt-6.3-astra`, `--effort high`): исправлены все **13 замечаний** (7 P1 + 6 P2) и 2 визуальные мелочи со скриншота, все фиксы покрыты регрессионными тестами.
+
+### Проверено
+- `dart format --output=none --set-exit-if-changed apps packages` — 0 расхождений (97 файлов).
+- `flutter analyze --no-pub` по всему workspace — 0 замечаний.
+- `python3 tool/check_workspace.py` — 0 нарушений (паритет 364/364 ключей EN/RU, чистота `domain`, запрет хардкодных цветов/`fontSize`, отсутствие утечек секретов); `python3 -m unittest tool/test_check_workspace.py tool/test_package_release.py` — **20/20 passed**.
+- Единый полный прогон всех 7 пакетов workspace с реальными loopback-сокетами (`unshare -rn`, лог `multi_accounts_full_suite.log`) — **360/360 passed** (+82 новых теста):
+  - `packages/domain`: **66/66 passed** (+17);
+  - `packages/design_system`: **11/11 passed**;
+  - `packages/media_core`: **18/18 passed**;
+  - `packages/storage`: **27/27 passed** (+9, включая файловую миграцию v1 → v2 с откатом, каскадную защиту и отклонение секретов);
+  - `packages/ai_client`: **14/14 passed**;
+  - `packages/platforms`: **79/79 passed** (+10, включая изоляцию ботов/токенов/ретраев и дедупликацию досок на loopback);
+  - `apps/desktop`: **145/145 passed** (+46: `multi_account_view_model_test.dart`, `multi_account_studio_ui_test.dart`, `multi_account_settings_ui_test.dart`, EN/RU `2.0×` на `900×700`/`1280×800`/`1600×900`/`2560×1440`, контраст WCAG AA и все 99 прежних тестов).
+- Живая сборка и запуск Linux debug-бандла на Hyprland с изолированным `XDG_DATA_HOME`: 0 runtime-ошибок, создана БД `finepost.sqlite` (`user_version = 2`), визуально проверен финальный скриншот `accounts_live_studio_final.png` (`940×1002`) — пилюля пресета `Street Brand`, однострочный чип Pinterest `@alex_pins · Standard` и выровненная стрелка переключателя `@alex.street ⌄` отображаются чисто.
+
+### Не проверено
+- Живые внешние API (Telegram Bot API, Instagram Login API, Cloudflare R2, `cloudflared`, Pinterest API v5) и реальный Ollama — все сетевые сценарии проверялись на локальных mock-HTTP серверах без реальных публикаций.
+- Второй ПК владельца (**AMD Cezanne** ноутбук), а также нативные сборки/keyring под **Windows x64** и **macOS arm64**.
+- Слияние ветки `feat/multi-accounts` с параллельно разрабатываемой в основном worktree подстадией **7.1 (История и статистика)** — при merge потребуется согласовать номера миграций SQLite (`v2` + `v3`) и поля `publish_targets`.
+
+### Риски
+- Ветка `feat/multi-accounts` использует SQLite `schemaVersion = 2` от базы Стадии 6 (`b9aef1a`), тогда как параллельная ветка 7.1 также вводит миграцию v2 — при слиянии веток нужно выстроить последовательную цепочку миграций `v1 → v2 → v3` без дублирования колонок (`destination_id`).
+- Как и в Стадии 5, `TelegramPublisher` использует `getUpdates` во время `postActions` (отправки оригиналов в комментарии), поэтому для каждого Telegram-бота с оригиналами не должен быть включён webhook на том же токене.
+
+### Следующий шаг
+- После завершения и коммита 7.1 в основном worktree влить `feat/multi-accounts` в `main` (согласовав миграцию SQLite v2/v3), затем перейти ко второй части 7.2 (**отложенный постинг / календарная очередь**) или к живому прогону API-чек-листа.
+
+---
+
 ## Стадия 6 — Кроссплатформенная полировка, доступность, клавиатурный аудит и сборки (`done`)
 
 **Дата**: 2026-12-26

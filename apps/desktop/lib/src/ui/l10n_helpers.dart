@@ -41,6 +41,10 @@ String formatExifSummary(ExifSummary exif) {
   return parts.join(' · ');
 }
 
+extension RoutingAccountLabel on PlatformAccount {
+  String get routingLabel => handle.isNotEmpty ? handle : displayName;
+}
+
 String platformLabel(AppLocalizations l10n, PlatformKind platform) {
   return switch (platform) {
     PlatformKind.telegram => l10n.platformTelegram,
@@ -120,7 +124,10 @@ String deliveryDetailText(
 ) {
   if (state == null) return platformLabel(l10n, platform);
   final boardName = vm
-      .boardById(group.drafts[PlatformKind.pinterest]?.boardId)
+      .boardById(
+        group.drafts[PlatformKind.pinterest]?.boardId,
+        accountId: vm.resolvedAccountOf(group, PlatformKind.pinterest)?.id,
+      )
       .name;
   if (state.status.canRetry) {
     return switch (state.detail) {
@@ -230,6 +237,19 @@ String formatNoticeMessage(AppLocalizations l10n, StudioNotice notice) {
       l10n.noticeSiglipDownloadCancelled,
     StudioNoticeKind.siglipReembedded => l10n.noticeSiglipReembedded(
       int.tryParse(notice.arg1 ?? '') ?? 0,
+    ),
+    StudioNoticeKind.accountAdded => l10n.noticeAccountAdded,
+    StudioNoticeKind.accountDeleted => l10n.noticeAccountDeleted,
+    StudioNoticeKind.telegramChannelAdded => l10n.noticeTelegramChannelAdded,
+    StudioNoticeKind.telegramChannelDeleted =>
+      l10n.noticeTelegramChannelDeleted,
+    StudioNoticeKind.presetSaved => l10n.noticePresetSaved,
+    StudioNoticeKind.presetDeleted => l10n.noticePresetDeleted,
+    StudioNoticeKind.presetApplied => l10n.noticePresetApplied(
+      notice.arg1 ?? '',
+    ),
+    StudioNoticeKind.presetDefaultChanged => l10n.noticePresetDefaultChanged(
+      notice.arg1 ?? '',
     ),
   };
 }

@@ -30,8 +30,8 @@ void main() {
   test('both embedded release keys are canonical Ed25519 public keys', () {
     expect(appUpdateTrustedKeys.map((k) => k.keyId), ['k1', 'k2']);
     expect(appUpdateTrustedKeys.map((k) => k.publicKey), [
-      'l0-oU5Fjq8-DxxlzlVeUBbXLBWymecTe9uE1T0oPfvM',
-      'nezUkLSpP3mmgwFpcblfkLC5qkOQk1dEllaK2pioSgk',
+      'CJWEWIYkw0C3pZAv2_KqhSxNek8jRKTV-47UH0grGAw',
+      'T6XCmcps3WIP6R3434ebZhsUJRl5L7nANY6nsKdGfEA',
     ]);
     for (final key in appUpdateTrustedKeys) {
       expect(appUpdateBase64Decode(key.publicKey), hasLength(32));

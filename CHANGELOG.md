@@ -4,12 +4,10 @@ All notable user-facing changes to **FinePost** will be documented in this file.
 
 ## [Unreleased]
 
-### Fixed
-- Importing duplicate photos in parallel on Windows could fail when two workers tried to replace the same cached thumbnail.
-
 ## [0.1.0] - 2026-12-27
 
 ### Fixed
+- Fixed an access error when importing duplicate photos in parallel on Windows.
 - Instagram Login now checks the token against the saved profile ID when you test the connection and before uploading media or resuming a Reel. A mismatch stops the operation and leaves the saved ID unchanged.
 
 ### Added

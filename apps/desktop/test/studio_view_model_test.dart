@@ -28,6 +28,7 @@ final class _FakeMediaCoreClient implements MediaCoreClient {
     modelId: 'siglip-base-patch16-224-int8',
   );
   final Completer<void>? importGate;
+  final importStarted = Completer<void>();
   List<String>? lastImportedPaths;
 
   @override
@@ -37,6 +38,7 @@ final class _FakeMediaCoreClient implements MediaCoreClient {
     void Function(int done, int total)? onProgress,
   }) async {
     lastImportedPaths = List<String>.of(request.sourcePaths);
+    if (!importStarted.isCompleted) importStarted.complete();
     final results = <MediaProbeResult>[];
     for (var i = 0; i < request.sourcePaths.length; i++) {
       if (importGate != null && i == 0) {
@@ -359,7 +361,7 @@ void main() {
     addTearDown(cancelVm.dispose);
 
     final future = cancelVm.importPaths(<String>[filePath]);
-    await Future<void>.delayed(Duration.zero);
+    await fakeCore.importStarted.future.timeout(const Duration(seconds: 10));
     expect(cancelVm.isImporting, isTrue);
 
     cancelVm.cancelImport();

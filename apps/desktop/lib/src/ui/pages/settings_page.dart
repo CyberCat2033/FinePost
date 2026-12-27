@@ -165,6 +165,7 @@ class _SettingsPageState extends State<SettingsPage> {
     text,
     style: context.textTheme.bodySmall?.copyWith(
       color: context.colorScheme.onSurfaceVariant,
+      fontWeight: FontWeight.w500,
     ),
   );
 

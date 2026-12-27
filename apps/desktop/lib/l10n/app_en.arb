@@ -6,7 +6,7 @@
   },
   "appLogoBadge": "FP",
   "searchPlaceholder": "Filter groups, tags, camera...",
-  "aiStatusPill": "Ollama · {model}",
+  "aiStatusPill": "Local · {model}",
   "@aiStatusPill": {
     "placeholders": {
       "model": {
@@ -14,7 +14,236 @@
       }
     }
   },
-  "aiStatusTooltip": "Local Ollama OpenAI-compatible server",
+  "aiStatusTooltip": "AI & Cloud Inspector",
+  "aiInspector": "Inspector",
+  "aiChooseProvider": "Choose a provider",
+  "aiLocal": "Local",
+  "aiOpenRouter": "OpenRouter",
+  "aiCustom": "Custom",
+  "aiCloud": "Cloud",
+  "aiCloudStage": "Cloud · Stage 9",
+  "aiCloudInfo": "Local AI and your own API keys will always be free to use in {app}. Providers may charge for usage. The {app} Cloud AI proxy and quotas arrive in Stage 9.",
+  "@aiCloudInfo": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "aiRoute": "{provider} · {model}",
+  "@aiRoute": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "aiHybridRoute": "Hybrid · {vision} → {model}",
+  "@aiHybridRoute": {
+    "placeholders": {
+      "vision": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "aiOllama": "Ollama",
+  "aiLlama": "llama-server",
+  "aiRecommended": "Recommended for cloud",
+  "aiModel": "Model",
+  "aiCustomModelId": "Custom model ID",
+  "aiApiKey": "OpenRouter API key",
+  "aiVision": "Vision · ≤768 px",
+  "aiTextOnly": "Text only",
+  "aiSupportsVision": "Supports Vision",
+  "aiRewrite": "Text / Rewrite only",
+  "aiHybrid": "2-Step Hybrid",
+  "aiHybridMode": "2-Step Hybrid (Local Vision → {provider})",
+  "@aiHybridMode": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "aiLocalVision": "Local vision model",
+  "aiLoopbackRequired": "Local needs a server on this computer. Use Custom for a remote URL.",
+  "aiVisionRequired": "This model only accepts text. For photos and videos, choose a vision model or enable local image analysis.",
+  "aiEnableHybrid": "Enable 2-Step Hybrid",
+  "aiSwitchLocal": "Switch to Local",
+  "aiUrlRequired": "Use a valid HTTPS URL. HTTP is allowed only for a server on this computer.",
+  "aiOfflineRequired": "Choose an offline local model for the first step. Cloud-backed models cannot be used.",
+  "aiMetadataInvalid": "Check the model ID. Enter credentials only in the API key field.",
+  "aiRebind": "Re-enter the API key for this origin.",
+  "aiKeyRequired": "Enter an OpenRouter API key.",
+  "aiTlsFailed": "Could not establish a secure connection to the AI server.",
+  "captionThisPost": "This post",
+  "captionNewPosts": "Default for new posts",
+  "captionBoth": "Bilingual EN + RU",
+  "captionPerPlatform": "Per-platform",
+  "aiDemoTelegram": "A closer look at “{title}”",
+  "@aiDemoTelegram": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiDemoOriginals": "Originals attached below in comments.",
+  "aiDemoInstagram": "Quiet textures and natural color. Swipe through the full set.",
+  "aiDemoPinTitle": "Editorial Photo Series",
+  "aiDemoPin": "Curated photography set",
+  "aiDemoIgTags": "#editorialphoto #35mmframe #colorgrade",
+  "aiDemoPinTags": "#fineartphoto #editorialset",
+  "aiPrivacyLocal": "Your local server receives frames and text. Use a trusted server configured to process them offline.",
+  "aiPrivacyHybrid": "Use a trusted local server running {model} offline. The app sends only the description and text context to {host}.",
+  "@aiPrivacyHybrid": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "aiPrivacyText": "Only text goes to {host}.",
+  "@aiPrivacyText": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "aiPrivacyExternal": "{host} receives your text and copies of photos or video frames without GPS data, up to 768 px on the long edge.",
+  "@aiPrivacyExternal": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "aiConsentTitle": "Send images to {host}?",
+  "@aiConsentTitle": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "aiConsentBody": "{host} will receive your text and copies of photos or video frames without GPS data, up to 768 px on the long edge. Your choice applies to all external AI providers. You can change it in Settings → AI Engine.",
+  "@aiConsentBody": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "aiRemember": "Continue & remember",
+  "aiConsentRequired": "Confirm image sharing before generating captions.",
+  "aiConsentSwitch": "Allow images to be sent to external AI providers",
+  "aiConsentHint": "When enabled, all providers may receive GPS-free copies up to 768 px. Turn off to ask again next time.",
+  "aiRateLimited": "Rate limit reached (429). Wait before retrying or switch providers.",
+  "aiRetryAfter": "Rate limit reached (429). Try again in {seconds} s.",
+  "@aiRetryAfter": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "aiCredits": "Insufficient credits (402). Check your provider balance or switch to Local.",
+  "aiUnauthorized": "Check your API key and provider permissions.",
+  "aiUnreachable": "Could not reach the AI server. Check the URL and connection.",
+  "aiTimeout": "The AI server timed out. Try again later.",
+  "aiBadResponse": "The model returned an incomplete or invalid response.",
+  "aiModelMissing": "Model or chat endpoint not found (404).",
+  "aiHttpError": "AI server returned HTTP {status}.",
+  "@aiHttpError": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "aiPrepFailed": "Could not prepare frames for AI.",
+  "aiUnexpected": "Could not generate captions. Check your model and connection.",
+  "aiConfig": "Check the server URL, model and API key.",
+  "aiModelsAvailable": "Models available: {count}",
+  "@aiModelsAvailable": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiDemoBrief": "Demo scene from “{title}” with soft light and layered textures.",
+  "@aiDemoBrief": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiDemo": "Demo",
+  "aiPipeline": "Generation route",
+  "aiInputFrames": "Frames",
+  "aiInputText": "Text",
+  "aiOutput": "Captions",
+  "aiStepLocal": "Step 1/2 · Local Vision · {model}",
+  "@aiStepLocal": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "aiStepCopy": "Step 2/2 · Writing with {model}",
+  "@aiStepCopy": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "aiUsage": "Last run · {total} tokens · {input} in / {output} out",
+  "@aiUsage": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "input": {
+        "type": "int"
+      },
+      "output": {
+        "type": "int"
+      }
+    }
+  },
+  "aiLocalTokens": "+ {tokens} local tokens",
+  "@aiLocalTokens": {
+    "placeholders": {
+      "tokens": {
+        "type": "int"
+      }
+    }
+  },
+  "aiElapsed": "{duration} ms",
+  "@aiElapsed": {
+    "placeholders": {
+      "duration": {
+        "type": "int"
+      }
+    }
+  },
+  "aiUsageMissing": "Token count unavailable",
+  "aiSceneBrief": "Local scene description",
+  "aiNewPostHint": "Select or create a post to generate captions.",
   "actionImportVideo": "Import Video…",
   "videoFiles": "Video files",
   "videoMediaFiles": "Photos and videos",
@@ -54,7 +283,7 @@
   "videoApplyCover": "Apply Cover Frame",
   "videoKeyframes": "VLM keyframes",
   "videoExtract": "Re-extract keyframes",
-  "videoFrameNote": "CPU-extracted ≤768 px frames for local AI",
+  "videoFrameNote": "Frames up to 768 px are extracted locally on the CPU.",
   "videoNoFrames": "Re-extract keyframes to generate captions.",
   "videoGuide": "Show Reels 9:16 safe-zone guide",
   "videoGuideHint": "Shaded areas may be covered by the Reels header, caption and buttons.",
@@ -554,7 +783,7 @@
   "settingsCanvasDynamic": "Dynamic Material You",
   "settingsBrightnessDark": "Dark",
   "settingsBrightnessLight": "Light",
-  "settingsAiTitle": "Local AI Backend (OpenAI-Compatible)",
+  "settingsAiTitle": "AI Engine",
   "settingsAiUrlLabel": "AI Base URL",
   "settingsAiModelLabel": "VLM Model",
   "settingsAiModelGemma4b": "gemma4:e4b (Recommended · Variable Aspect)",
@@ -642,7 +871,7 @@
   },
   "noticeImportedPhoto": "Imported 1 photo (CPU SigLIP embedding: 44 ms)",
   "noticeCreatedTextPost": "Created text-only post (Instagram/Pinterest disabled without photo)",
-  "noticeAiGenerating": "Generating ({style}) via Ollama {model}...",
+  "noticeAiGenerating": "Generating ({style}) via {model}…",
   "@noticeAiGenerating": {
     "placeholders": {
       "style": {

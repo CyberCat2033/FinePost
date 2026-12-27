@@ -16,10 +16,14 @@ void _expectSafeFailure(
   ConnectionCheckResult result,
   List<String> secrets, {
   String? code,
+  Map<String, String>? diagnostics,
 }) {
   expect(result.ok, isFalse);
   expect(result.messageSafe, isNotEmpty);
-  expect(result.metadata, code == null ? isEmpty : {'code': code});
+  expect(
+    result.metadata,
+    diagnostics ?? (code == null ? isEmpty : {'code': code}),
+  );
   for (final secret in secrets) {
     expect(result.messageSafe, isNot(contains(secret)));
     expect(result.messageSafe, isNot(contains(Uri.encodeComponent(secret))));
@@ -85,6 +89,24 @@ void main() {
       },
     );
 
+    test(
+      'OpenRouter probe uses its headers and skips Ollama discovery',
+      () async {
+        respond = (request) {
+          expect(request.headers.value('HTTP-Referer'), isNotEmpty);
+          expect(request.headers.value('X-Title'), isNotEmpty);
+          request.response.write('{"data":[{"id":"vision"}]}');
+        };
+        final result = await tester.testAi(
+          preset: AiProviderPreset.openRouter,
+          baseUrl: '$base/v1',
+          apiKey: _token,
+        );
+        expect(result.discoveredModels, ['vision']);
+        expect(requests.map((r) => r.uri.path), ['/v1/models']);
+      },
+    );
+
     for (final native in [true, false]) {
       test(
         'AI works with only ${native ? 'Ollama' : 'OpenAI'} available',
@@ -119,6 +141,7 @@ void main() {
         _expectSafeFailure(
           await tester.testAi(baseUrl: '$base', apiKey: _token),
           [_token],
+          diagnostics: const {'errorCode': 'invalidResponse'},
         );
       },
     );
@@ -128,7 +151,11 @@ void main() {
         ..statusCode = 500
         ..write('Bearer $_token');
       final result = await tester.testAi(baseUrl: '$base/v1', apiKey: _token);
-      _expectSafeFailure(result, [_token]);
+      _expectSafeFailure(
+        result,
+        [_token],
+        diagnostics: const {'errorCode': 'httpError', 'statusCode': '500'},
+      );
       expect(result.messageSafe, contains('500'));
     });
 
@@ -139,9 +166,11 @@ void main() {
         'https://',
         '$base/?token=$_token',
       ]) {
-        _expectSafeFailure(await tester.testAi(baseUrl: url, apiKey: _token), [
-          _token,
-        ]);
+        _expectSafeFailure(
+          await tester.testAi(baseUrl: url, apiKey: _token),
+          [_token],
+          diagnostics: const {'errorCode': 'invalidUrl'},
+        );
       }
       expect((await tester.testTelegram(botToken: ' ')).ok, isFalse);
       _expectSafeFailure(

@@ -387,7 +387,7 @@ extension _AccountsCard on _SettingsPageState {
   ) {
     // A first save replaces the temporary demo collection with real accounts.
     final demo = vm.isDemoAccounts && account != null;
-    return _SecretVaultField(
+    return SecretVaultField(
       key: Key('vault_$id'),
       vm: vm,
       id: id,

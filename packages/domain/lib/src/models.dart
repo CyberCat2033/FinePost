@@ -1,5 +1,6 @@
 import 'package:meta/meta.dart';
 
+import 'ai_routing.dart';
 import 'burst_culler.dart';
 import 'multilingual.dart';
 import 'video.dart';
@@ -641,8 +642,17 @@ final class AppSettings extends _Value {
   const AppSettings({
     this.canvasMode = CanvasModePreference.neutral,
     this.brightness = AppBrightnessPreference.dark,
-    this.aiBaseUrl = 'http://127.0.0.1:11434/v1',
+    this.aiBaseUrl = defaultLocalOllamaBaseUrl,
     this.aiModel = 'gemma4:e4b',
+    this.aiProviderPreset = AiProviderPreset.local,
+    this.openRouterModel = defaultOpenRouterModel,
+    this.openRouterCustomSupportsVision = false,
+    this.customAiBaseUrl = defaultLocalLlamaServerBaseUrl,
+    this.customAiModel = '',
+    this.customAiSupportsVision = true,
+    this.aiHybridEnabled = false,
+    this.aiLocalVisionModel = defaultLocalVisionModel,
+    this.aiCloudImagePrivacyAccepted = false,
     this.clusteringSensitivity = 0.72,
     this.defaultWatermark = const WatermarkConfig.off(),
     this.videoExport = const VideoExportSettings(),
@@ -675,6 +685,15 @@ final class AppSettings extends _Value {
   final AppBrightnessPreference brightness;
   final String aiBaseUrl;
   final String aiModel;
+  final AiProviderPreset aiProviderPreset;
+  final String openRouterModel;
+  final bool openRouterCustomSupportsVision;
+  final String customAiBaseUrl;
+  final String customAiModel;
+  final bool customAiSupportsVision;
+  final bool aiHybridEnabled;
+  final String aiLocalVisionModel;
+  final bool aiCloudImagePrivacyAccepted;
   final double clusteringSensitivity;
   final WatermarkConfig defaultWatermark;
   final VideoExportSettings videoExport;
@@ -707,6 +726,15 @@ final class AppSettings extends _Value {
     AppBrightnessPreference? brightness,
     String? aiBaseUrl,
     String? aiModel,
+    AiProviderPreset? aiProviderPreset,
+    String? openRouterModel,
+    bool? openRouterCustomSupportsVision,
+    String? customAiBaseUrl,
+    String? customAiModel,
+    bool? customAiSupportsVision,
+    bool? aiHybridEnabled,
+    String? aiLocalVisionModel,
+    bool? aiCloudImagePrivacyAccepted,
     double? clusteringSensitivity,
     WatermarkConfig? defaultWatermark,
     VideoExportSettings? videoExport,
@@ -738,6 +766,20 @@ final class AppSettings extends _Value {
     brightness: brightness ?? this.brightness,
     aiBaseUrl: aiBaseUrl ?? this.aiBaseUrl,
     aiModel: aiModel ?? this.aiModel,
+    aiProviderPreset: aiProviderPreset ?? this.aiProviderPreset,
+    openRouterModel: openRouterModel ?? this.openRouterModel,
+    openRouterCustomSupportsVision:
+        openRouterCustomSupportsVision ??
+        ((openRouterModel == null || openRouterModel == this.openRouterModel) &&
+            this.openRouterCustomSupportsVision),
+    customAiBaseUrl: customAiBaseUrl ?? this.customAiBaseUrl,
+    customAiModel: customAiModel ?? this.customAiModel,
+    customAiSupportsVision:
+        customAiSupportsVision ?? this.customAiSupportsVision,
+    aiHybridEnabled: aiHybridEnabled ?? this.aiHybridEnabled,
+    aiLocalVisionModel: aiLocalVisionModel ?? this.aiLocalVisionModel,
+    aiCloudImagePrivacyAccepted:
+        aiCloudImagePrivacyAccepted ?? this.aiCloudImagePrivacyAccepted,
     clusteringSensitivity: clusteringSensitivity ?? this.clusteringSensitivity,
     defaultWatermark: defaultWatermark ?? this.defaultWatermark,
     videoExport: videoExport ?? this.videoExport,
@@ -782,6 +824,15 @@ final class AppSettings extends _Value {
     brightness,
     aiBaseUrl,
     aiModel,
+    aiProviderPreset,
+    openRouterModel,
+    openRouterCustomSupportsVision,
+    customAiBaseUrl,
+    customAiModel,
+    customAiSupportsVision,
+    aiHybridEnabled,
+    aiLocalVisionModel,
+    aiCloudImagePrivacyAccepted,
     clusteringSensitivity,
     defaultWatermark,
     videoExport,

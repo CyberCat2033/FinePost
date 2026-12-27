@@ -1,16 +1,21 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:finepost_ai_client/finepost_ai_client.dart'
     show VlmVideoContext;
 import 'package:finepost_domain/finepost_domain.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:path/path.dart' as p;
 
+import '../../l10n/app_localizations.dart';
 import 'history_controller.dart';
 import 'schedule_controller.dart';
 
+part 'studio_ai_credentials.dart';
 part 'studio_history.dart';
 part 'studio_media_tools.dart';
 part 'studio_video_tools.dart';
@@ -256,6 +261,14 @@ class StudioViewModel extends ChangeNotifier {
   final Future<SecretVault> Function()? _secretVaultFactory;
   final ServiceConnectionTester? _connectionTester;
   final _savedSecretKeys = <String>{};
+  final _fingerprints = _SecretFingerprints();
+  final _aiOrigins = <String, String?>{};
+  static const _vaultReadTimeout = Duration(seconds: 8);
+  int _aiProbeRevision = 0;
+  bool _aiUrlInvalid = false;
+  bool _aiModelInvalid = false;
+  bool get aiUrlInvalid => _aiUrlInvalid;
+  bool get aiModelInvalid => _aiModelInvalid;
   final _secretGenerations = <ConnectionServiceKind, int>{};
   final _testingServices = <ConnectionServiceKind>{};
   final _connectionResults = <ConnectionServiceKind, ConnectionCheckResult>{};
@@ -308,6 +321,18 @@ class StudioViewModel extends ChangeNotifier {
   int _aiPrepDone = 0;
   int _aiPrepTotal = 0;
   String? _aiErrorMessage;
+  VlmErrorCode? _aiErrorCode;
+  Duration? _aiRetryAfter;
+  ({
+    String groupId,
+    String? cover,
+    List<MediaItem> media,
+    AiUsageMetrics? usage,
+    String? brief,
+  })?
+  _lastGeneration;
+  int _aiHybridStep = 0;
+  int _aiHybridTotalSteps = 0;
   CancelToken? _aiCancelToken;
   bool _disposed = false;
   bool _isDemoDataOnly = false;
@@ -399,12 +424,80 @@ class StudioViewModel extends ChangeNotifier {
   VlmGenerationTarget get aiActiveTarget => _aiActiveTarget;
   PlatformKind? get aiActivePlatform => _aiActivePlatform;
   String get aiActiveModel =>
-      _aiActiveModel.isNotEmpty ? _aiActiveModel : _settings.aiModel;
+      _aiActiveModel.isNotEmpty ? _aiActiveModel : activeAiRoute.activeModel;
   String get aiActiveGroupId => _aiActiveGroupId;
   String get aiActiveGroupTitle => _aiActiveGroupTitle;
   int get aiPrepDone => _aiPrepDone;
   int get aiPrepTotal => _aiPrepTotal;
   String? get aiErrorMessage => _aiErrorMessage;
+  VlmErrorCode? get aiErrorCode => _aiErrorCode;
+  Duration? get aiRetryAfter => _aiRetryAfter;
+  bool get _hasCurrentResult {
+    final last = _lastGeneration;
+    if (last == null || !hasGroups || last.groupId != activeGroup.id) {
+      return false;
+    }
+    final group = _dispatchGroup(activeGroup);
+    return group.coverMediaId == last.cover &&
+        listEquals(orderedPhotosOf(group), last.media);
+  }
+
+  AiUsageMetrics? get lastAiUsage =>
+      _hasCurrentResult ? _lastGeneration?.usage : null;
+  String? get lastHybridSceneBrief =>
+      _hasCurrentResult ? _lastGeneration?.brief : null;
+  int get aiHybridStep => _aiHybridStep;
+  int get aiHybridTotalSteps => _aiHybridTotalSteps;
+  bool get isDemoAi => _vlmClient == null;
+  bool? get discoveredVision => connectionResult(
+    ConnectionServiceKind.ai,
+  )?.visionFor(_settings.openRouterModel);
+  AiRoute get activeAiRoute =>
+      resolveAiRoute(_settings, discoveredVision: discoveredVision);
+
+  AppLocalizations get _aiStrings =>
+      lookupAppLocalizations(Locale(_settings.localeCode));
+  String get activeAiRouteLabel => aiRouteLabel(_aiStrings);
+
+  String get activeAiModelLabel {
+    final id = activeAiRoute.activeModel;
+    if (_settings.aiProviderPreset != AiProviderPreset.openRouter) return id;
+    return curatedOpenRouterModels
+            .where((m) => m.id == id.trim())
+            .firstOrNull
+            ?.displayName ??
+        id;
+  }
+
+  String aiRouteLabel(AppLocalizations l) {
+    final route = activeAiRoute;
+    final preset = _settings.aiProviderPreset;
+    final model = activeAiModelLabel;
+    if (route.canUseHybrid && orderedPhotosOf(activeGroup).isNotEmpty) {
+      return l.aiHybridRoute(_settings.aiLocalVisionModel, model);
+    }
+    final provider = switch (preset) {
+      AiProviderPreset.local => l.aiLocal,
+      AiProviderPreset.openRouter => l.aiOpenRouter,
+      AiProviderPreset.custom => l.aiCustom,
+      AiProviderPreset.finePostCloud => l.aiCloudStage,
+    };
+    return model.isEmpty ? provider : l.aiRoute(provider, model);
+  }
+
+  bool groupNeedsExternalImagePrivacyNotice(PostGroup group) =>
+      !_settings.aiCloudImagePrivacyAccepted &&
+      activeAiRoute.sendsImagesExternally(
+        hasVisualMedia: orderedPhotosOf(group).isNotEmpty,
+      );
+
+  void reportAiHybridStep(int step, int total) {
+    if (_disposed || _aiCancelToken?.isCancelled != false) return;
+    _aiHybridStep = step;
+    _aiHybridTotalSteps = total;
+    notifyListeners();
+  }
+
   StudioNotice? get latestNotice => _latestNotice;
   bool get hasGroups => _groups.isNotEmpty;
   bool get hasMedia => _mediaOrder.isNotEmpty;
@@ -428,7 +521,12 @@ class StudioViewModel extends ChangeNotifier {
   bool get isPersistentStorageActive => _repository != null;
   String? get secretVaultBackendName => _secretVault?.backendName;
   bool get isHydrated => _hydrated;
-  bool hasSecret(String key) => _savedSecretKeys.contains(key);
+  bool hasSecret(String key) =>
+      _savedSecretKeys.contains(key) &&
+      (SecretKeys.aiOriginKey(key) == null ||
+          (!_aiUrlInvalid && _aiOrigins[key] == _keyOrigin(_settings, key)));
+  bool requiresAiRebinding(String key) =>
+      _savedSecretKeys.contains(key) && !hasSecret(key);
   bool isTestingConnection(ConnectionServiceKind service) =>
       _testingServices.contains(service) ||
       switch (service) {
@@ -449,9 +547,12 @@ class StudioViewModel extends ChangeNotifier {
       _connectionResults[service];
   List<String> get discoveredAiModels => List.unmodifiable(_discoveredAiModels);
   List<String> get selectableAiModels => List.unmodifiable(<String>{
-    ...availableAiModels,
+    if (_settings.aiProviderPreset == AiProviderPreset.local)
+      ...availableAiModels,
+    if (_settings.aiProviderPreset == AiProviderPreset.openRouter)
+      for (final m in curatedOpenRouterModels) m.id,
     ..._discoveredAiModels,
-    if (_settings.aiModel.isNotEmpty) _settings.aiModel,
+    if (activeAiRoute.activeModel.isNotEmpty) activeAiRoute.activeModel,
   });
   List<PinterestBoard> get boards => boardsForGroup(activeGroup);
   List<PostGroup> get groups => List<PostGroup>.unmodifiable(_groups);
@@ -805,7 +906,16 @@ class StudioViewModel extends ChangeNotifier {
         ]) {
           if (_disposed) return;
           try {
-            if (await vault.containsKey(key)) _savedSecretKeys.add(key);
+            final value = await vault.read(key).timeout(_vaultReadTimeout);
+            if (value == null || value.isEmpty) continue;
+            _fingerprints.remember(value);
+            if (SecretKeys.aiOriginKey(key) case final marker?) {
+              final binding = await vault
+                  .read(marker)
+                  .timeout(_vaultReadTimeout);
+              _aiOrigins[key] = _boundOrigin(key, value, binding ?? '');
+            }
+            _savedSecretKeys.add(key);
           } catch (_) {
             _emitNotice(StudioNoticeKind.persistenceError);
           }
@@ -815,6 +925,7 @@ class StudioViewModel extends ChangeNotifier {
       _emitNotice(StudioNoticeKind.persistenceError);
     }
     if (_disposed) return;
+    _removeAiCredentialConflicts();
     try {
       await _migrateLegacy();
       await flushPersistence();
@@ -1020,6 +1131,7 @@ class StudioViewModel extends ChangeNotifier {
         repo.loadAccountPresets(),
       ).wait;
       if (_disposed) return;
+      _invalidateConnection(ConnectionServiceKind.ai);
       _settings = settings;
       if (accounts.isNotEmpty ||
           channels.isNotEmpty ||
@@ -2887,6 +2999,7 @@ class StudioViewModel extends ChangeNotifier {
   }
 
   void setIncludeExifInAi(bool value) {
+    if (!value && _aiActiveGroupId == activeGroup.id) _aiCancelToken?.cancel();
     _replaceGroup(activeGroup.copyWith(includeExifInAi: value));
     notifyListeners();
   }
@@ -3224,11 +3337,24 @@ class StudioViewModel extends ChangeNotifier {
     }
   }
 
-  // --- Local AI Caption & Hashtag Generation ---
+  // --- AI Caption & Hashtag Generation ---
+
+  void _resetAiError() {
+    _aiErrorMessage = null;
+    _aiErrorCode = null;
+    _aiRetryAfter = null;
+  }
+
+  void _failAi(VlmErrorCode code, String message, {Duration? retryAfter}) {
+    _aiErrorCode = code;
+    _aiErrorMessage = message;
+    _aiRetryAfter = retryAfter;
+    _emitNotice(StudioNoticeKind.aiFailed, arg1: message);
+  }
 
   void clearAiError() {
     if (_aiErrorMessage == null) return;
-    _aiErrorMessage = null;
+    _resetAiError();
     notifyListeners();
   }
 
@@ -3283,30 +3409,68 @@ class StudioViewModel extends ChangeNotifier {
 
     final token = CancelToken();
     _aiCancelToken = token;
+    _lastGeneration = null;
     _aiActiveTarget = target;
     _aiActivePlatform = targetPlatform;
-    _aiActiveModel = _settings.aiModel;
+    final route = activeAiRoute;
+    _aiActiveModel = route.activeModel;
     _aiActiveGroupId = targetGroup.id;
     _aiActiveGroupTitle = targetGroup.title;
-    _aiErrorMessage = null;
+    _resetAiError();
     _aiPrepDone = 0;
     _aiPrepTotal = 0;
 
-    final client = _vlmClient;
-    if (client == null) {
-      await _runDemoAiGeneration(
-        targetGroup: targetGroup,
-        languages: languages,
-        target: target,
-        targetPlatform: targetPlatform,
-        token: token,
-        delay: delay,
-      );
-      return;
-    }
-
     try {
       final ordered = orderedPhotosOf(targetGroup);
+      final preset = _settings.aiProviderPreset;
+      if (preset == AiProviderPreset.finePostCloud) {
+        _failAi(VlmErrorCode.invalidConfig, _aiStrings.aiCloudStage);
+        return;
+      }
+      // The Local preset is never classified as external by resolveAiRoute.
+      // Keep that promise even if someone pastes a hosted URL into Local.
+      if (preset == AiProviderPreset.local &&
+          !isLoopbackAiUrl(route.activeBaseUrl)) {
+        _failAi(VlmErrorCode.invalidConfig, _aiStrings.aiLoopbackRequired);
+        return;
+      }
+      if (_aiUrlInvalid || !validateAiBaseUrl(route.activeBaseUrl)) {
+        _failAi(VlmErrorCode.invalidConfig, _aiStrings.aiUrlRequired);
+        return;
+      }
+      if (_aiModelInvalid || !validateAiModel(route.activeModel)) {
+        _failAi(VlmErrorCode.invalidConfig, _aiStrings.aiMetadataInvalid);
+        return;
+      }
+      if (ordered.isNotEmpty &&
+          !route.supportsVision &&
+          _settings.aiHybridEnabled &&
+          isCloudBackedLocalModel(_settings.aiLocalVisionModel)) {
+        _failAi(VlmErrorCode.invalidConfig, _aiStrings.aiOfflineRequired);
+        return;
+      }
+      if (ordered.isNotEmpty && !route.supportsVision && !route.canUseHybrid) {
+        _failAi(VlmErrorCode.visionNotSupported, _aiStrings.aiVisionRequired);
+        return;
+      }
+      if (groupNeedsExternalImagePrivacyNotice(targetGroup)) {
+        _failAi(VlmErrorCode.invalidConfig, _aiStrings.aiConsentRequired);
+        return;
+      }
+      final client = _vlmClient;
+      if (client == null) {
+        await _runDemoAiGeneration(
+          targetGroup: targetGroup,
+          languages: languages,
+          target: target,
+          targetPlatform: targetPlatform,
+          token: token,
+          delay: delay,
+          hybrid: ordered.isNotEmpty && route.canUseHybrid,
+          media: ordered,
+        );
+        return;
+      }
       final selectedFrames = VlmFrameSelector.select(targetGroup, ordered);
       // The AI adapter validates and attaches each clip's cached JPEGs once.
       final videos = selectedFrames.where((item) => item.isVideo);
@@ -3376,6 +3540,11 @@ class StudioViewModel extends ChangeNotifier {
       }
 
       _applyGeneratedDrafts(
+        media: ordered,
+        usage: result.usage,
+        brief: route.canUseHybrid && ordered.isNotEmpty
+            ? result.hybridSceneBrief
+            : null,
         snapshot: targetGroup,
         languages: languages,
         incomingDrafts: result.drafts,
@@ -3387,26 +3556,54 @@ class StudioViewModel extends ChangeNotifier {
       if (error.isCancelled || token.isCancelled) {
         _emitNotice(StudioNoticeKind.aiCancelled);
       } else {
-        _aiErrorMessage = error.messageSafe;
-        _emitNotice(StudioNoticeKind.aiFailed, arg1: error.messageSafe);
+        final l = _aiStrings;
+        final message = switch (error.code) {
+          VlmErrorCode.rateLimited =>
+            error.retryAfter == null
+                ? l.aiRateLimited
+                : l.aiRetryAfter(error.retryAfter!.inSeconds),
+          VlmErrorCode.insufficientCredits => l.aiCredits,
+          VlmErrorCode.visionNotSupported => l.aiVisionRequired,
+          VlmErrorCode.unauthorized => l.aiUnauthorized,
+          VlmErrorCode.unreachable => l.aiUnreachable,
+          VlmErrorCode.timeout => l.aiTimeout,
+          VlmErrorCode.invalidResponse ||
+          VlmErrorCode.emptyResponse => l.aiBadResponse,
+          VlmErrorCode.modelNotFound => l.aiModelMissing,
+          VlmErrorCode.httpError =>
+            error.statusCode == null
+                ? l.aiUnexpected
+                : l.aiHttpError(error.statusCode!),
+          VlmErrorCode.imagePrepFailed =>
+            error.messageSafe == 'video_keyframes_missing'
+                ? error.messageSafe
+                : l.aiPrepFailed,
+          VlmErrorCode.invalidConfig => l.aiConfig,
+          VlmErrorCode.cancelled => l.noticeAiCancelled,
+        };
+        _failAi(error.code, message, retryAfter: error.retryAfter);
       }
     } catch (_) {
       if (_disposed) return;
       if (token.isCancelled) {
         _emitNotice(StudioNoticeKind.aiCancelled);
       } else {
-        const safeMessage = 'AI generation failed';
+        final safeMessage = _aiStrings.aiUnexpected;
         _aiErrorMessage = safeMessage;
         _emitNotice(StudioNoticeKind.aiFailed, arg1: safeMessage);
       }
     } finally {
       _aiStage = AiGenerationStage.idle;
+      _aiActiveTarget = VlmGenerationTarget.allPlatforms;
+      _aiActivePlatform = null;
       _aiCancelToken = null;
       _aiActiveModel = '';
       _aiActiveGroupId = '';
       _aiActiveGroupTitle = '';
       _aiPrepDone = 0;
       _aiPrepTotal = 0;
+      _aiHybridStep = 0;
+      _aiHybridTotalSteps = 0;
       notifyListeners();
     }
   }
@@ -3439,7 +3636,9 @@ class StudioViewModel extends ChangeNotifier {
               await tempDir.delete(recursive: true);
             }
           }
-          return assetBytes;
+          // The packaged demo PNGs are 800 px wide. Never use an unresized
+          // fallback for an external vision request.
+          if (activeAiRoute.externalImageHost == null) return assetBytes;
         }
       } catch (_) {
         // Fall through to error handling below.
@@ -3481,130 +3680,192 @@ class StudioViewModel extends ChangeNotifier {
     required PlatformKind? targetPlatform,
     required CancelToken token,
     required Duration? delay,
+    required bool hybrid,
+    required List<MediaItem> media,
   }) async {
     _aiStage = AiGenerationStage.generating;
     _emitNotice(
       StudioNoticeKind.aiGenerating,
-      arg1: _settings.aiModel,
+      arg1: _aiActiveModel,
       stylePreset: targetGroup.stylePreset,
     );
-    notifyListeners();
-
-    try {
-      final effectiveDelay = delay ?? defaultAiDelay;
+    final effectiveDelay = delay ?? defaultAiDelay;
+    final steps = hybrid ? 2 : 1;
+    for (var step = 1; step <= steps; step++) {
+      if (hybrid) {
+        reportAiHybridStep(step, steps);
+      } else {
+        notifyListeners();
+      }
       if (effectiveDelay > Duration.zero) {
         await Future.any<void>([
-          Future<void>.delayed(effectiveDelay),
+          Future<void>.delayed(effectiveDelay ~/ steps),
           token.onCancel,
         ]);
       }
-      if (_disposed) return;
-      if (token.isCancelled) {
-        _emitNotice(StudioNoticeKind.aiCancelled);
-        return;
-      }
+      if (token.isCancelled || _disposed) break;
+    }
+    if (_disposed) return;
+    if (token.isCancelled) {
+      _emitNotice(StudioNoticeKind.aiCancelled);
+      return;
+    }
 
-      final currentIdx = _groups.indexWhere((g) => g.id == targetGroup.id);
-      if (currentIdx == -1) return;
-      final current = _groups[currentIdx];
-      final leadPhoto = coverPhotoOf(current);
-      final exifNote =
-          current.includeExifInAi && leadPhoto?.exif.cameraModel != null
-          ? ' (${leadPhoto!.exif.cameraModel})'
-          : '';
-      final cleanHint = current.contextHint.trim().replaceAll(
-        RegExp(r'\.$'),
-        '',
+    final currentIdx = _groups.indexWhere((g) => g.id == targetGroup.id);
+    if (currentIdx == -1) return;
+    final current = _groups[currentIdx];
+    final leadPhoto = coverPhotoOf(current);
+    final exifNote =
+        current.includeExifInAi && leadPhoto?.exif.cameraModel != null
+        ? ' (${leadPhoto!.exif.cameraModel})'
+        : '';
+    final cleanHint = current.contextHint.trim().replaceAll(RegExp(r'\.$'), '');
+    final hintPart = cleanHint.isNotEmpty ? ' — $cleanHint' : '';
+    String demoText(
+      PlatformKind platform,
+      String Function(AppLocalizations) build, {
+      bool tags = false,
+    }) {
+      final language = languages[platform]!;
+      return [language.primaryLanguage, ?language.secondaryLanguage]
+          .map(
+            (code) => build(
+              lookupAppLocalizations(Locale(code == 'ru' ? 'ru' : 'en')),
+            ),
+          )
+          .join(tags ? ' ' : language.bilingualSeparator);
+    }
+
+    String style(AppLocalizations l) => switch (current.stylePreset) {
+      CaptionStylePreset.editorial => l.styleEditorial,
+      CaptionStylePreset.minimal => l.styleMinimal,
+      CaptionStylePreset.storytelling => l.styleStorytelling,
+      CaptionStylePreset.photojournalism => l.stylePhotojournalism,
+      CaptionStylePreset.custom => l.styleCustom,
+    };
+
+    final tgDraft =
+        current.drafts[PlatformKind.telegram] ??
+        PlatformDraft(platform: PlatformKind.telegram, enabled: true);
+    final igDraft =
+        current.drafts[PlatformKind.instagram] ??
+        PlatformDraft(platform: PlatformKind.instagram);
+    final pinDraft =
+        current.drafts[PlatformKind.pinterest] ??
+        PlatformDraft(
+          platform: PlatformKind.pinterest,
+          boardId: boardsForGroup(current).firstOrNull?.id,
+        );
+
+    final demoDrafts = <PlatformKind, PlatformDraft>{};
+    if (target == VlmGenerationTarget.allPlatforms ||
+        (target == VlmGenerationTarget.singlePlatform &&
+            targetPlatform == PlatformKind.telegram)) {
+      demoDrafts[PlatformKind.telegram] = tgDraft.copyWith(
+        caption: demoText(PlatformKind.telegram, (l) {
+          final originals =
+              current.tgAttachOriginals && current.mediaIds.isNotEmpty
+              ? ' ${l.aiDemoOriginals}'
+              : '';
+          return '[${style(l)}] ${l.aiDemoTelegram(current.title)}$hintPart.$exifNote$originals';
+        }),
       );
-      final hintPart = cleanHint.isNotEmpty ? ' — $cleanHint' : '';
-      final styleLabel = _presetEnglishName(current.stylePreset);
-      final origPart = current.tgAttachOriginals && current.mediaIds.isNotEmpty
-          ? ' Originals attached below in comments.'
-          : '';
-      final rawSeed = current.paletteSeed ?? 'studio';
-      final seedTag = rawSeed.startsWith('#') ? 'studio' : rawSeed;
-
-      final tgDraft =
-          current.drafts[PlatformKind.telegram] ??
-          PlatformDraft(platform: PlatformKind.telegram, enabled: true);
-      final igDraft =
-          current.drafts[PlatformKind.instagram] ??
-          PlatformDraft(platform: PlatformKind.instagram);
-      final pinDraft =
-          current.drafts[PlatformKind.pinterest] ??
-          PlatformDraft(
-            platform: PlatformKind.pinterest,
-            boardId: boardsForGroup(current).firstOrNull?.id,
-          );
-
-      final demoDrafts = <PlatformKind, PlatformDraft>{};
+    }
+    if (current.mediaIds.isNotEmpty) {
       if (target == VlmGenerationTarget.allPlatforms ||
           (target == VlmGenerationTarget.singlePlatform &&
-              targetPlatform == PlatformKind.telegram)) {
-        demoDrafts[PlatformKind.telegram] = tgDraft.copyWith(
-          caption: '[$styleLabel] ${current.title}$hintPart.$exifNote$origPart',
+              targetPlatform == PlatformKind.instagram) ||
+          (target == VlmGenerationTarget.hashtagsOnly &&
+              (targetPlatform == null ||
+                  targetPlatform == PlatformKind.instagram))) {
+        demoDrafts[PlatformKind.instagram] = igDraft.copyWith(
+          caption: target == VlmGenerationTarget.hashtagsOnly
+              ? igDraft.caption
+              : demoText(
+                  PlatformKind.instagram,
+                  (l) => '${current.title}$hintPart. ${l.aiDemoInstagram}',
+                ),
+          hashtags: <String>[
+            '#finepost',
+            ...parseHashtags(
+              demoText(
+                PlatformKind.instagram,
+                (l) => l.aiDemoIgTags,
+                tags: true,
+              ),
+            ),
+          ],
         );
       }
-      if (current.mediaIds.isNotEmpty) {
-        if (target == VlmGenerationTarget.allPlatforms ||
-            (target == VlmGenerationTarget.singlePlatform &&
-                targetPlatform == PlatformKind.instagram) ||
-            (target == VlmGenerationTarget.hashtagsOnly &&
-                (targetPlatform == null ||
-                    targetPlatform == PlatformKind.instagram))) {
-          demoDrafts[PlatformKind.instagram] = igDraft.copyWith(
-            caption: target == VlmGenerationTarget.hashtagsOnly
-                ? igDraft.caption
-                : '${current.title}: quiet textures and natural color$hintPart. Swipe through the full set.',
-            hashtags: <String>[
-              '#finepost',
-              '#${seedTag}tones',
-              '#editorialphoto',
-              '#35mmframe',
-              '#colorgrade',
-            ],
-          );
-        }
-        if (target == VlmGenerationTarget.allPlatforms ||
-            (target == VlmGenerationTarget.singlePlatform &&
-                targetPlatform == PlatformKind.pinterest) ||
-            (target == VlmGenerationTarget.hashtagsOnly &&
-                (targetPlatform == null ||
-                    targetPlatform == PlatformKind.pinterest))) {
-          demoDrafts[PlatformKind.pinterest] = pinDraft.copyWith(
-            title: target == VlmGenerationTarget.hashtagsOnly
-                ? pinDraft.title
-                : '${current.title} — Editorial Photo Series',
-            caption: target == VlmGenerationTarget.hashtagsOnly
-                ? pinDraft.caption
-                : 'Curated ${styleLabel.toLowerCase()} photography set: ${current.title.toLowerCase()}$hintPart.',
-            hashtags: <String>[
-              '#${seedTag}aesthetic',
-              '#fineartphoto',
-              '#editorialset',
-            ],
-          );
-        }
+      if (target == VlmGenerationTarget.allPlatforms ||
+          (target == VlmGenerationTarget.singlePlatform &&
+              targetPlatform == PlatformKind.pinterest) ||
+          (target == VlmGenerationTarget.hashtagsOnly &&
+              (targetPlatform == null ||
+                  targetPlatform == PlatformKind.pinterest))) {
+        demoDrafts[PlatformKind.pinterest] = pinDraft.copyWith(
+          title: target == VlmGenerationTarget.hashtagsOnly
+              ? pinDraft.title
+              : demoText(
+                  PlatformKind.pinterest,
+                  (l) => '${current.title} — ${l.aiDemoPinTitle}',
+                ),
+          caption: target == VlmGenerationTarget.hashtagsOnly
+              ? pinDraft.caption
+              : demoText(
+                  PlatformKind.pinterest,
+                  (l) =>
+                      '${l.aiDemoPin} · ${style(l)} — ${current.title}$hintPart.',
+                ),
+          hashtags: <String>[
+            ...parseHashtags(
+              demoText(
+                PlatformKind.pinterest,
+                (l) => l.aiDemoPinTags,
+                tags: true,
+              ),
+            ),
+          ],
+        );
       }
-
-      _applyGeneratedDrafts(
-        snapshot: targetGroup,
-        languages: languages,
-        incomingDrafts: demoDrafts,
-        target: target,
-        targetPlatform: targetPlatform,
-      );
-    } finally {
-      _aiStage = AiGenerationStage.idle;
-      _aiCancelToken = null;
-      _aiActiveModel = '';
-      _aiActiveGroupId = '';
-      _aiActiveGroupTitle = '';
-      notifyListeners();
     }
+
+    final prompt = current.mediaIds.isEmpty
+        ? 184
+        : hybrid
+        ? 286
+        : 645;
+    final completion = switch (target) {
+      VlmGenerationTarget.allPlatforms => 218,
+      VlmGenerationTarget.singlePlatform => 91,
+      VlmGenerationTarget.hashtagsOnly => 32,
+    };
+    final usage = AiUsageMetrics(
+      promptTokens: prompt,
+      completionTokens: completion,
+      totalTokens: prompt + completion,
+      localVisionTokens: hybrid ? 472 : 0,
+      durationMs: effectiveDelay.inMilliseconds,
+      providerPreset: _settings.aiProviderPreset,
+      modelUsed: _aiActiveModel,
+      usedHybridPipeline: hybrid,
+    );
+    _applyGeneratedDrafts(
+      media: media,
+      usage: usage,
+      brief: hybrid ? _aiStrings.aiDemoBrief(current.title) : null,
+      snapshot: targetGroup,
+      languages: languages,
+      incomingDrafts: demoDrafts,
+      target: target,
+      targetPlatform: targetPlatform,
+    );
   }
 
   void _applyGeneratedDrafts({
+    required List<MediaItem> media,
+    required AiUsageMetrics? usage,
+    required String? brief,
     required PostGroup snapshot,
     required Map<PlatformKind, PlatformLanguageConfig> languages,
     required Map<PlatformKind, PlatformDraft> incomingDrafts,
@@ -3615,7 +3876,10 @@ class StudioViewModel extends ChangeNotifier {
     if (idx == -1) return;
     final current = _groups[idx];
     // Discard stale results if photos in this group changed while AI ran.
-    if (!listEquals(_dispatchGroup(current).mediaIds, snapshot.mediaIds)) {
+    final dispatch = _dispatchGroup(current);
+    if (dispatch.coverMediaId != snapshot.coverMediaId ||
+        !listEquals(dispatch.mediaIds, snapshot.mediaIds) ||
+        !listEquals(orderedPhotosOf(dispatch), media)) {
       return;
     }
 
@@ -3682,6 +3946,13 @@ class StudioViewModel extends ChangeNotifier {
 
     if (!changedAny) return;
     _replaceGroup(current.copyWith(drafts: merged));
+    _lastGeneration = (
+      groupId: snapshot.id,
+      cover: snapshot.coverMediaId,
+      media: media,
+      usage: usage,
+      brief: brief,
+    );
     switch (target) {
       case VlmGenerationTarget.allPlatforms:
         _emitNotice(StudioNoticeKind.aiUpdated);
@@ -4264,21 +4535,20 @@ class StudioViewModel extends ChangeNotifier {
   }
 
   void _updateSettings(AppSettings next, [ConnectionServiceKind? service]) {
+    final providerChanged = next.aiProviderPreset != _settings.aiProviderPreset;
+    if (providerChanged) {
+      _aiUrlInvalid = _aiModelInvalid = false;
+    }
     if (next == _settings) return;
-    // Reject pasted credentials before a URL or model ID reaches state or notices.
-    for (final url in [next.aiBaseUrl, next.r2PublicBaseUrl]) {
-      final uri = Uri.tryParse(url);
-      if (uri == null ||
-          uri.userInfo.isNotEmpty ||
-          uri.hasQuery ||
-          uri.hasFragment) {
-        _persistenceError();
-        return;
-      }
+    final uri = Uri.tryParse(next.r2PublicBaseUrl);
+    if (uri == null ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      _persistenceError();
+      return;
     }
     for (final value in [
-      next.aiBaseUrl,
-      next.aiModel,
       next.telegramChannelId,
       next.telegramDiscussionGroupId,
       next.instagramUserId,
@@ -4321,19 +4591,136 @@ class StudioViewModel extends ChangeNotifier {
   void setPinterestDefaultAllPhotos(bool value) =>
       _updateSettings(_settings.copyWith(pinterestDefaultAllPhotos: value));
 
-  void setAiBaseUrl(String url) => _updateSettings(
-    _settings.copyWith(aiBaseUrl: url),
+  // A legacy settings row can predate validation or the matching Vault key.
+  void _removeAiCredentialConflicts() {
+    String clean(String value) =>
+        _fingerprints.containsSecret(value) ||
+            (value.contains('%') &&
+                validateAiBaseUrl(value) &&
+                _fingerprints.containsSecret(Uri.decodeComponent(value)))
+        ? ''
+        : value;
+    final s = _settings;
+    final next = s.copyWith(
+      aiBaseUrl: clean(s.aiBaseUrl),
+      customAiBaseUrl: clean(s.customAiBaseUrl),
+      aiModel: clean(s.aiModel),
+      openRouterModel: clean(s.openRouterModel),
+      customAiModel: clean(s.customAiModel),
+      aiLocalVisionModel: clean(s.aiLocalVisionModel),
+    );
+    if (next != s) {
+      _settings = next;
+      _invalidateConnection(ConnectionServiceKind.ai);
+      _persistSettings();
+    }
+  }
+
+  bool _acceptAiInput(String value, {bool url = false}) {
+    final valid =
+        (value.isEmpty ||
+            (url ? validateAiBaseUrl(value) : validateAiModel(value))) &&
+        !SecretKeys.isSecretKey(value) &&
+        !_fingerprints.containsSecret(value) &&
+        (!url ||
+            !value.contains('%') ||
+            !_fingerprints.containsSecret(Uri.decodeComponent(value)));
+    final previous = url ? _aiUrlInvalid : _aiModelInvalid;
+    if (url) {
+      _aiUrlInvalid = !valid;
+    } else {
+      _aiModelInvalid = !valid;
+    }
+    if (!valid) {
+      _invalidateConnection(ConnectionServiceKind.ai);
+      notifyListeners();
+    } else if (previous) {
+      notifyListeners();
+    }
+    return valid;
+  }
+
+  void setAiBaseUrl(String url) {
+    if (_acceptAiInput(url, url: true)) {
+      _updateSettings(
+        _settings.copyWith(aiBaseUrl: url),
+        ConnectionServiceKind.ai,
+      );
+    }
+  }
+
+  // These options change generation, but the model list belongs to the
+  // endpoint and credentials and is still valid.
+  void _updateAiOptions(AppSettings next) {
+    if (next == _settings) return;
+    _aiCancelToken?.cancel();
+    _lastGeneration = null;
+    _resetAiError();
+    _updateSettings(next);
+  }
+
+  void setAiModel(String model) {
+    if (_acceptAiInput(model) && model.isNotEmpty) {
+      _updateAiOptions(_settings.copyWith(aiModel: model));
+    }
+  }
+
+  void setAiProviderPreset(AiProviderPreset preset) => _updateSettings(
+    _settings.copyWith(aiProviderPreset: preset),
     ConnectionServiceKind.ai,
   );
 
-  void setAiModel(String model) {
-    final id = model.trim();
-    if (id.isNotEmpty && id != _settings.aiModel) {
-      _aiCancelToken?.cancel();
-      _aiErrorMessage = null;
-      _updateSettings(_settings.copyWith(aiModel: id));
+  void applyLocalAiServerPreset(String baseUrl) {
+    if (_acceptAiInput(baseUrl, url: true)) {
+      _updateSettings(
+        _settings.copyWith(
+          aiProviderPreset: AiProviderPreset.local,
+          aiBaseUrl: baseUrl,
+        ),
+        ConnectionServiceKind.ai,
+      );
     }
   }
+
+  void setOpenRouterModel(String model) {
+    if (_acceptAiInput(model) && model.isNotEmpty) {
+      _updateAiOptions(_settings.copyWith(openRouterModel: model));
+    }
+  }
+
+  void setOpenRouterCustomSupportsVision(bool value) => _updateAiOptions(
+    _settings.copyWith(openRouterCustomSupportsVision: value),
+  );
+
+  void setCustomAiBaseUrl(String url) {
+    if (_acceptAiInput(url, url: true)) {
+      _updateSettings(
+        _settings.copyWith(customAiBaseUrl: url),
+        ConnectionServiceKind.ai,
+      );
+    }
+  }
+
+  void setCustomAiModel(String model) {
+    if (_acceptAiInput(model)) {
+      _updateAiOptions(_settings.copyWith(customAiModel: model));
+    }
+  }
+
+  void setCustomAiSupportsVision(bool value) =>
+      _updateAiOptions(_settings.copyWith(customAiSupportsVision: value));
+
+  void setAiHybridEnabled(bool value) =>
+      _updateAiOptions(_settings.copyWith(aiHybridEnabled: value));
+
+  void setAiLocalVisionModel(String model) {
+    if (_acceptAiInput(model)) {
+      _updateAiOptions(_settings.copyWith(aiLocalVisionModel: model));
+    }
+  }
+
+  void setAiCloudImagePrivacyAccepted(bool value) =>
+      _updateAiOptions(_settings.copyWith(aiCloudImagePrivacyAccepted: value));
 
   void setTelegramConfig({String? channelId, String? discussionGroupId}) {
     _checkMetadata([?channelId, ?discussionGroupId]);
@@ -4436,11 +4823,15 @@ class StudioViewModel extends ChangeNotifier {
 
   void _invalidateConnection(ConnectionServiceKind service) {
     _connectionResults.remove(service);
-    if (_testingServices.contains(service)) _invalidatedTests.add(service);
     if (service == ConnectionServiceKind.ai) {
+      _aiProbeRevision++;
+      _lastGeneration = null;
+      _testingServices.remove(service);
       _aiCancelToken?.cancel();
       _discoveredAiModels = const [];
-      _aiErrorMessage = null;
+      _resetAiError();
+    } else if (_testingServices.contains(service)) {
+      _invalidatedTests.add(service);
     }
   }
 
@@ -4581,6 +4972,7 @@ class StudioViewModel extends ChangeNotifier {
         await vault.delete(key);
         _savedSecretKeys.remove(key);
       } else {
+        _fingerprints.remember(value);
         await vault.write(key, value);
         _savedSecretKeys.add(key);
       }
@@ -4621,17 +5013,56 @@ class StudioViewModel extends ChangeNotifier {
     if (platform != null && account == null) return Future.value(false);
     final service = platform != null
         ? _serviceFor(platform)
-        : key == SecretKeys.aiApiKey
+        : key == SecretKeys.aiApiKey ||
+              key == SecretKeys.openRouterApiKey ||
+              key == SecretKeys.customAiApiKey
         ? ConnectionServiceKind.ai
         : ConnectionServiceKind.staging;
-    final legacyKey = _legacyKey(key);
+    // Only account-scoped keys need conversion. AI provider keys are already
+    // canonical and must never collapse to the Local key.
+    final legacyKey = legacy ? key : _legacyKey(key);
+    final marker = SecretKeys.aiOriginKey(key);
+    final origin = marker == null ? null : _keyOrigin(_settings, key);
+    if (value != null && marker != null && (origin!.isEmpty || _aiUrlInvalid)) {
+      return Future.value(false);
+    }
+    if (value != null) {
+      _fingerprints.remember(value);
+      _removeAiCredentialConflicts();
+    }
+    if (service == ConnectionServiceKind.ai) {
+      _invalidateConnection(service);
+      notifyListeners();
+    }
     return _queueVault(() async {
       if (_disposed ||
           (account != null && !_accounts.containsKey(account.id))) {
         return false;
       }
       try {
+        if (marker != null && value != null) {
+          final binding = _binding(origin!, value);
+          await _secretVault!.write(marker, binding);
+          _aiOrigins.remove(key);
+          if (await _secretVault!.read(marker).timeout(_vaultReadTimeout) !=
+              binding) {
+            _persistenceError();
+            return false;
+          }
+        }
         await _writeCredential(legacyKey, account, value);
+        if (marker != null) {
+          if (value == null) {
+            _aiOrigins.remove(key);
+            await _secretVault!.delete(marker);
+          } else {
+            _aiOrigins[key] = origin;
+          }
+          if (origin != _keyOrigin(_settings, key)) {
+            if (!_disposed) notifyListeners();
+            return false;
+          }
+        }
         // Only an explicit clear may remove an unmigrated credential.
         if (value == null &&
             account != null &&
@@ -4690,13 +5121,48 @@ class StudioViewModel extends ChangeNotifier {
   Future<String> _secret(String key) async =>
       await _secretVault?.read(key) ?? '';
 
-  Future<ConnectionCheckResult> testAiConnection() => _testConnection(
-    ConnectionServiceKind.ai,
-    (tester, settings) async => tester.testAi(
-      baseUrl: settings.aiBaseUrl,
-      apiKey: await _secretVault?.read(SecretKeys.aiApiKey),
-    ),
-  );
+  Future<ConnectionCheckResult> testAiConnection() {
+    final revision = _aiProbeRevision;
+    return _testConnection(ConnectionServiceKind.ai, (tester, settings) async {
+      final preset = settings.aiProviderPreset;
+      final baseUrl = activeAiRoute.activeBaseUrl;
+      final key = SecretKeys.aiApiKeyFor(preset);
+      if (key == null || _aiUrlInvalid || !validateAiBaseUrl(baseUrl)) {
+        return ConnectionCheckResult(
+          ok: false,
+          messageSafe: '',
+          metadata: {
+            'errorCode': key == null
+                ? 'cloudUnavailable'
+                : preset == AiProviderPreset.local && !_aiUrlInvalid
+                ? 'localRequired'
+                : 'invalidUrl',
+          },
+        );
+      }
+      final String credential;
+      try {
+        credential = await readAiCredential(
+          settings,
+          key,
+          _secret,
+        ).timeout(_vaultReadTimeout);
+      } on TimeoutException {
+        return ConnectionCheckResult(
+          ok: false,
+          messageSafe: '',
+          metadata: const {'errorCode': 'timeout'},
+        );
+      }
+      if (_disposed || revision != _aiProbeRevision) {
+        return ConnectionCheckResult(ok: false, messageSafe: '');
+      }
+      final apiKey = credential.isEmpty ? null : credential;
+      return tester is AiProviderConnectionTester
+          ? tester.testAi(baseUrl: baseUrl, apiKey: apiKey, preset: preset)
+          : tester.testAi(baseUrl: baseUrl, apiKey: apiKey);
+    });
+  }
 
   bool isTestingAccount(String targetKey) =>
       _testingAccounts.contains(targetKey);
@@ -4895,7 +5361,8 @@ class StudioViewModel extends ChangeNotifier {
   ) async {
     final failure = ConnectionCheckResult(ok: false, messageSafe: '');
     if (_disposed || !_testingServices.add(service)) return failure;
-    _connectionResults.remove(service);
+    final revision = _aiProbeRevision;
+    if (service != ConnectionServiceKind.ai) _connectionResults.remove(service);
     notifyListeners();
     final tester = _connectionTester;
     final startGen = secretGeneration(service);
@@ -4906,6 +5373,9 @@ class StudioViewModel extends ChangeNotifier {
       // Exceptions can contain authorization headers, arguments or full URLs.
       result = failure;
     }
+    if (service == ConnectionServiceKind.ai && revision != _aiProbeRevision) {
+      return failure;
+    }
     _testingServices.remove(service);
     if (_disposed) return result;
     if (_invalidatedTests.remove(service) ||
@@ -4913,9 +5383,24 @@ class StudioViewModel extends ChangeNotifier {
       notifyListeners();
       return failure;
     }
+    final previousVision = service == ConnectionServiceKind.ai
+        ? activeAiRoute.supportsVision
+        : null;
     _connectionResults[service] = result;
     if (service == ConnectionServiceKind.ai) {
-      _discoveredAiModels = result.ok ? result.discoveredModels : const [];
+      if (_settings.aiProviderPreset == AiProviderPreset.openRouter &&
+          activeAiRoute.supportsVision != previousVision) {
+        _aiCancelToken?.cancel();
+        _lastGeneration = null;
+      }
+      _discoveredAiModels = result.ok
+          ? result.discoveredModels
+                .where(
+                  (id) =>
+                      validateAiModel(id) && !_fingerprints.containsSecret(id),
+                )
+                .toList()
+          : const [];
     }
     _emitNotice(
       result.ok
@@ -5140,15 +5625,6 @@ class StudioViewModel extends ChangeNotifier {
       pinterestAllPhotos: pinterestAllPhotos,
     ),
   });
-
-  static String _presetEnglishName(CaptionStylePreset preset) =>
-      switch (preset) {
-        CaptionStylePreset.editorial => 'Editorial',
-        CaptionStylePreset.minimal => 'Minimal',
-        CaptionStylePreset.storytelling => 'Storytelling',
-        CaptionStylePreset.photojournalism => 'Photojournalism',
-        CaptionStylePreset.custom => 'Custom',
-      };
 
   void _seedDemoData() {
     _demoAccounts = true;

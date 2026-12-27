@@ -19,7 +19,7 @@ void main() {
   test(
     'scoped keys are platform-specific and recognized alongside legacy keys',
     () {
-      expect(SecretKeys.all, hasLength(10));
+      expect(SecretKeys.all, hasLength(12));
       expect(SecretKeys.all.every(SecretKeys.isSecretKey), isTrue);
       for (final id in ['a', 'User_1-A', 'a' * 64]) {
         final expected = {
@@ -44,6 +44,27 @@ void main() {
       }
     },
   );
+
+  test('BYOK credentials have separate vault slots and Cloud has none', () {
+    expect(SecretKeys.aiApiKeyFor(AiProviderPreset.local), 'ai.api_key');
+    expect(
+      SecretKeys.aiApiKeyFor(AiProviderPreset.openRouter),
+      'ai.openrouter.api_key',
+    );
+    expect(
+      SecretKeys.aiApiKeyFor(AiProviderPreset.custom),
+      'ai.custom.api_key',
+    );
+    expect(SecretKeys.aiApiKeyFor(AiProviderPreset.finePostCloud), isNull);
+    for (final key in [
+      SecretKeys.aiApiKey,
+      SecretKeys.openRouterApiKey,
+      SecretKeys.customAiApiKey,
+    ]) {
+      expect(SecretKeys.all, contains(key));
+      expect(SecretKeys.isSecretKey(key), isTrue);
+    }
+  });
 
   test('Instagram token slots are isolated by account and login mode', () {
     const login = InstagramAuthMode.instagramLogin;

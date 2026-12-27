@@ -9,7 +9,7 @@ import 'package:finepost_platforms/finepost_platforms.dart';
 typedef _Json = Map<String, dynamic>;
 
 /// Read-only probes. A successful check does not imply publish permissions.
-final class LiveServiceConnectionTester implements ServiceConnectionTester {
+final class LiveServiceConnectionTester implements AiProviderConnectionTester {
   LiveServiceConnectionTester({
     this.timeout = const Duration(seconds: 8),
     Uri? telegramApiBase,
@@ -45,10 +45,12 @@ final class LiveServiceConnectionTester implements ServiceConnectionTester {
   Future<ConnectionCheckResult> testAi({
     required String baseUrl,
     String? apiKey,
+    AiProviderPreset preset = AiProviderPreset.local,
   }) async {
     final client = OpenAiCompatibleVlmClient(
       baseUrl: baseUrl,
       model: '',
+      preset: preset,
       apiKey: apiKey,
       probeTimeout: timeout,
     );

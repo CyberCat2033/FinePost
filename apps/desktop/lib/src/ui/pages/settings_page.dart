@@ -8,7 +8,9 @@ import 'package:flutter/services.dart';
 import '../../state/studio_view_model.dart';
 import '../../update/app_update_controller.dart';
 import '../../update/app_update_view.dart';
+import '../ai_engine_controls.dart';
 import '../l10n_helpers.dart';
+import '../settings_fields.dart';
 import '../studio/caption_language_pills.dart';
 import '../studio/media_tool_controls.dart';
 
@@ -314,39 +316,7 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _dropdown<T extends Object>(
-    String id,
-    T? value,
-    Map<T, String> labels,
-    ValueChanged<T> onChanged, {
-    String? label,
-  }) => InputDecorator(
-    decoration: InputDecoration(labelText: label),
-    child: DropdownButtonHideUnderline(
-      child: DropdownButton<T>(
-        key: Key(id),
-        value: value,
-        isExpanded: true,
-        isDense: true,
-        onChanged: (next) {
-          if (next != null) onChanged(next);
-        },
-        items: [
-          for (final entry in labels.entries)
-            DropdownMenuItem<T>(
-              value: entry.key,
-              child: Text(
-                entry.value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
-
-  Widget _secret(String id, String key, String label) => _SecretVaultField(
+  Widget _secret(String id, String key, String label) => SecretVaultField(
     key: ValueKey(key),
     vm: vm,
     id: id,
@@ -356,60 +326,19 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _ai() {
     final l = context.l10n;
-    final settings = vm.settings;
-    final custom = _controllers.putIfAbsent(
-      'settings_ai_custom_model',
-      TextEditingController.new,
-    );
-    void submit(String value) {
-      if (value.trim().isEmpty) return;
-      vm.setAiModel(value);
-      custom.clear();
-    }
-
     return _card(l.settingsAiTitle, [
-      _input(
-        'settings_ai_url',
-        l.settingsAiUrlLabel,
-        settings.aiBaseUrl,
-        vm.setAiBaseUrl,
+      AiEngineControls(viewModel: vm),
+      SwitchListTile(
+        key: const Key('settings_ai_image_consent'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(l.aiConsentSwitch),
+        subtitle: Text(l.aiConsentHint),
+        value: vm.settings.aiCloudImagePrivacyAccepted,
+        onChanged: vm.setAiCloudImagePrivacyAccepted,
       ),
-      _dropdown<String>(
-        'settings_ai_model',
-        settings.aiModel.isEmpty ? null : settings.aiModel,
-        {
-          for (final id in vm.selectableAiModels)
-            id: switch (id) {
-              'gemma4:e4b' => l.settingsAiModelGemma4b,
-              'gemma4:e2b' => l.settingsAiModelGemma2b,
-              'qwen3-vl:4b' => l.settingsAiModelQwen4b,
-              _ => id,
-            },
-        },
-        vm.setAiModel,
-        label: l.settingsAiModelLabel,
-      ),
-      TextField(
-        key: const Key('settings_ai_custom_model'),
-        controller: custom,
-        decoration: InputDecoration(
-          isDense: true,
-          labelText: l.settingsAiCustomModelHint,
-          suffixIcon: IconButton(
-            tooltip: l.actionSave,
-            icon: const Icon(Icons.check_rounded),
-            onPressed: () => submit(custom.text),
-          ),
-        ),
-        onSubmitted: submit,
-      ),
-      _secret(
-        'secret_ai_api_key',
-        SecretKeys.aiApiKey,
-        l.settingsAiApiKeyLabel,
-      ),
-      _check(ConnectionServiceKind.ai, vm.testAiConnection),
-      _note(l.settingsAiFootNote),
+      const Divider(),
+      Text(l.captionDefaults, style: context.textTheme.titleSmall),
+      CaptionLanguageSelector(viewModel: vm, defaults: true),
     ]);
   }
 
@@ -583,9 +512,6 @@ class _SettingsPageState extends State<SettingsPage> {
         onChanged: vm.setDefaultWatermark,
       ),
       const Divider(),
-      Text(l.captionDefaults, style: heading),
-      CaptionLanguagePills(viewModel: vm, defaults: true),
-      const Divider(),
       Text(l.cullDefaults, style: heading),
       CullingThresholds(viewModel: vm),
     ], key: const Key('settings_media_tools'));
@@ -595,7 +521,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final l = context.l10n;
     final s = vm.settings;
     return _card(l.settingsStagingTitle, [
-      _dropdown<StagingProviderKind>(
+      settingsDropdown<StagingProviderKind>(
         'settings_staging_provider',
         s.stagingProvider,
         {
@@ -673,7 +599,8 @@ class _SettingsPageState extends State<SettingsPage> {
         : vm.hasAccountSecret(account.platform, account.id, key: key);
     final mode = account?.instagramAuthMode ?? s.instagramAuthMode;
     final configured = switch (service) {
-      ConnectionServiceKind.ai => s.aiBaseUrl.trim().isNotEmpty,
+      ConnectionServiceKind.ai =>
+        vm.activeAiRoute.activeBaseUrl.trim().isNotEmpty,
       ConnectionServiceKind.telegram => saved(SecretKeys.telegramBotToken),
       ConnectionServiceKind.instagram =>
         saved(SecretKeys.instagramTokenFor(mode)) &&
@@ -750,136 +677,6 @@ class _SettingsPageState extends State<SettingsPage> {
             liveRegion: true,
             child: _note(formatConnectionMessage(l, result)),
           ),
-      ],
-    );
-  }
-}
-
-class _SecretVaultField extends StatefulWidget {
-  const _SecretVaultField({
-    super.key,
-    required this.vm,
-    required this.id,
-    required this.secretKey,
-    required this.label,
-    this.hasSaved,
-    this.firstSaveKey,
-  });
-
-  final StudioViewModel vm;
-  final String id;
-  final String secretKey;
-  final bool? hasSaved;
-  final String? firstSaveKey;
-  final String label;
-
-  @override
-  State<_SecretVaultField> createState() => _SecretVaultFieldState();
-}
-
-class _SecretVaultFieldState extends State<_SecretVaultField> {
-  final _controller = TextEditingController();
-  bool _obscure = true;
-  bool _busy = false;
-  int _revision = 0;
-
-  @override
-  void didUpdateWidget(_SecretVaultField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.secretKey != widget.secretKey) {
-      _revision++;
-      _controller.clear();
-      _obscure = true;
-      _busy = false;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _update({bool clear = false}) async {
-    if (_busy || (!clear && _controller.text.trim().isEmpty)) return;
-    setState(() {
-      _busy = true;
-      _obscure = true;
-    });
-    final revision = _revision;
-    final ok = clear
-        ? await widget.vm.clearSecret(widget.secretKey)
-        : await widget.vm.saveSecret(
-            widget.firstSaveKey ?? widget.secretKey,
-            _controller.text,
-          );
-    if (!mounted || revision != _revision) return;
-    if (ok) _controller.clear();
-    setState(() => _busy = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final saved = widget.hasSaved ?? widget.vm.hasSecret(widget.secretKey);
-    return Column(
-      spacing: 6,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Discard the previous field's undo history as well as its text.
-        KeyedSubtree(
-          key: ValueKey(widget.secretKey),
-          child: TextField(
-            key: Key(widget.id),
-            controller: _controller,
-            enabled: !_busy,
-            obscureText: _obscure,
-            autocorrect: false,
-            enableSuggestions: false,
-            enableIMEPersonalizedLearning: false,
-            onSubmitted: (_) => _update(),
-            decoration: InputDecoration(
-              labelText: widget.label,
-              hintText: saved ? l.settingsSecretPlaceholderSaved : null,
-              suffixIcon: IconButton(
-                tooltip: _obscure ? l.actionShowSecret : l.actionHideSecret,
-                icon: Icon(
-                  _obscure
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                ),
-                onPressed: _busy
-                    ? null
-                    : () => setState(() => _obscure = !_obscure),
-              ),
-            ),
-          ),
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            FpStatusBadge(
-              label: saved ? l.settingsSecretSaved : l.settingsSecretNotSet,
-              tone: saved ? FpStatusTone.ok : FpStatusTone.neutral,
-            ),
-            ValueListenableBuilder(
-              valueListenable: _controller,
-              builder: (context, value, _) => FilledButton.tonal(
-                key: Key('btn_save_${widget.id}'),
-                onPressed: _busy || value.text.trim().isEmpty ? null : _update,
-                child: Text(l.actionSave),
-              ),
-            ),
-            if (saved)
-              TextButton(
-                key: Key('btn_clear_${widget.id}'),
-                onPressed: _busy ? null : () => _update(clear: true),
-                child: Text(l.actionClear),
-              ),
-          ],
-        ),
       ],
     );
   }

@@ -159,6 +159,44 @@ String? _instagramError(AppLocalizations l, String? code) => switch (code) {
   _ => null,
 };
 
+String aiConnectionMessage(AppLocalizations l, ConnectionCheckResult result) {
+  if (result.ok) {
+    return l.aiModelsAvailable(result.discoveredModels.toSet().length);
+  }
+  final status = int.tryParse(result.metadata['statusCode'] ?? '');
+  final retry = int.tryParse(result.metadata['retryAfterSeconds'] ?? '');
+  return switch (result.metadata['errorCode']) {
+    'rateLimited' => retry == null ? l.aiRateLimited : l.aiRetryAfter(retry),
+    'insufficientCredits' => l.aiCredits,
+    'unauthorized' => l.aiUnauthorized,
+    'invalidResponse' => l.aiBadResponse,
+    'tls' => l.aiTlsFailed,
+    'unreachable' => l.aiUnreachable,
+    'timeout' => l.aiTimeout,
+    'invalidUrl' => l.aiUrlRequired,
+    'localRequired' => l.aiLoopbackRequired,
+    'cloudUnavailable' => l.aiCloudStage,
+    'missingKey' => l.aiKeyRequired,
+    'modelNotFound' => l.aiModelMissing,
+    _ => status == null ? l.aiConfig : l.aiHttpError(status),
+  };
+}
+
+String aiUsageSummary(
+  AppLocalizations l,
+  AiUsageMetrics usage, {
+  required bool demo,
+}) => [
+  if (demo) l.aiDemo,
+  if (usage.modelUsed.isNotEmpty) usage.modelUsed,
+  if (usage.totalTokens > 0)
+    l.aiUsage(usage.totalTokens, usage.promptTokens, usage.completionTokens)
+  else
+    l.aiUsageMissing,
+  if (usage.localVisionTokens > 0) l.aiLocalTokens(usage.localVisionTokens),
+  if (usage.durationMs > 0) l.aiElapsed(usage.durationMs),
+].join(' · ');
+
 String formatConnectionMessage(
   AppLocalizations l,
   ConnectionCheckResult result,

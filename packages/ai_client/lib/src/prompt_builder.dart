@@ -7,6 +7,40 @@ import 'video_frames.dart';
 enum ResponseFormatMode { jsonSchema, jsonObject, none }
 
 abstract final class VlmPromptBuilder {
+  static Map<String, Object?> buildSceneRequest({
+    required String model,
+    required List<List<int>> images,
+  }) => {
+    'model': model,
+    'temperature': 0.1,
+    'stream': false,
+    'messages': [
+      {
+        'role': 'user',
+        'content': _userContent(
+          images,
+          'Describe only what is visible in these frames in neutral English prose '
+          '(maximum 1200 characters). Cover subjects, lighting, composition, mood, '
+          'colors and visible action. Never invent locations or people, identify '
+          'individuals or mention GPS. Return only the factual description.',
+        ),
+      },
+    ],
+  };
+
+  static Object _userContent(List<List<int>> images, String text) {
+    if (images.isEmpty) return text;
+    // Keep instructions last under Ollama context pressure.
+    return [
+      for (final bytes in images)
+        {
+          'type': 'image_url',
+          'image_url': {'url': _toDataUrl(bytes)},
+        },
+      {'type': 'text', 'text': text},
+    ];
+  }
+
   static Map<String, Object?> buildRequestBody({
     required String model,
     required VlmGenerationRequest request,
@@ -17,21 +51,7 @@ abstract final class VlmPromptBuilder {
     final systemPrompt = _buildSystemPrompt(request, schema);
     final userText = _buildUserPrompt(request, request.mediaItems);
 
-    final Object userContent;
-    if (request.images.isEmpty) {
-      userContent = userText;
-    } else {
-      // Place images before instructions so Ollama's multimodal message
-      // splitting keeps the task prompt most recent under context pressure.
-      userContent = <Map<String, Object?>>[
-        for (final bytes in request.images)
-          <String, Object?>{
-            'type': 'image_url',
-            'image_url': <String, Object?>{'url': _toDataUrl(bytes)},
-          },
-        <String, Object?>{'type': 'text', 'text': userText},
-      ];
-    }
+    final userContent = _userContent(request.images, userText);
 
     final body = <String, Object?>{
       'model': model,
@@ -65,7 +85,8 @@ abstract final class VlmPromptBuilder {
   static bool hasVisualTargets(VlmGenerationRequest request) =>
       request.group.mediaIds.isNotEmpty ||
       request.images.isNotEmpty ||
-      request.mediaItems.isNotEmpty;
+      request.mediaItems.isNotEmpty ||
+      request.hybridSceneBrief != null;
 
   static Map<String, Object?> buildJsonSchema(VlmGenerationRequest request) {
     final properties = <String, Object?>{};
@@ -181,7 +202,7 @@ abstract final class VlmPromptBuilder {
     final fields = schema['required'] as List<String>;
     final keys = fields.join(', ');
     return '''
-You are FinePost, a local editorial copywriter for photographers publishing to Telegram, Instagram, and Pinterest.
+You are FinePost, an editorial copywriter for photographers publishing to Telegram, Instagram, and Pinterest.
 Reply ONLY with a valid JSON object containing these exact keys: $keys.
 Do not wrap the JSON in markdown fences or add extra commentary.
 ${_languageRules(request, fields)}
@@ -230,6 +251,8 @@ Rules:
           'Video: ${meta.durationMs / 1000} seconds, $format, ${meta.hasAudio ? 'audio present' : 'no audio'}.',
         );
       }
+    } else if (request.hybridSceneBrief != null) {
+      if (totalMedia > 0) buf.writeln('Media: $totalMedia photos.');
     } else if (totalMedia > 0) {
       if (request.images.isNotEmpty && request.images.length < totalMedia) {
         buf.writeln(
@@ -247,6 +270,12 @@ Rules:
       }
     } else {
       buf.writeln('Media: text-only post (no photos).');
+    }
+
+    if (request.hybridSceneBrief case final brief?) {
+      buf.writeln(
+        'Visual scene description (generated offline locally): ${jsonEncode(brief)}',
+      );
     }
 
     final hint = group.contextHint.trim();
@@ -276,6 +305,15 @@ Rules:
 
     if (request.target == VlmGenerationTarget.hashtagsOnly) {
       _appendExistingDraftContext(buf, request);
+    } else if (request.images.isEmpty && request.hybridSceneBrief == null) {
+      final existing = StringBuffer();
+      _appendExistingDraftContext(existing, request);
+      if (existing.isNotEmpty) {
+        buf.writeln(
+          'Rewrite, refine or translate the following drafts into the requested platform languages. Preserve the facts.',
+        );
+        buf.write(existing);
+      }
     }
 
     final includesPinterest =
@@ -307,6 +345,15 @@ Rules:
     VlmGenerationRequest request,
   ) {
     final target = request.targetPlatform;
+    if (request.target != VlmGenerationTarget.hashtagsOnly &&
+        (target == null || target == PlatformKind.telegram)) {
+      final caption =
+          request.group.drafts[PlatformKind.telegram]?.caption.trim() ?? '';
+      if (caption.isNotEmpty) {
+        buf.writeln('Existing Telegram caption: $caption');
+      }
+    }
+    if (target == null && !hasVisualTargets(request)) return;
     if (target == null || target == PlatformKind.instagram) {
       final ig = request.group.drafts[PlatformKind.instagram];
       if (ig != null && ig.caption.trim().isNotEmpty) {

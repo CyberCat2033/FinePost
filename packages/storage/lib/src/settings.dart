@@ -36,6 +36,14 @@ void _validateInstagramId(InstagramAuthMode mode, String id) {
   }
 }
 
+bool _validBaseUrl(String value) {
+  final uri = Uri.tryParse(value);
+  return uri != null &&
+      uri.userInfo.isEmpty &&
+      !uri.hasQuery &&
+      !uri.hasFragment;
+}
+
 Map<String, Object> _encodeSettings(AppSettings settings) {
   _checkedMetadata(settings.videoExport.ffmpegPath);
   _checkedMetadata(settings.videoExport.ffprobePath);
@@ -50,6 +58,18 @@ Map<String, Object> _encodeSettings(AppSettings settings) {
     'brightness': settings.brightness.name,
     'aiBaseUrl': settings.aiBaseUrl,
     'aiModel': settings.aiModel,
+    'aiProviderPreset': settings.aiProviderPreset.name,
+    'openRouterModel': settings.openRouterModel,
+    'openRouterCustomSupportsVision': settings.openRouterCustomSupportsVision,
+    // Older versions wrote true by default, without an explicit model opt-in.
+    if (settings.openRouterCustomSupportsVision)
+      'openRouterVisionModel': settings.openRouterModel,
+    'customAiBaseUrl': settings.customAiBaseUrl,
+    'customAiModel': settings.customAiModel,
+    'customAiSupportsVision': settings.customAiSupportsVision,
+    'aiHybridEnabled': settings.aiHybridEnabled,
+    'aiLocalVisionModel': settings.aiLocalVisionModel,
+    'aiCloudImagePrivacyAccepted': settings.aiCloudImagePrivacyAccepted,
     'clusteringSensitivity': settings.clusteringSensitivity,
     'defaultWatermark': settings.defaultWatermark.toJson(),
     'videoExport': settings.videoExport.toJson(),
@@ -100,15 +120,21 @@ Map<String, Object> _encodeSettings(AppSettings settings) {
   if (settings.instagramUserId.isNotEmpty) {
     _validateInstagramId(settings.instagramAuthMode, settings.instagramUserId);
   }
-  for (final url in [settings.aiBaseUrl, settings.r2PublicBaseUrl]) {
-    final uri = Uri.tryParse(url);
-    if (uri == null ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasQuery ||
-        uri.hasFragment) {
-      throw const FormatException(
-        'Expected a base URL without credentials, query or fragment.',
-      );
+  if (!_validBaseUrl(settings.r2PublicBaseUrl) ||
+      [
+        settings.aiBaseUrl,
+        settings.customAiBaseUrl,
+      ].any((url) => url.isNotEmpty && !validateAiBaseUrl(url))) {
+    throw const FormatException('Invalid or insecure base URL.');
+  }
+  for (final id in [
+    settings.aiModel,
+    settings.openRouterModel,
+    settings.customAiModel,
+    settings.aiLocalVisionModel,
+  ]) {
+    if (id.isNotEmpty && !validateAiModel(id)) {
+      throw const FormatException('Invalid AI model ID.');
     }
   }
   return values;
@@ -116,6 +142,22 @@ Map<String, Object> _encodeSettings(AppSettings settings) {
 
 AppSettings _decodeSettings(Map<String, Object?> values) {
   const defaults = AppSettings();
+  String aiString(String key, String fallback, {bool baseUrl = false}) {
+    final value = values[key];
+    if (value is! String ||
+        _redact(value) != value ||
+        (value.isNotEmpty &&
+            !(baseUrl ? validateAiBaseUrl(value) : validateAiModel(value)))) {
+      return fallback;
+    }
+    return value;
+  }
+
+  bool aiFlag(String key, bool fallback) {
+    final value = values[key];
+    return value is bool ? value : fallback;
+  }
+
   final languages = values['defaultCaptionLanguages'];
   final blur = _number(values['cullBlurThreshold']);
   final hamming = values['cullBurstHammingThreshold'];
@@ -148,8 +190,39 @@ AppSettings _decodeSettings(Map<String, Object?> values) {
     brightness: AppBrightnessPreference.values.byName(
       values['brightness'] as String? ?? defaults.brightness.name,
     ),
-    aiBaseUrl: values['aiBaseUrl'] as String? ?? defaults.aiBaseUrl,
-    aiModel: values['aiModel'] as String? ?? defaults.aiModel,
+    aiBaseUrl: aiString('aiBaseUrl', defaults.aiBaseUrl, baseUrl: true),
+    aiModel: aiString('aiModel', defaults.aiModel),
+    aiProviderPreset:
+        AiProviderPreset.values
+            .where((preset) => preset.name == values['aiProviderPreset'])
+            .firstOrNull ??
+        defaults.aiProviderPreset,
+    openRouterModel: aiString('openRouterModel', defaults.openRouterModel),
+    openRouterCustomSupportsVision:
+        values['openRouterVisionModel'] == values['openRouterModel'] &&
+        aiFlag(
+          'openRouterCustomSupportsVision',
+          defaults.openRouterCustomSupportsVision,
+        ),
+    customAiBaseUrl: aiString(
+      'customAiBaseUrl',
+      defaults.customAiBaseUrl,
+      baseUrl: true,
+    ),
+    customAiModel: aiString('customAiModel', defaults.customAiModel),
+    customAiSupportsVision: aiFlag(
+      'customAiSupportsVision',
+      defaults.customAiSupportsVision,
+    ),
+    aiHybridEnabled: aiFlag('aiHybridEnabled', defaults.aiHybridEnabled),
+    aiLocalVisionModel: aiString(
+      'aiLocalVisionModel',
+      defaults.aiLocalVisionModel,
+    ),
+    aiCloudImagePrivacyAccepted: aiFlag(
+      'aiCloudImagePrivacyAccepted',
+      defaults.aiCloudImagePrivacyAccepted,
+    ),
     clusteringSensitivity:
         values['clusteringSensitivity'] as double? ??
         defaults.clusteringSensitivity,

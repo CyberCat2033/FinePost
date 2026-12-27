@@ -5,17 +5,22 @@ import 'package:finepost_domain/finepost_domain.dart';
 /// Adapter-local context for calls through the plain VlmClient interface.
 /// The weak association has the lifetime of the immutable request copy.
 extension VlmVideoContext on VlmGenerationRequest {
-  static final _media = Expando<List<MediaItem>>();
+  static final _context = Expando<({List<MediaItem> items, String? brief})>();
 
-  List<MediaItem> get mediaItems => _media[this] ?? const [];
+  List<MediaItem> get mediaItems => _context[this]?.items ?? const [];
+  String? get hybridSceneBrief => _context[this]?.brief;
+
+  VlmGenerationRequest withSceneBrief(String brief) =>
+      _copyWithFrames(const [], mediaItems, brief: brief);
 
   VlmGenerationRequest withMediaItems(List<MediaItem> items) =>
       _copyWithFrames(images, items);
 
   VlmGenerationRequest _copyWithFrames(
     List<List<int>> frames,
-    List<MediaItem> items,
-  ) {
+    List<MediaItem> items, {
+    String? brief,
+  }) {
     final copy = VlmGenerationRequest(
       group: group,
       images: frames,
@@ -27,7 +32,10 @@ extension VlmVideoContext on VlmGenerationRequest {
       targetPlatform: targetPlatform,
       totalMediaCount: totalMediaCount,
     );
-    _media[copy] = List.unmodifiable(activeMediaItems(items));
+    _context[copy] = (
+      items: List<MediaItem>.unmodifiable(activeMediaItems(items)),
+      brief: brief ?? hybridSceneBrief,
+    );
     return copy;
   }
 }

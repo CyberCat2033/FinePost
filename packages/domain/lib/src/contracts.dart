@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'ai_routing.dart';
 import 'burst_culler.dart';
 import 'duplicate_detector.dart';
 import 'models.dart';
@@ -45,6 +46,8 @@ final class ConnectionCheckResult {
   final String messageSafe;
   final String? accessTier;
   final List<String> discoveredModels;
+  bool? visionFor(String model) =>
+      bool.tryParse(metadata['vision:$model'] ?? '');
   final Map<String, String> metadata;
 }
 
@@ -75,6 +78,18 @@ abstract interface class ServiceConnectionTester {
     String appId = '',
     String appSecret = '',
     bool standardAccess = false,
+  });
+}
+
+/// Opt-in signature for provider-aware probes. Existing implementations of
+/// [ServiceConnectionTester] can keep their original override.
+abstract interface class AiProviderConnectionTester
+    implements ServiceConnectionTester {
+  @override
+  Future<ConnectionCheckResult> testAi({
+    required String baseUrl,
+    String? apiKey,
+    AiProviderPreset preset = AiProviderPreset.local,
   });
 }
 
@@ -244,14 +259,23 @@ enum VlmErrorCode {
   invalidResponse,
   emptyResponse,
   imagePrepFailed,
+  rateLimited,
+  insufficientCredits,
+  visionNotSupported,
 }
 
 final class VlmException implements Exception {
-  const VlmException(this.code, this.messageSafe, {this.statusCode});
+  const VlmException(
+    this.code,
+    this.messageSafe, {
+    this.statusCode,
+    this.retryAfter,
+  });
 
   final VlmErrorCode code;
   final String messageSafe;
   final int? statusCode;
+  final Duration? retryAfter;
 
   bool get isCancelled => code == VlmErrorCode.cancelled;
 
@@ -340,10 +364,14 @@ final class VlmGenerationResult {
   VlmGenerationResult({
     required Map<PlatformKind, PlatformDraft> drafts,
     this.modelUsed,
+    this.usage,
+    this.hybridSceneBrief,
   }) : drafts = Map.unmodifiable(drafts);
 
   final Map<PlatformKind, PlatformDraft> drafts;
   final String? modelUsed;
+  final AiUsageMetrics? usage;
+  final String? hybridSceneBrief;
 }
 
 abstract interface class VlmClient {
@@ -367,6 +395,21 @@ abstract final class SecretKeys {
   static const pinterestAccessToken = 'pinterest.access_token';
   static const pinterestRefreshToken = 'pinterest.refresh_token';
   static const aiApiKey = 'ai.api_key';
+  static const openRouterApiKey = 'ai.openrouter.api_key';
+  static const customAiApiKey = 'ai.custom.api_key';
+
+  static String? aiOriginKey(String key) => switch (key) {
+    aiApiKey => 'ai.local.api_key_origin',
+    customAiApiKey => 'ai.custom.api_key_origin',
+    _ => null,
+  };
+
+  static String? aiApiKeyFor(AiProviderPreset preset) => switch (preset) {
+    AiProviderPreset.local => aiApiKey,
+    AiProviderPreset.openRouter => openRouterApiKey,
+    AiProviderPreset.custom => customAiApiKey,
+    AiProviderPreset.finePostCloud => null,
+  };
 
   static String instagramTokenFor(InstagramAuthMode mode) => switch (mode) {
     InstagramAuthMode.instagramLogin => instagramAccessToken,
@@ -385,6 +428,8 @@ abstract final class SecretKeys {
     pinterestAccessToken,
     pinterestRefreshToken,
     aiApiKey,
+    openRouterApiKey,
+    customAiApiKey,
   ];
 
   static final _accountId = RegExp(r'^[A-Za-z0-9_-]{1,64}$');

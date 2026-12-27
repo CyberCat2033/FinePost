@@ -16,6 +16,7 @@ import '../l10n_helpers.dart';
 import '../pages/history_page.dart';
 import '../pages/schedule_page.dart';
 import '../pages/settings_page.dart';
+import '../studio/ai_inspector_drawer.dart';
 import '../studio/media_tools_drawer.dart';
 import '../studio/platform_lab_view.dart';
 import '../studio/video_inspector_drawer.dart';
@@ -622,7 +623,13 @@ class _DesktopShellState extends State<DesktopShell> {
     }
 
     if (key == LogicalKeyboardKey.keyG && !isRepeat) {
-      unawaited(widget.viewModel.generateAiCaptions());
+      unawaited(
+        runAiAction(
+          context,
+          widget.viewModel,
+          widget.viewModel.generateAiCaptions,
+        ),
+      );
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyP && !isRepeat) {
@@ -709,12 +716,13 @@ class _DesktopShellState extends State<DesktopShell> {
                       builder: (context, constraints) {
                         final effectiveWidth =
                             constraints.maxWidth / textScale.clamp(1.0, 2.0);
-                        final showAiPill = effectiveWidth >= 1040;
+                        final showAiPill = vm.section == AppSection.studio;
                         final showSectionTitle =
                             effectiveWidth >= 980 &&
                             vm.section != AppSection.studio;
                         final compactButtons = effectiveWidth < 940;
-                        final wrapTopBar = effectiveWidth < 880;
+                        final wrapTopBar =
+                            effectiveWidth < (showAiPill ? 1050 : 880);
                         final presetMenu = _buildPresetMenu(
                           context,
                           compactButtons && !wrapTopBar,
@@ -838,33 +846,75 @@ class _DesktopShellState extends State<DesktopShell> {
                           ),
                         );
 
-                        final aiBadge = Semantics(
-                          label:
-                              '${l10n.aiStatusPill(vm.settings.aiModel)}. ${l10n.aiStatusTooltip}',
-                          excludeSemantics: true,
+                        final route = vm.aiRouteLabel(l10n);
+                        final connected = vm
+                            .connectionResult(ConnectionServiceKind.ai)
+                            ?.ok;
+                        final warning =
+                            connected == false || vm.aiErrorMessage != null;
+                        final aiBadge = ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth:
+                                (constraints.maxWidth *
+                                        (wrapTopBar ? 0.43 : 0.21))
+                                    .clamp(180, 400),
+                          ),
                           child: Tooltip(
-                            message: l10n.aiStatusTooltip,
-                            excludeFromSemantics: true,
-                            child: FpStatusBadge(
-                              label: l10n.aiStatusPill(vm.settings.aiModel),
-                              tone: vm.aiLoading
-                                  ? FpStatusTone.ok
-                                  : (vm
-                                                .connectionResult(
-                                                  ConnectionServiceKind.ai,
-                                                )
-                                                ?.ok ==
-                                            false ||
-                                        vm.aiErrorMessage != null)
-                                  ? FpStatusTone.warning
-                                  : vm
-                                            .connectionResult(
-                                              ConnectionServiceKind.ai,
-                                            )
-                                            ?.ok ==
-                                        true
-                                  ? FpStatusTone.ok
-                                  : FpStatusTone.neutral,
+                            message: '${l10n.aiStatusTooltip} · $route',
+                            child: FilledButton.tonal(
+                              key: const Key('ai_route_pill'),
+                              clipBehavior: Clip.antiAlias,
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: () =>
+                                  showAiInspectorDrawer(context, vm),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 6,
+                                children: [
+                                  if (vm.aiLoading)
+                                    SizedBox.square(
+                                      dimension: 14,
+                                      child: FpCircularProgress(
+                                        strokeWidth: 2,
+                                        semanticsLabel: l10n.actionGeneratingAi,
+                                      ),
+                                    )
+                                  else
+                                    Icon(
+                                      warning
+                                          ? Icons.error_outline
+                                          : connected == true
+                                          ? Icons.check_circle_outline
+                                          : Icons.auto_awesome_outlined,
+                                      size: 16,
+                                      color: warning
+                                          ? scheme.error
+                                          : scheme.onSecondaryContainer,
+                                      semanticLabel: warning
+                                          ? l10n.settingsStatusError
+                                          : connected == true
+                                          ? l10n.settingsStatusConnected
+                                          : null,
+                                    ),
+                                  Flexible(
+                                    child: Text(
+                                      route,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.labelMedium,
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.expand_more_rounded,
+                                    size: 16,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         );
@@ -1001,6 +1051,7 @@ class _DesktopShellState extends State<DesktopShell> {
                                   child: searchField,
                                 ),
                                 presetMenu,
+                                if (showAiPill) aiBadge,
                                 importMenu,
                                 textPostButton,
                                 quickCanvasBtn,

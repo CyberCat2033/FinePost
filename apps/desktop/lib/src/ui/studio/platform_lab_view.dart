@@ -9,6 +9,7 @@ import '../../state/studio_view_model.dart';
 import '../dialogs/retry_dialog.dart';
 import '../dialogs/schedule_post_dialog.dart';
 import '../l10n_helpers.dart';
+import 'ai_inspector_drawer.dart';
 import 'caption_language_pills.dart';
 import 'curation_ribbon.dart';
 import 'media_thumbnail_image.dart';
@@ -983,7 +984,9 @@ class _CenterEditorColumn extends StatelessWidget {
                                 data: photo.id,
                                 feedback: Material(
                                   elevation: 6,
-                                  color: Colors.transparent,
+                                  color: context.colorScheme.surface.withValues(
+                                    alpha: 0,
+                                  ),
                                   borderRadius: AppRadii.smBorder,
                                   clipBehavior: Clip.antiAlias,
                                   child: buildThumb(isFeedback: true),
@@ -1487,17 +1490,54 @@ class _CenterEditorColumn extends StatelessWidget {
                       ],
                     ),
                   ],
-                  const SizedBox(height: 14),
-                  const Divider(height: 1),
-
-                  // Local AI Card
-                  const SizedBox(height: 14),
+                  // AI routing and generation
+                  const SizedBox(height: 12),
                   FpSurfaceCard(
                     tone: FpSurfaceCardTone.wash,
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 6,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 6,
+                              children: [
+                                Icon(
+                                  Icons.auto_awesome_outlined,
+                                  size: 16,
+                                  color: scheme.primary,
+                                ),
+                                Flexible(
+                                  child: Tooltip(
+                                    message: viewModel.aiRouteLabel(l10n),
+                                    child: Text(
+                                      viewModel.aiRouteLabel(l10n),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.labelLarge,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            TextButton.icon(
+                              key: const Key('btn_ai_inspector'),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: () =>
+                                  showAiInspectorDrawer(context, viewModel),
+                              icon: const Icon(Icons.tune, size: 16),
+                              label: Text(l10n.aiInspector),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
                         Builder(
                           builder: (context) {
                             final styleDropdown = Semantics(
@@ -1547,7 +1587,11 @@ class _CenterEditorColumn extends StatelessWidget {
                               onPressed: viewModel.aiLoading
                                   ? null
                                   : () => unawaited(
-                                      viewModel.generateAiCaptions(),
+                                      runAiAction(
+                                        context,
+                                        viewModel,
+                                        viewModel.generateAiCaptions,
+                                      ),
                                     ),
                               icon: viewModel.aiLoading
                                   ? SizedBox(
@@ -1601,24 +1645,11 @@ class _CenterEditorColumn extends StatelessWidget {
                             hintText: l10n.aiContextHintPlaceholder,
                           ),
                         ),
-                        if (viewModel.aiLoading) ...<Widget>[
+                        if (viewModel.aiLoading ||
+                            viewModel.aiErrorMessage != null ||
+                            viewModel.lastAiUsage != null) ...[
                           const SizedBox(height: 10),
-                          _AiProgressStrip(
-                            viewModel: viewModel,
-                            displayedGroupId: group.id,
-                          ),
-                        ] else if (viewModel.aiErrorMessage !=
-                            null) ...<Widget>[
-                          const SizedBox(height: 10),
-                          _AiErrorStrip(
-                            message:
-                                publishErrorMessage(
-                                  l10n,
-                                  viewModel.aiErrorMessage,
-                                ) ??
-                                viewModel.aiErrorMessage!,
-                            onDismiss: viewModel.clearAiError,
-                          ),
+                          AiGenerationFeedback(viewModel: viewModel),
                         ],
                       ],
                     ),
@@ -1673,7 +1704,13 @@ class _CenterEditorColumn extends StatelessWidget {
                         onPressed: viewModel.aiLoading
                             ? null
                             : () => unawaited(
-                                viewModel.regeneratePlatformDraft(channel),
+                                runAiAction(
+                                  context,
+                                  viewModel,
+                                  () => viewModel.regeneratePlatformDraft(
+                                    channel,
+                                  ),
+                                ),
                               ),
                         icon: const Icon(Icons.auto_awesome_outlined, size: 15),
                         label: Text(
@@ -1696,7 +1733,11 @@ class _CenterEditorColumn extends StatelessWidget {
                           onPressed: viewModel.aiLoading
                               ? null
                               : () => unawaited(
-                                  viewModel.regenerateHashtags(channel),
+                                  runAiAction(
+                                    context,
+                                    viewModel,
+                                    () => viewModel.regenerateHashtags(channel),
+                                  ),
                                 ),
                           icon: const Icon(Icons.tag_rounded, size: 15),
                           label: Text(l10n.actionRegenerateHashtags),
@@ -1919,179 +1960,6 @@ class _CenterEditorColumn extends StatelessWidget {
           // Pinned bottom lab-send bar
           _PublishSendBar(viewModel: viewModel, group: group, status: status),
         ],
-      ),
-    );
-  }
-}
-
-class _AiProgressStrip extends StatelessWidget {
-  const _AiProgressStrip({
-    required this.viewModel,
-    required this.displayedGroupId,
-  });
-
-  final StudioViewModel viewModel;
-  final String displayedGroupId;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final scheme = context.colorScheme;
-    final textTheme = context.textTheme;
-    final model = viewModel.aiActiveModel;
-
-    final String baseLabel;
-    final double? value;
-    if (viewModel.aiStage == AiGenerationStage.preparingImages) {
-      baseLabel = l10n.aiProgressPreparing(
-        viewModel.aiPrepDone,
-        viewModel.aiPrepTotal,
-      );
-      value = viewModel.aiPrepTotal > 0
-          ? (viewModel.aiPrepDone / viewModel.aiPrepTotal).clamp(0.0, 1.0)
-          : null;
-    } else {
-      value = null;
-      baseLabel = switch (viewModel.aiActiveTarget) {
-        VlmGenerationTarget.allPlatforms => l10n.aiProgressGenerating(model),
-        VlmGenerationTarget.singlePlatform =>
-          l10n.aiProgressRegeneratingPlatform(
-            platformLabel(
-              l10n,
-              viewModel.aiActivePlatform ?? PlatformKind.telegram,
-            ),
-            model,
-          ),
-        VlmGenerationTarget.hashtagsOnly => l10n.aiProgressRegeneratingHashtags(
-          model,
-        ),
-      };
-    }
-
-    final otherGroupTitle =
-        viewModel.aiActiveGroupId.isNotEmpty &&
-            viewModel.aiActiveGroupId != displayedGroupId &&
-            viewModel.aiActiveGroupTitle.isNotEmpty
-        ? viewModel.aiActiveGroupTitle
-        : null;
-    final label = otherGroupTitle == null
-        ? baseLabel
-        : '$otherGroupTitle · $baseLabel';
-
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: DecoratedBox(
-        key: const Key('ai_progress_banner'),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainer,
-          borderRadius: AppRadii.smBorder,
-          border: Border.all(color: scheme.outlineVariant),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  TextButton(
-                    key: const Key('btn_cancel_ai'),
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      minimumSize: const Size(0, 28),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    onPressed: viewModel.cancelAiGeneration,
-                    child: Text(l10n.actionCancel),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: AppRadii.pillBorder,
-                child: FpLinearProgress(
-                  minHeight: 4,
-                  value: value,
-                  semanticsLabel: label,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AiErrorStrip extends StatelessWidget {
-  const _AiErrorStrip({required this.message, required this.onDismiss});
-
-  final String message;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final scheme = context.colorScheme;
-    final textTheme = context.textTheme;
-
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: DecoratedBox(
-        key: const Key('ai_error_banner'),
-        decoration: BoxDecoration(
-          color: scheme.errorContainer,
-          borderRadius: AppRadii.smBorder,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-          child: Row(
-            children: <Widget>[
-              Icon(
-                Icons.error_outline_rounded,
-                size: 16,
-                color: scheme.onErrorContainer,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  message,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: scheme.onErrorContainer,
-                  ),
-                ),
-              ),
-              IconButton(
-                key: const Key('btn_dismiss_ai_error'),
-                tooltip: l10n.actionDismiss,
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                onPressed: onDismiss,
-                icon: Icon(
-                  Icons.close_rounded,
-                  size: 16,
-                  color: scheme.onErrorContainer,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -2514,7 +2382,7 @@ class _InlineCheckboxState extends State<_InlineCheckbox> {
           borderRadius: AppRadii.xsBorder,
           border: _focused
               ? Border.all(color: scheme.primary, width: 1.5)
-              : Border.all(color: Colors.transparent, width: 1.5),
+              : null,
         ),
         child: InkWell(
           borderRadius: AppRadii.xsBorder,

@@ -17,8 +17,14 @@ Future<void> showMediaTools(
   MediaToolTab tab,
 ) => showStudioDrawer(editor, MediaToolsDrawer(viewModel: vm, initialTab: tab));
 
-Future<void> showStudioDrawer(BuildContext editor, Widget drawer) async {
-  final box = editor.findRenderObject()! as RenderBox;
+Future<void> showStudioDrawer(
+  BuildContext editor,
+  Widget drawer, {
+  double? rightPanelWidth,
+}) async {
+  final box = rightPanelWidth == null
+      ? editor.findRenderObject()! as RenderBox
+      : null;
   final duration = AppMotion.duration(editor, AppMotion.medium);
   await showGeneralDialog<void>(
     context: editor,
@@ -28,10 +34,16 @@ Future<void> showStudioDrawer(BuildContext editor, Widget drawer) async {
     transitionDuration: duration,
     pageBuilder: (context, animation, _) => LayoutBuilder(
       builder: (context, constraints) {
-        if (!box.attached) return const SizedBox.shrink();
-        final rect = (box.localToGlobal(Offset.zero) & box.size).intersect(
-          Offset.zero & constraints.biggest,
-        );
+        if (box != null && !box.attached) return const SizedBox.shrink();
+        final viewport = Offset.zero & constraints.biggest;
+        final rect = box == null
+            ? Rect.fromLTRB(
+                (viewport.width - rightPanelWidth!).clamp(0, viewport.width),
+                0,
+                viewport.width,
+                viewport.height,
+              )
+            : (box.localToGlobal(Offset.zero) & box.size).intersect(viewport);
         return Stack(
           children: [
             Positioned.fromRect(

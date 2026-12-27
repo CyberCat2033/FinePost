@@ -311,7 +311,7 @@ class AppUpdateSettingsCard extends StatelessWidget {
       final checking = controller.state is AppUpdateChecking;
       Widget preference(String label, bool value, ValueChanged<bool> changed) =>
           Material(
-            color: Colors.transparent,
+            type: MaterialType.transparency,
             clipBehavior: Clip.antiAlias,
             borderRadius: AppRadii.smBorder,
             child: SwitchListTile(

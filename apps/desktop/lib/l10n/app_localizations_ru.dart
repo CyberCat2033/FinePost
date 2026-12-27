@@ -19,12 +19,309 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String aiStatusPill(String model) {
-    return 'Ollama · $model';
+    return 'Локально · $model';
   }
 
   @override
-  String get aiStatusTooltip =>
-      'Локальный сервер Ollama (OpenAI-совместимый API)';
+  String get aiStatusTooltip => 'Инспектор ИИ и облака';
+
+  @override
+  String get aiInspector => 'Инспектор';
+
+  @override
+  String get aiChooseProvider => 'Выберите провайдера';
+
+  @override
+  String get aiLocal => 'Локально';
+
+  @override
+  String get aiOpenRouter => 'OpenRouter';
+
+  @override
+  String get aiCustom => 'Свой сервер';
+
+  @override
+  String get aiCloud => 'Облако';
+
+  @override
+  String get aiCloudStage => 'Облако · Этап 9';
+
+  @override
+  String aiCloudInfo(String app) {
+    return 'В $app локальный ИИ и работа со своими ключами API всегда будут бесплатными. Провайдеры могут взимать плату за запросы. Облачный ИИ-прокси $app и квоты появятся на этапе 9.';
+  }
+
+  @override
+  String aiRoute(String provider, String model) {
+    return '$provider · $model';
+  }
+
+  @override
+  String aiHybridRoute(String vision, String model) {
+    return 'Гибрид · $vision → $model';
+  }
+
+  @override
+  String get aiOllama => 'Ollama';
+
+  @override
+  String get aiLlama => 'llama-server';
+
+  @override
+  String get aiRecommended => 'Рекомендуем для облака';
+
+  @override
+  String get aiModel => 'Модель';
+
+  @override
+  String get aiCustomModelId => 'ID другой модели';
+
+  @override
+  String get aiApiKey => 'Ключ API OpenRouter';
+
+  @override
+  String get aiVision => 'Зрение · ≤768 пикс.';
+
+  @override
+  String get aiTextOnly => 'Только текст';
+
+  @override
+  String get aiSupportsVision => 'Модель видит изображения';
+
+  @override
+  String get aiRewrite => 'Текст / Рерайт';
+
+  @override
+  String get aiHybrid => 'Гибрид в 2 шага';
+
+  @override
+  String aiHybridMode(String provider) {
+    return 'Гибрид в 2 шага (локально → $provider)';
+  }
+
+  @override
+  String get aiLocalVision => 'Локальная модель зрения';
+
+  @override
+  String get aiLoopbackRequired =>
+      'Для локального режима нужен сервер на этом компьютере. Для удалённого адреса выберите «Свой сервер».';
+
+  @override
+  String get aiVisionRequired =>
+      'Модель принимает только текст. Для фото и видео выберите модель со зрением или включите локальный анализ кадров.';
+
+  @override
+  String get aiEnableHybrid => 'Включить гибрид в 2 шага';
+
+  @override
+  String get aiSwitchLocal => 'Перейти на локальный ИИ';
+
+  @override
+  String get aiUrlRequired =>
+      'Укажите корректный HTTPS-адрес. HTTP разрешён только для сервера на этом компьютере.';
+
+  @override
+  String get aiOfflineRequired =>
+      'Выберите локальную модель без облачной обработки для первого шага.';
+
+  @override
+  String get aiMetadataInvalid =>
+      'Проверьте идентификатор модели. Укажите ключ в отдельном поле.';
+
+  @override
+  String get aiRebind => 'Введите ключ API заново для этого адреса.';
+
+  @override
+  String get aiKeyRequired => 'Введите ключ API OpenRouter.';
+
+  @override
+  String get aiTlsFailed =>
+      'Не удалось установить защищённое соединение с сервером ИИ.';
+
+  @override
+  String get captionThisPost => 'Для этого поста';
+
+  @override
+  String get captionNewPosts => 'По умолчанию для новых постов';
+
+  @override
+  String get captionBoth => 'Два языка EN + RU';
+
+  @override
+  String get captionPerPlatform => 'По площадкам';
+
+  @override
+  String aiDemoTelegram(String title) {
+    return 'В центре внимания — «$title»';
+  }
+
+  @override
+  String get aiDemoOriginals => 'Оригиналы прикреплены в комментариях.';
+
+  @override
+  String get aiDemoInstagram =>
+      'Мягкие фактуры и естественные цвета. Листайте, чтобы увидеть всю серию.';
+
+  @override
+  String get aiDemoPinTitle => 'Серия фотографий';
+
+  @override
+  String get aiDemoPin => 'Подборка фотографий';
+
+  @override
+  String get aiDemoIgTags => '#фотография #цвет #детали';
+
+  @override
+  String get aiDemoPinTags => '#фотосерия #вдохновение';
+
+  @override
+  String get aiPrivacyLocal =>
+      'Кадры и текст получает выбранный локальный сервер. Используйте доверенный сервер, который обрабатывает данные офлайн.';
+
+  @override
+  String aiPrivacyHybrid(String model, String host) {
+    return 'Модель $model описывает кадры. Используйте доверенный локальный сервер с офлайн-обработкой. На $host приложение отправит только описание и текстовый контекст.';
+  }
+
+  @override
+  String aiPrivacyText(String host) {
+    return 'На $host уйдёт только текст.';
+  }
+
+  @override
+  String aiPrivacyExternal(String host) {
+    return 'На $host уйдут текст и копии фото или видеокадров без GPS-данных, до 768 пикселей по длинной стороне.';
+  }
+
+  @override
+  String aiConsentTitle(String host) {
+    return 'Передать изображения на $host?';
+  }
+
+  @override
+  String aiConsentBody(String host) {
+    return 'На $host уйдут текст и копии фото или видеокадров без GPS-данных, до 768 пикселей по длинной стороне. Выбор действует для всех внешних ИИ-провайдеров. Его можно изменить в разделе «Настройки → Движок ИИ».';
+  }
+
+  @override
+  String get aiRemember => 'Продолжить и запомнить';
+
+  @override
+  String get aiConsentRequired =>
+      'Подтвердите отправку кадров перед генерацией подписей.';
+
+  @override
+  String get aiConsentSwitch =>
+      'Разрешить отправку кадров внешним ИИ-провайдерам';
+
+  @override
+  String get aiConsentHint =>
+      'Если включено, всем провайдерам можно отправлять копии без GPS до 768 пикселей. Выключите, чтобы вернуть запрос подтверждения.';
+
+  @override
+  String get aiRateLimited =>
+      'Лимит запросов исчерпан (429). Подождите или смените провайдера.';
+
+  @override
+  String aiRetryAfter(int seconds) {
+    return 'Лимит запросов исчерпан (429). Повторите через $seconds с.';
+  }
+
+  @override
+  String get aiCredits =>
+      'Недостаточно средств (402). Проверьте баланс у провайдера или выберите локальный ИИ.';
+
+  @override
+  String get aiUnauthorized =>
+      'Проверьте ключ API и права доступа у провайдера.';
+
+  @override
+  String get aiUnreachable =>
+      'Сервер ИИ недоступен. Проверьте адрес и соединение.';
+
+  @override
+  String get aiTimeout => 'Сервер ИИ не ответил вовремя. Повторите позже.';
+
+  @override
+  String get aiBadResponse => 'Модель вернула неполный или некорректный ответ.';
+
+  @override
+  String get aiModelMissing => 'Модель или адрес чата не найдены (404).';
+
+  @override
+  String aiHttpError(int status) {
+    return 'Сервер ИИ вернул HTTP $status.';
+  }
+
+  @override
+  String get aiPrepFailed => 'Не удалось подготовить кадры для ИИ.';
+
+  @override
+  String get aiUnexpected =>
+      'Не удалось создать подписи. Проверьте модель и соединение.';
+
+  @override
+  String get aiConfig => 'Проверьте адрес сервера, модель и ключ API.';
+
+  @override
+  String aiModelsAvailable(int count) {
+    return 'Доступно моделей: $count';
+  }
+
+  @override
+  String aiDemoBrief(String title) {
+    return 'Демосцена из группы «$title» с мягким светом и многослойными текстурами.';
+  }
+
+  @override
+  String get aiDemo => 'Демо';
+
+  @override
+  String get aiPipeline => 'Маршрут генерации';
+
+  @override
+  String get aiInputFrames => 'Кадры';
+
+  @override
+  String get aiInputText => 'Текст';
+
+  @override
+  String get aiOutput => 'Подписи';
+
+  @override
+  String aiStepLocal(String model) {
+    return 'Шаг 1/2 · Локальное зрение · $model';
+  }
+
+  @override
+  String aiStepCopy(String model) {
+    return 'Шаг 2/2 · Текст от $model';
+  }
+
+  @override
+  String aiUsage(int total, int input, int output) {
+    return 'Последняя генерация · $total токенов · вход $input / выход $output';
+  }
+
+  @override
+  String aiLocalTokens(int tokens) {
+    return '+ $tokens локальных токенов';
+  }
+
+  @override
+  String aiElapsed(int duration) {
+    return '$duration мс';
+  }
+
+  @override
+  String get aiUsageMissing => 'Нет данных о токенах';
+
+  @override
+  String get aiSceneBrief => 'Локальное описание сцены';
+
+  @override
+  String get aiNewPostHint =>
+      'Выберите или создайте пост для генерации подписей.';
 
   @override
   String get actionImportVideo => 'Импорт видео…';
@@ -161,7 +458,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get videoFrameNote =>
-      'Кадры до 768 пикселей извлекаются на ЦП для локального ИИ';
+      'Кадры до 768 пикселей извлекаются локально на ЦП.';
 
   @override
   String get videoNoFrames => 'Заново извлеките кадры для генерации подписей.';
@@ -1201,7 +1498,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsBrightnessLight => 'Светлая';
 
   @override
-  String get settingsAiTitle => 'Локальный ИИ-сервер (OpenAI-совместимый)';
+  String get settingsAiTitle => 'Движок ИИ';
 
   @override
   String get settingsAiUrlLabel => 'Базовый URL ИИ';
@@ -1378,7 +1675,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String noticeAiGenerating(String style, String model) {
-    return 'Генерация ($style) через Ollama $model...';
+    return 'Генерация ($style) через $model…';
   }
 
   @override

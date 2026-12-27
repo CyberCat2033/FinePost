@@ -4,6 +4,32 @@
 
 ---
 
+## 2026-12-27 — 7.5 — Унифицированный BYOK ИИ-клиент, Вариант B (`done`)
+
+**Сделано.** Реализована клиентская подстадия **7.5** по [утверждённому Варианту B](design/stage7-5-ai-stage9-subscription-options.html) — унифицированная маршрутизация ИИ (`Local`, `OpenRouter` включая модели DeepSeek, `Custom OpenAI-compatible` и спокойная информационная вкладка `FinePost Cloud · Stage 9` без пейволлов и без отдельной плитки DeepSeek Direct).
+
+- **`packages/domain` (`lib/src/ai_routing.dart`, `models.dart`, `contracts.dart`, `secret_sanitizer.dart`)**: добавлены `AiProviderPreset`, каталог `curatedOpenRouterModels`, `AiUsageMetrics`, `AiRoute` / `resolveAiRoute`, `normalizeAiOrigin`, `isLoopbackAiUrl`, `isCloudBackedLocalModel`, поля маршрутизации в `AppSettings`, коды `VlmErrorCode.{rateLimited, insufficientCredits, visionNotSupported}` и `VlmException.retryAfter`, `VlmGenerationResult.{usage, hybridSceneBrief}`, изолированные ключи `SecretKeys.{openRouterApiKey, customAiApiKey}` (`aiApiKeyFor`), `AiProviderConnectionTester` и санитизация ключей `sk-or-v1-*` / `sk-*`.
+- **`packages/storage` (`lib/src/settings.dart`)**: обратно совместимое сохранение и валидация настроек ИИ в `app_settings` (обязательный HTTPS для не-loopback URL, привязка origin для Local/Custom, отклонение секретов и API-ключей в несекретных полях; схема SQLite остаётся `user_version = 6`, 15 таблиц).
+- **`packages/ai_client`**: расширен `OpenAiCompatibleVlmClient` за прежним `VlmClient` и последовательной очередью `concurrency = 1` — заголовки OpenRouter (`HTTP-Referer`, `X-Title`), пропуск `/api/tags` на не-локальных пресетах, чтение `architecture.input_modalities` при discovery (безопасный дефолт text-only для неизвестных моделей), учёт `usage`, обработка `429` (`Retry-After`) и `402`, запрет plaintext HTTP на внешних адресах, явная проверка `allowExternalImages` и `supportsVision`, передача существующих черновиков в режиме Text / Rewrite, 2-шаговый гибридный пайплайн (`Local Vision` строго на loopback с запретом cloud-backed `:cloud`/`-cloud` моделей → text-only OpenRouter/Custom с 0 `image_url`), post-await проверка отмены до записи HTTP-тела и сохранение точного `model` ID без порчи санитайзером.
+- **`apps/desktop`**: кликабельная пилюля маршрута ИИ в шапке Studio (`ai_route_pill`), выезжающий справа `AiInspectorDrawer` (`ui/studio/ai_inspector_drawer.dart`), общие контролы `ui/ai_engine_controls.dart`, привязка Vault-ключей Local/Custom к нормализованному origin (`state/studio_ai_credentials.dart`), отмена активной генерации при отключении EXIF, однократный диалог согласия перед отправкой сжатых `≤768 px` кадров без GPS на внешний хост, общий и поплощадочный выбор языков генерации (`This post` в Inspector и `Default for new posts` в Settings → `AI Engine`), информационная карточка Stage 9 Cloud без перезаписи рабочего провайдера, структурированные коды ошибок `Test connection` и полная EN/RU локализация.
+- Независимое read-only ревью Codex (`gpt-6.3-astra --effort high`) выявило **2 P0, 9 P1 и 10 P2** (21 замечание). Все **21/21** замечание устранены с помощью `gpt-6.3-astra --effort xhigh` и покрыты регрессионными тестами.
+
+**Проверено.** Автоматические проверки и тесты прошли **1058/1058**.
+
+- `dart format --output=none --set-exit-if-changed apps packages` — 182 файла, 0 изменений.
+- `flutter analyze --no-pub` — 0 замечаний.
+- `python3 tool/check_workspace.py` — OK; `python3 -m unittest tool/test_check_workspace.py tool/test_package_release.py` — **26/26**.
+- Полный прогон всех 8 Dart/Flutter-пакетов workspace — **1032/1032** (`domain` 165, `design_system` 25, `media_core` 35, `storage` 77, `ai_client` 59, `platforms` 244, `app_update` 67, `apps/desktop` 360).
+- Linux — debug-сборка (`flutter build linux --debug --no-pub`) и запуск в изолированном `XDG_DATA_HOME`: 0 ошибок Dart/Flutter, `finepost.sqlite` (`user_version = 6`, 15 таблиц), **dGPU NVIDIA RTX 3060 (`0000:01:00.0`)**: `suspended → suspended → suspended` (0 пробуждений). Визуально проинспектированы отрендеренные скриншоты `AI & Cloud Inspector` и `Settings → AI Engine` (экран ноутбука был в DPMS sleep, поэтому снимки сняты headless-рендером Flutter без пробуждения дисплея).
+
+**Не проверено.** Живые запросы к реальному OpenRouter API и сторонним Custom OpenAI-совместимым серверам, живой Ollama с реальными VLM-весами, системный keyring Linux/Windows/macOS в живой сессии, второй ПК (**AMD Cezanne** iGPU) и нативные сборки **Windows** / **macOS**.
+
+**Риски.** Прежние незакреплённые за origin ключи Custom потребуют однократного повторного ввода при смене URL/origin (legacy Local ключ продолжает работать только для стандартного origin `http://127.0.0.1:11434`). В рабочем дереве также оставлены нетронутыми несвязанные правки `README*.md` и `docs/assets/*`, присутствовавшие до старта подстадии.
+
+**Следующий шаг.** Согласовать открытые решения в [`DECISIONS.md`](DECISIONS.md) перед стартом **Этапа 8** (Публичный OAuth и Hosted R2 Staging) и **Этапа 9** (`FinePost Cloud` подписки).
+
+---
+
 ## 2026-12-27 — 7.4 — Видео и Reels, Вариант B (`done`) — этап 7 завершён
 
 **Сделано.** Все подстадии (7.1, 7.2a, 7.2b, 7.2c, 7.3 и 7.4) имеют статус `done`.

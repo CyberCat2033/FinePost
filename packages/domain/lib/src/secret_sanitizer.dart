@@ -8,6 +8,7 @@ abstract final class SecretSanitizer {
       caseSensitive: false,
     ),
     RegExp(r'AKIA[A-Z0-9]{16}'),
+    RegExp(r'\bsk-(?:or-v1-[A-Za-z0-9_-]{16,}|[A-Za-z0-9_-]{20,})'),
     RegExp(r'-----BEGIN ([A-Z0-9 -]*PRIVATE KEY)-----[\s\S]*?-----END \1-----'),
   ];
   static final _query = RegExp(

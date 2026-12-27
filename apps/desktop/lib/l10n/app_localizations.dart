@@ -119,14 +119,500 @@ abstract class AppLocalizations {
   /// No description provided for @aiStatusPill.
   ///
   /// In en, this message translates to:
-  /// **'Ollama · {model}'**
+  /// **'Local · {model}'**
   String aiStatusPill(String model);
 
   /// No description provided for @aiStatusTooltip.
   ///
   /// In en, this message translates to:
-  /// **'Local Ollama OpenAI-compatible server'**
+  /// **'AI & Cloud Inspector'**
   String get aiStatusTooltip;
+
+  /// No description provided for @aiInspector.
+  ///
+  /// In en, this message translates to:
+  /// **'Inspector'**
+  String get aiInspector;
+
+  /// No description provided for @aiChooseProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a provider'**
+  String get aiChooseProvider;
+
+  /// No description provided for @aiLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get aiLocal;
+
+  /// No description provided for @aiOpenRouter.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenRouter'**
+  String get aiOpenRouter;
+
+  /// No description provided for @aiCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get aiCustom;
+
+  /// No description provided for @aiCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get aiCloud;
+
+  /// No description provided for @aiCloudStage.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud · Stage 9'**
+  String get aiCloudStage;
+
+  /// No description provided for @aiCloudInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Local AI and your own API keys will always be free to use in {app}. Providers may charge for usage. The {app} Cloud AI proxy and quotas arrive in Stage 9.'**
+  String aiCloudInfo(String app);
+
+  /// No description provided for @aiRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'{provider} · {model}'**
+  String aiRoute(String provider, String model);
+
+  /// No description provided for @aiHybridRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Hybrid · {vision} → {model}'**
+  String aiHybridRoute(String vision, String model);
+
+  /// No description provided for @aiOllama.
+  ///
+  /// In en, this message translates to:
+  /// **'Ollama'**
+  String get aiOllama;
+
+  /// No description provided for @aiLlama.
+  ///
+  /// In en, this message translates to:
+  /// **'llama-server'**
+  String get aiLlama;
+
+  /// No description provided for @aiRecommended.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended for cloud'**
+  String get aiRecommended;
+
+  /// No description provided for @aiModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get aiModel;
+
+  /// No description provided for @aiCustomModelId.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom model ID'**
+  String get aiCustomModelId;
+
+  /// No description provided for @aiApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenRouter API key'**
+  String get aiApiKey;
+
+  /// No description provided for @aiVision.
+  ///
+  /// In en, this message translates to:
+  /// **'Vision · ≤768 px'**
+  String get aiVision;
+
+  /// No description provided for @aiTextOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Text only'**
+  String get aiTextOnly;
+
+  /// No description provided for @aiSupportsVision.
+  ///
+  /// In en, this message translates to:
+  /// **'Supports Vision'**
+  String get aiSupportsVision;
+
+  /// No description provided for @aiRewrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Text / Rewrite only'**
+  String get aiRewrite;
+
+  /// No description provided for @aiHybrid.
+  ///
+  /// In en, this message translates to:
+  /// **'2-Step Hybrid'**
+  String get aiHybrid;
+
+  /// No description provided for @aiHybridMode.
+  ///
+  /// In en, this message translates to:
+  /// **'2-Step Hybrid (Local Vision → {provider})'**
+  String aiHybridMode(String provider);
+
+  /// No description provided for @aiLocalVision.
+  ///
+  /// In en, this message translates to:
+  /// **'Local vision model'**
+  String get aiLocalVision;
+
+  /// No description provided for @aiLoopbackRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Local needs a server on this computer. Use Custom for a remote URL.'**
+  String get aiLoopbackRequired;
+
+  /// No description provided for @aiVisionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'This model only accepts text. For photos and videos, choose a vision model or enable local image analysis.'**
+  String get aiVisionRequired;
+
+  /// No description provided for @aiEnableHybrid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable 2-Step Hybrid'**
+  String get aiEnableHybrid;
+
+  /// No description provided for @aiSwitchLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to Local'**
+  String get aiSwitchLocal;
+
+  /// No description provided for @aiUrlRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a valid HTTPS URL. HTTP is allowed only for a server on this computer.'**
+  String get aiUrlRequired;
+
+  /// No description provided for @aiOfflineRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an offline local model for the first step. Cloud-backed models cannot be used.'**
+  String get aiOfflineRequired;
+
+  /// No description provided for @aiMetadataInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the model ID. Enter credentials only in the API key field.'**
+  String get aiMetadataInvalid;
+
+  /// No description provided for @aiRebind.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-enter the API key for this origin.'**
+  String get aiRebind;
+
+  /// No description provided for @aiKeyRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an OpenRouter API key.'**
+  String get aiKeyRequired;
+
+  /// No description provided for @aiTlsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not establish a secure connection to the AI server.'**
+  String get aiTlsFailed;
+
+  /// No description provided for @captionThisPost.
+  ///
+  /// In en, this message translates to:
+  /// **'This post'**
+  String get captionThisPost;
+
+  /// No description provided for @captionNewPosts.
+  ///
+  /// In en, this message translates to:
+  /// **'Default for new posts'**
+  String get captionNewPosts;
+
+  /// No description provided for @captionBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Bilingual EN + RU'**
+  String get captionBoth;
+
+  /// No description provided for @captionPerPlatform.
+  ///
+  /// In en, this message translates to:
+  /// **'Per-platform'**
+  String get captionPerPlatform;
+
+  /// No description provided for @aiDemoTelegram.
+  ///
+  /// In en, this message translates to:
+  /// **'A closer look at “{title}”'**
+  String aiDemoTelegram(String title);
+
+  /// No description provided for @aiDemoOriginals.
+  ///
+  /// In en, this message translates to:
+  /// **'Originals attached below in comments.'**
+  String get aiDemoOriginals;
+
+  /// No description provided for @aiDemoInstagram.
+  ///
+  /// In en, this message translates to:
+  /// **'Quiet textures and natural color. Swipe through the full set.'**
+  String get aiDemoInstagram;
+
+  /// No description provided for @aiDemoPinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Editorial Photo Series'**
+  String get aiDemoPinTitle;
+
+  /// No description provided for @aiDemoPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Curated photography set'**
+  String get aiDemoPin;
+
+  /// No description provided for @aiDemoIgTags.
+  ///
+  /// In en, this message translates to:
+  /// **'#editorialphoto #35mmframe #colorgrade'**
+  String get aiDemoIgTags;
+
+  /// No description provided for @aiDemoPinTags.
+  ///
+  /// In en, this message translates to:
+  /// **'#fineartphoto #editorialset'**
+  String get aiDemoPinTags;
+
+  /// No description provided for @aiPrivacyLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Your local server receives frames and text. Use a trusted server configured to process them offline.'**
+  String get aiPrivacyLocal;
+
+  /// No description provided for @aiPrivacyHybrid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a trusted local server running {model} offline. The app sends only the description and text context to {host}.'**
+  String aiPrivacyHybrid(String model, String host);
+
+  /// No description provided for @aiPrivacyText.
+  ///
+  /// In en, this message translates to:
+  /// **'Only text goes to {host}.'**
+  String aiPrivacyText(String host);
+
+  /// No description provided for @aiPrivacyExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'{host} receives your text and copies of photos or video frames without GPS data, up to 768 px on the long edge.'**
+  String aiPrivacyExternal(String host);
+
+  /// No description provided for @aiConsentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send images to {host}?'**
+  String aiConsentTitle(String host);
+
+  /// No description provided for @aiConsentBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{host} will receive your text and copies of photos or video frames without GPS data, up to 768 px on the long edge. Your choice applies to all external AI providers. You can change it in Settings → AI Engine.'**
+  String aiConsentBody(String host);
+
+  /// No description provided for @aiRemember.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue & remember'**
+  String get aiRemember;
+
+  /// No description provided for @aiConsentRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm image sharing before generating captions.'**
+  String get aiConsentRequired;
+
+  /// No description provided for @aiConsentSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow images to be sent to external AI providers'**
+  String get aiConsentSwitch;
+
+  /// No description provided for @aiConsentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'When enabled, all providers may receive GPS-free copies up to 768 px. Turn off to ask again next time.'**
+  String get aiConsentHint;
+
+  /// No description provided for @aiRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate limit reached (429). Wait before retrying or switch providers.'**
+  String get aiRateLimited;
+
+  /// No description provided for @aiRetryAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate limit reached (429). Try again in {seconds} s.'**
+  String aiRetryAfter(int seconds);
+
+  /// No description provided for @aiCredits.
+  ///
+  /// In en, this message translates to:
+  /// **'Insufficient credits (402). Check your provider balance or switch to Local.'**
+  String get aiCredits;
+
+  /// No description provided for @aiUnauthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your API key and provider permissions.'**
+  String get aiUnauthorized;
+
+  /// No description provided for @aiUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the AI server. Check the URL and connection.'**
+  String get aiUnreachable;
+
+  /// No description provided for @aiTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI server timed out. Try again later.'**
+  String get aiTimeout;
+
+  /// No description provided for @aiBadResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'The model returned an incomplete or invalid response.'**
+  String get aiBadResponse;
+
+  /// No description provided for @aiModelMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Model or chat endpoint not found (404).'**
+  String get aiModelMissing;
+
+  /// No description provided for @aiHttpError.
+  ///
+  /// In en, this message translates to:
+  /// **'AI server returned HTTP {status}.'**
+  String aiHttpError(int status);
+
+  /// No description provided for @aiPrepFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not prepare frames for AI.'**
+  String get aiPrepFailed;
+
+  /// No description provided for @aiUnexpected.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not generate captions. Check your model and connection.'**
+  String get aiUnexpected;
+
+  /// No description provided for @aiConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the server URL, model and API key.'**
+  String get aiConfig;
+
+  /// No description provided for @aiModelsAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Models available: {count}'**
+  String aiModelsAvailable(int count);
+
+  /// No description provided for @aiDemoBrief.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo scene from “{title}” with soft light and layered textures.'**
+  String aiDemoBrief(String title);
+
+  /// No description provided for @aiDemo.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo'**
+  String get aiDemo;
+
+  /// No description provided for @aiPipeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Generation route'**
+  String get aiPipeline;
+
+  /// No description provided for @aiInputFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'Frames'**
+  String get aiInputFrames;
+
+  /// No description provided for @aiInputText.
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get aiInputText;
+
+  /// No description provided for @aiOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'Captions'**
+  String get aiOutput;
+
+  /// No description provided for @aiStepLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Step 1/2 · Local Vision · {model}'**
+  String aiStepLocal(String model);
+
+  /// No description provided for @aiStepCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Step 2/2 · Writing with {model}'**
+  String aiStepCopy(String model);
+
+  /// No description provided for @aiUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Last run · {total} tokens · {input} in / {output} out'**
+  String aiUsage(int total, int input, int output);
+
+  /// No description provided for @aiLocalTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'+ {tokens} local tokens'**
+  String aiLocalTokens(int tokens);
+
+  /// No description provided for @aiElapsed.
+  ///
+  /// In en, this message translates to:
+  /// **'{duration} ms'**
+  String aiElapsed(int duration);
+
+  /// No description provided for @aiUsageMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Token count unavailable'**
+  String get aiUsageMissing;
+
+  /// No description provided for @aiSceneBrief.
+  ///
+  /// In en, this message translates to:
+  /// **'Local scene description'**
+  String get aiSceneBrief;
+
+  /// No description provided for @aiNewPostHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select or create a post to generate captions.'**
+  String get aiNewPostHint;
 
   /// No description provided for @actionImportVideo.
   ///
@@ -365,7 +851,7 @@ abstract class AppLocalizations {
   /// No description provided for @videoFrameNote.
   ///
   /// In en, this message translates to:
-  /// **'CPU-extracted ≤768 px frames for local AI'**
+  /// **'Frames up to 768 px are extracted locally on the CPU.'**
   String get videoFrameNote;
 
   /// No description provided for @videoNoFrames.
@@ -2207,7 +2693,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAiTitle.
   ///
   /// In en, this message translates to:
-  /// **'Local AI Backend (OpenAI-Compatible)'**
+  /// **'AI Engine'**
   String get settingsAiTitle;
 
   /// No description provided for @settingsAiUrlLabel.
@@ -2513,7 +2999,7 @@ abstract class AppLocalizations {
   /// No description provided for @noticeAiGenerating.
   ///
   /// In en, this message translates to:
-  /// **'Generating ({style}) via Ollama {model}...'**
+  /// **'Generating ({style}) via {model}…'**
   String noticeAiGenerating(String style, String model);
 
   /// No description provided for @noticeAiUpdated.

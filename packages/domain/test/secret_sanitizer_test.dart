@@ -15,6 +15,19 @@ void main() {
     );
   });
 
+  test('masks standalone, embedded, and overlapping BYOK credentials', () {
+    final router = 'sk-or-v1-${'aB_-' * 4}';
+    final custom = 'sk-${'aB_-' * 5}';
+    expect(redact('[$router], "$custom"'), '[$mask], "$mask"');
+    expect(redact('Authorization: Bearer $router'), 'Authorization: $mask');
+    expect(redact('key=$custom/end', knownSecrets: ['aB_-']), 'key=$mask/end');
+    expect(redact('sk-${'x' * 19}'), 'sk-${'x' * 19}');
+    expect(
+      redact('a task-description-with-hyphens'),
+      'a task-description-with-hyphens',
+    );
+  });
+
   test('covers Telegram tokens and bot paths', () {
     final token = '12345678:AA${'x_-' * 7}';
     // Opaque paths have no token syntax and need an explicit secret.

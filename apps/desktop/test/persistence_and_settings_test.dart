@@ -702,9 +702,21 @@ void main() {
       await click('switch_default_pinterest_all');
       expect(vm.settings.defaultIncludeExifInAi, isTrue);
       expect(vm.settings.pinterestDefaultAllPhotos, isTrue);
-      await tap(tester, find.text('Russian'));
+      await tap(
+        tester,
+        find.descendant(
+          of: keyed('settings_language_switcher'),
+          matching: find.text('Russian'),
+        ),
+      );
       expect(vm.settings.localeCode, 'ru');
-      await tap(tester, find.text('Английский'));
+      await tap(
+        tester,
+        find.descendant(
+          of: keyed('settings_language_switcher'),
+          matching: find.text('Английский'),
+        ),
+      );
       expect(vm.settings.localeCode, 'en');
       await click('btn_test_ai');
       expect(find.text('Connected'), findsOneWidget);

@@ -3,8 +3,24 @@ import 'dart:convert';
 import 'package:finepost_domain/finepost_domain.dart';
 
 import 'prompt_builder.dart';
+import 'video_frames.dart';
 
 abstract final class VlmResponseParser {
+  // Short local placeholders often occur in ordinary words and model IDs.
+  static String _safeContent(String text, Iterable<String> secrets) {
+    var safe = SecretSanitizer.redact(
+      text,
+      knownSecrets: secrets.where((key) => key.length >= 8),
+    );
+    for (final key in secrets.where(
+      (key) => key.isNotEmpty && key.length < 8,
+    )) {
+      final token = RegExp('(?<![\\w-])${RegExp.escape(key)}(?![\\w-])');
+      safe = safe.replaceAll(token, '[REDACTED]');
+    }
+    return safe;
+  }
+
   static const int maxInstagramHashtags = 15;
   static const int maxPinterestHashtags = 10;
   static const int maxCaptionChars = 4000;
@@ -16,7 +32,92 @@ abstract final class VlmResponseParser {
     Map<String, Object?> payload,
     VlmGenerationRequest request, {
     String? fallbackModel,
+    AiProviderPreset providerPreset = AiProviderPreset.local,
+    int durationMs = 0,
+    int localVisionTokens = 0,
+    Iterable<String> knownSecrets = const [],
   }) {
+    final json = extractJsonObject(_completionText(payload));
+    String safe(String value) => _safeContent(value, knownSecrets);
+    // Redact after decoding so JSON escapes cannot hide echoed credentials.
+    final drafts = _buildDrafts({
+      for (final entry in json.entries)
+        entry.key: switch (entry.value) {
+          final String text => safe(text),
+          final List<Object?> items => [
+            for (final item in items) item is String ? safe(item) : item,
+          ],
+          final other => other,
+        },
+    }, request);
+    final model = payload['model'];
+    final modelUsed = safe(
+      model is String && model.trim().isNotEmpty
+          ? model.trim()
+          : fallbackModel ?? '',
+    );
+    final tokens = _tokens(payload);
+    return VlmGenerationResult(
+      drafts: drafts,
+      modelUsed: modelUsed.isEmpty ? null : modelUsed,
+      hybridSceneBrief: request.hybridSceneBrief,
+      usage: AiUsageMetrics(
+        promptTokens: tokens.prompt,
+        completionTokens: tokens.completion,
+        totalTokens: tokens.total,
+        localVisionTokens: localVisionTokens,
+        durationMs: durationMs,
+        usedHybridPipeline: request.hybridSceneBrief != null,
+        providerPreset: providerPreset,
+        modelUsed: modelUsed,
+      ),
+    );
+  }
+
+  static ({int prompt, int completion, int total}) _tokens(
+    Map<String, Object?> payload,
+  ) {
+    final usage = payload['usage'];
+    int? count(String key) {
+      final value = usage is Map<String, Object?> ? usage[key] : null;
+      return value is int && value >= 0 && value <= 0x7fffffff ? value : null;
+    }
+
+    final prompt = count('prompt_tokens') ?? 0;
+    final completion = count('completion_tokens') ?? 0;
+    return (
+      prompt: prompt,
+      completion: completion,
+      total: count('total_tokens') ?? prompt + completion,
+    );
+  }
+
+  static ({String brief, int tokens}) parseSceneBrief(
+    Map<String, Object?> payload, {
+    required Iterable<String> knownSecrets,
+  }) {
+    final text = _stripReasoningBlocks(_completionText(payload)).trim();
+    if (text.isEmpty) {
+      throw const VlmException(
+        VlmErrorCode.emptyResponse,
+        'Local vision returned an empty scene description',
+      );
+    }
+    final lower = text.toLowerCase();
+    if (lower.contains('data:image/') || lower.contains('image_url')) {
+      throw const VlmException(
+        VlmErrorCode.invalidResponse,
+        'Local vision returned image data instead of a description',
+      );
+    }
+    final safe = _safeContent(text, knownSecrets);
+    return (
+      brief: String.fromCharCodes(safe.runes.take(1200)).trimRight(),
+      tokens: _tokens(payload).total,
+    );
+  }
+
+  static String _completionText(Map<String, Object?> payload) {
     final choices = payload['choices'];
     if (choices is! List<Object?> || choices.isEmpty) {
       throw const VlmException(
@@ -53,15 +154,7 @@ abstract final class VlmResponseParser {
       );
     }
 
-    final jsonObject = extractJsonObject(rawText);
-    final drafts = _buildDrafts(jsonObject, request);
-    final modelUsed = payload['model'] is String
-        ? (payload['model'] as String).trim()
-        : fallbackModel;
-    return VlmGenerationResult(
-      drafts: drafts,
-      modelUsed: (modelUsed != null && modelUsed.isNotEmpty) ? modelUsed : null,
-    );
+    return rawText;
   }
 
   static Map<String, Object?> extractJsonObject(String rawText) {

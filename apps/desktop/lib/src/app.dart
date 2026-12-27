@@ -83,6 +83,58 @@ Future<TelegramPublisherConfig> telegramJobConfig(
   );
 }
 
+Future<VlmEndpointConfig> aiEndpointConfig(
+  StudioViewModel vm,
+  Future<String> Function(String) readSecret,
+) async {
+  final settings = vm.settings;
+  final route = vm.activeAiRoute;
+  final generation = vm.secretGeneration(ConnectionServiceKind.ai);
+  final preset = settings.aiProviderPreset;
+  final key = SecretKeys.aiApiKeyFor(preset);
+  final apiKey = key == null
+      ? ''
+      : await readAiCredential(settings, key, readSecret);
+  final mayUseHybrid =
+      preset != AiProviderPreset.local &&
+      !route.supportsVision &&
+      settings.aiHybridEnabled;
+  final localKey = mayUseHybrid
+      ? await readAiCredential(settings, SecretKeys.aiApiKey, readSecret)
+      : '';
+
+  // Never combine a new destination with credentials read for an old one.
+  final current = vm.settings;
+  final active = vm.activeAiRoute;
+  if (vm.aiUrlInvalid ||
+      vm.aiModelInvalid ||
+      vm.secretGeneration(ConnectionServiceKind.ai) != generation ||
+      current.aiProviderPreset != preset ||
+      active.activeBaseUrl != route.activeBaseUrl ||
+      active.activeModel != route.activeModel ||
+      active.supportsVision != route.supportsVision ||
+      current.aiHybridEnabled != settings.aiHybridEnabled ||
+      current.aiBaseUrl != settings.aiBaseUrl ||
+      current.aiLocalVisionModel != settings.aiLocalVisionModel ||
+      current.aiCloudImagePrivacyAccepted !=
+          settings.aiCloudImagePrivacyAccepted) {
+    throw const VlmException(VlmErrorCode.cancelled, 'AI endpoint changed');
+  }
+  return VlmEndpointConfig(
+    preset: preset,
+    baseUrl: route.activeBaseUrl,
+    model: route.activeModel,
+    apiKey: apiKey.isEmpty ? null : apiKey,
+    supportsVision: route.supportsVision,
+    allowExternalImages: settings.aiCloudImagePrivacyAccepted,
+    hybridEnabled: settings.aiHybridEnabled,
+    localBaseUrl: settings.aiBaseUrl,
+    localVisionModel: settings.aiLocalVisionModel,
+    localApiKey: localKey.isEmpty ? null : localKey,
+    onHybridStep: vm.reportAiHybridStep,
+  );
+}
+
 class FinePostApp extends StatefulWidget {
   const FinePostApp({
     super.key,
@@ -153,24 +205,10 @@ class _FinePostAppState extends State<FinePostApp> {
         );
     final vlmClient = OpenAiCompatibleVlmClient.dynamic(
       mediaCore: mediaCore,
-      configProvider: () async {
-        final snappedBaseUrl = vm.settings.aiBaseUrl;
-        final snappedModel = vm.settings.aiModel;
-        final apiKey = await readSecret(SecretKeys.aiApiKey);
-        // Abort if the user changed the AI endpoint while reading the vault so
-        // credentials cannot be sent to a different origin.
-        if (vm.settings.aiBaseUrl != snappedBaseUrl) {
-          throw const VlmException(
-            VlmErrorCode.cancelled,
-            'AI endpoint changed',
-          );
-        }
-        return VlmEndpointConfig(
-          baseUrl: snappedBaseUrl,
-          model: snappedModel,
-          apiKey: apiKey.isEmpty ? null : apiKey,
-        );
-      },
+      configProvider: () => aiEndpointConfig(
+        vm,
+        (key) async => await (await ensureVault()).read(key) ?? '',
+      ),
     );
     _ownedVlmClient = vlmClient;
 

@@ -19,11 +19,308 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String aiStatusPill(String model) {
-    return 'Ollama · $model';
+    return 'Local · $model';
   }
 
   @override
-  String get aiStatusTooltip => 'Local Ollama OpenAI-compatible server';
+  String get aiStatusTooltip => 'AI & Cloud Inspector';
+
+  @override
+  String get aiInspector => 'Inspector';
+
+  @override
+  String get aiChooseProvider => 'Choose a provider';
+
+  @override
+  String get aiLocal => 'Local';
+
+  @override
+  String get aiOpenRouter => 'OpenRouter';
+
+  @override
+  String get aiCustom => 'Custom';
+
+  @override
+  String get aiCloud => 'Cloud';
+
+  @override
+  String get aiCloudStage => 'Cloud · Stage 9';
+
+  @override
+  String aiCloudInfo(String app) {
+    return 'Local AI and your own API keys will always be free to use in $app. Providers may charge for usage. The $app Cloud AI proxy and quotas arrive in Stage 9.';
+  }
+
+  @override
+  String aiRoute(String provider, String model) {
+    return '$provider · $model';
+  }
+
+  @override
+  String aiHybridRoute(String vision, String model) {
+    return 'Hybrid · $vision → $model';
+  }
+
+  @override
+  String get aiOllama => 'Ollama';
+
+  @override
+  String get aiLlama => 'llama-server';
+
+  @override
+  String get aiRecommended => 'Recommended for cloud';
+
+  @override
+  String get aiModel => 'Model';
+
+  @override
+  String get aiCustomModelId => 'Custom model ID';
+
+  @override
+  String get aiApiKey => 'OpenRouter API key';
+
+  @override
+  String get aiVision => 'Vision · ≤768 px';
+
+  @override
+  String get aiTextOnly => 'Text only';
+
+  @override
+  String get aiSupportsVision => 'Supports Vision';
+
+  @override
+  String get aiRewrite => 'Text / Rewrite only';
+
+  @override
+  String get aiHybrid => '2-Step Hybrid';
+
+  @override
+  String aiHybridMode(String provider) {
+    return '2-Step Hybrid (Local Vision → $provider)';
+  }
+
+  @override
+  String get aiLocalVision => 'Local vision model';
+
+  @override
+  String get aiLoopbackRequired =>
+      'Local needs a server on this computer. Use Custom for a remote URL.';
+
+  @override
+  String get aiVisionRequired =>
+      'This model only accepts text. For photos and videos, choose a vision model or enable local image analysis.';
+
+  @override
+  String get aiEnableHybrid => 'Enable 2-Step Hybrid';
+
+  @override
+  String get aiSwitchLocal => 'Switch to Local';
+
+  @override
+  String get aiUrlRequired =>
+      'Use a valid HTTPS URL. HTTP is allowed only for a server on this computer.';
+
+  @override
+  String get aiOfflineRequired =>
+      'Choose an offline local model for the first step. Cloud-backed models cannot be used.';
+
+  @override
+  String get aiMetadataInvalid =>
+      'Check the model ID. Enter credentials only in the API key field.';
+
+  @override
+  String get aiRebind => 'Re-enter the API key for this origin.';
+
+  @override
+  String get aiKeyRequired => 'Enter an OpenRouter API key.';
+
+  @override
+  String get aiTlsFailed =>
+      'Could not establish a secure connection to the AI server.';
+
+  @override
+  String get captionThisPost => 'This post';
+
+  @override
+  String get captionNewPosts => 'Default for new posts';
+
+  @override
+  String get captionBoth => 'Bilingual EN + RU';
+
+  @override
+  String get captionPerPlatform => 'Per-platform';
+
+  @override
+  String aiDemoTelegram(String title) {
+    return 'A closer look at “$title”';
+  }
+
+  @override
+  String get aiDemoOriginals => 'Originals attached below in comments.';
+
+  @override
+  String get aiDemoInstagram =>
+      'Quiet textures and natural color. Swipe through the full set.';
+
+  @override
+  String get aiDemoPinTitle => 'Editorial Photo Series';
+
+  @override
+  String get aiDemoPin => 'Curated photography set';
+
+  @override
+  String get aiDemoIgTags => '#editorialphoto #35mmframe #colorgrade';
+
+  @override
+  String get aiDemoPinTags => '#fineartphoto #editorialset';
+
+  @override
+  String get aiPrivacyLocal =>
+      'Your local server receives frames and text. Use a trusted server configured to process them offline.';
+
+  @override
+  String aiPrivacyHybrid(String model, String host) {
+    return 'Use a trusted local server running $model offline. The app sends only the description and text context to $host.';
+  }
+
+  @override
+  String aiPrivacyText(String host) {
+    return 'Only text goes to $host.';
+  }
+
+  @override
+  String aiPrivacyExternal(String host) {
+    return '$host receives your text and copies of photos or video frames without GPS data, up to 768 px on the long edge.';
+  }
+
+  @override
+  String aiConsentTitle(String host) {
+    return 'Send images to $host?';
+  }
+
+  @override
+  String aiConsentBody(String host) {
+    return '$host will receive your text and copies of photos or video frames without GPS data, up to 768 px on the long edge. Your choice applies to all external AI providers. You can change it in Settings → AI Engine.';
+  }
+
+  @override
+  String get aiRemember => 'Continue & remember';
+
+  @override
+  String get aiConsentRequired =>
+      'Confirm image sharing before generating captions.';
+
+  @override
+  String get aiConsentSwitch =>
+      'Allow images to be sent to external AI providers';
+
+  @override
+  String get aiConsentHint =>
+      'When enabled, all providers may receive GPS-free copies up to 768 px. Turn off to ask again next time.';
+
+  @override
+  String get aiRateLimited =>
+      'Rate limit reached (429). Wait before retrying or switch providers.';
+
+  @override
+  String aiRetryAfter(int seconds) {
+    return 'Rate limit reached (429). Try again in $seconds s.';
+  }
+
+  @override
+  String get aiCredits =>
+      'Insufficient credits (402). Check your provider balance or switch to Local.';
+
+  @override
+  String get aiUnauthorized => 'Check your API key and provider permissions.';
+
+  @override
+  String get aiUnreachable =>
+      'Could not reach the AI server. Check the URL and connection.';
+
+  @override
+  String get aiTimeout => 'The AI server timed out. Try again later.';
+
+  @override
+  String get aiBadResponse =>
+      'The model returned an incomplete or invalid response.';
+
+  @override
+  String get aiModelMissing => 'Model or chat endpoint not found (404).';
+
+  @override
+  String aiHttpError(int status) {
+    return 'AI server returned HTTP $status.';
+  }
+
+  @override
+  String get aiPrepFailed => 'Could not prepare frames for AI.';
+
+  @override
+  String get aiUnexpected =>
+      'Could not generate captions. Check your model and connection.';
+
+  @override
+  String get aiConfig => 'Check the server URL, model and API key.';
+
+  @override
+  String aiModelsAvailable(int count) {
+    return 'Models available: $count';
+  }
+
+  @override
+  String aiDemoBrief(String title) {
+    return 'Demo scene from “$title” with soft light and layered textures.';
+  }
+
+  @override
+  String get aiDemo => 'Demo';
+
+  @override
+  String get aiPipeline => 'Generation route';
+
+  @override
+  String get aiInputFrames => 'Frames';
+
+  @override
+  String get aiInputText => 'Text';
+
+  @override
+  String get aiOutput => 'Captions';
+
+  @override
+  String aiStepLocal(String model) {
+    return 'Step 1/2 · Local Vision · $model';
+  }
+
+  @override
+  String aiStepCopy(String model) {
+    return 'Step 2/2 · Writing with $model';
+  }
+
+  @override
+  String aiUsage(int total, int input, int output) {
+    return 'Last run · $total tokens · $input in / $output out';
+  }
+
+  @override
+  String aiLocalTokens(int tokens) {
+    return '+ $tokens local tokens';
+  }
+
+  @override
+  String aiElapsed(int duration) {
+    return '$duration ms';
+  }
+
+  @override
+  String get aiUsageMissing => 'Token count unavailable';
+
+  @override
+  String get aiSceneBrief => 'Local scene description';
+
+  @override
+  String get aiNewPostHint => 'Select or create a post to generate captions.';
 
   @override
   String get actionImportVideo => 'Import Video…';
@@ -158,7 +455,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get videoExtract => 'Re-extract keyframes';
 
   @override
-  String get videoFrameNote => 'CPU-extracted ≤768 px frames for local AI';
+  String get videoFrameNote =>
+      'Frames up to 768 px are extracted locally on the CPU.';
 
   @override
   String get videoNoFrames => 'Re-extract keyframes to generate captions.';
@@ -1199,7 +1497,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsBrightnessLight => 'Light';
 
   @override
-  String get settingsAiTitle => 'Local AI Backend (OpenAI-Compatible)';
+  String get settingsAiTitle => 'AI Engine';
 
   @override
   String get settingsAiUrlLabel => 'AI Base URL';
@@ -1374,7 +1672,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String noticeAiGenerating(String style, String model) {
-    return 'Generating ($style) via Ollama $model...';
+    return 'Generating ($style) via $model…';
   }
 
   @override

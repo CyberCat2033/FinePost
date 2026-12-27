@@ -1,6 +1,7 @@
 /// Pure Dart domain layer for FinePost.
 library;
 
+export 'src/ai_routing.dart';
 export 'src/app_update.dart';
 export 'src/app_update_changelog.dart';
 export 'src/app_update_contract.g.dart';

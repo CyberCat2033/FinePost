@@ -9,6 +9,26 @@ const _apiKey = 'sk-mock-local-key-987654321';
 const _tinyJpeg = <int>[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46];
 const _tinyPng = <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
+const _frameJpeg = <int>[
+  255,
+  216,
+  255,
+  192,
+  0,
+  11,
+  8,
+  1,
+  0,
+  2,
+  0,
+  1,
+  1,
+  17,
+  0,
+  255,
+  217,
+];
+
 const _boards = <PinterestBoard>[
   PinterestBoard(
     id: 'board_autumn',
@@ -59,6 +79,46 @@ PostGroup _photoGroup({
   },
 );
 
+class _PendingHttp implements HttpClient {
+  final opening = Completer<void>();
+  final release = Completer<HttpClientRequest>();
+  final events = <String>[];
+
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) => _open('GET');
+  @override
+  Future<HttpClientRequest> postUrl(Uri url) => _open('POST');
+  Future<HttpClientRequest> _open(String verb) {
+    events.add(verb);
+    opening.complete();
+    return release.future;
+  }
+
+  @override
+  void close({bool force = false}) => events.add('closed');
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.isSetter) return null;
+    return super.noSuchMethod(invocation);
+  }
+}
+
+class _LateRequest implements HttpClientRequest {
+  _LateRequest(this.events);
+  final List<String> events;
+  @override
+  void abort([Object? exception, StackTrace? stackTrace]) {
+    events.add('aborted');
+    throw const SocketException('already closed');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    events.add(invocation.memberName.toString());
+    return super.noSuchMethod(invocation);
+  }
+}
+
 void main() {
   late HttpServer server;
   late Uri base;
@@ -88,25 +148,9 @@ void main() {
         addTearDown(() => dir.delete(recursive: true));
         final frames = <String>[];
         for (var i = 0; i < 6; i++) {
-          final file = await File('${dir.path}/frame$i.jpg').writeAsBytes([
-            255,
-            216,
-            255,
-            192,
-            0,
-            11,
-            8,
-            1,
-            0,
-            2,
-            0,
-            1,
-            1,
-            17,
-            0,
-            255,
-            217,
-          ]);
+          final file = await File(
+            '${dir.path}/frame$i.jpg',
+          ).writeAsBytes(_frameJpeg);
           frames.add(file.path);
         }
         handler = (request, body) async {
@@ -477,6 +521,1100 @@ void main() {
         expect(pin.hashtags, ['#sea', '#море']);
       },
     );
+  });
+
+  group('BYOK', () {
+    const routerKey = 'sk-or-v1-mock-only-no-real-credentials';
+    const customKey = 'mock-custom-credential';
+    const localKey = 'mock-private-local-credential';
+    const textModel = 'deepseek/deepseek-chat-v3';
+    final textPost = VlmGenerationRequest(
+      group: PostGroup(id: 'text'),
+      images: [],
+    );
+    final photoPost = VlmGenerationRequest(
+      group: _photoGroup(),
+      images: [_tinyJpeg],
+      boards: _boards,
+      totalMediaCount: 6,
+      exif: const [ExifSummary(cameraModel: 'Fujifilm X-T5')],
+      platformLanguages: {
+        PlatformKind.telegram: PlatformLanguageConfig(primaryLanguage: 'ru'),
+      },
+    );
+
+    OpenAiCompatibleVlmClient clientFor(VlmEndpointConfig config) {
+      final client = OpenAiCompatibleVlmClient.dynamic(
+        configProvider: () => config,
+      );
+      addTearDown(client.dispose);
+      return client;
+    }
+
+    Matcher failsWith(VlmErrorCode code) =>
+        throwsA(isA<VlmException>().having((e) => e.code, 'code', code));
+
+    Future<void> respond(
+      HttpRequest request,
+      String text, {
+      Object? usage,
+      String? model,
+    }) async {
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(
+        jsonEncode({
+          'model': ?model,
+          'usage': ?usage,
+          'choices': [
+            {
+              'message': {'content': text},
+            },
+          ],
+        }),
+      );
+      await request.response.close();
+    }
+
+    test(
+      'OpenRouter defaults to the HTTPS API without a supplied URL',
+      () async {
+        final client = clientFor(
+          const VlmEndpointConfig(
+            baseUrl: '',
+            model: textModel,
+            preset: AiProviderPreset.openRouter,
+            apiKey: routerKey,
+          ),
+        );
+        final transport = HttpClient()..findProxy = (_) => 'DIRECT';
+        final urls = <Uri>[];
+        transport.connectionFactory = (uri, _, _) async {
+          urls.add(uri);
+          throw const SocketException('No external connections in tests');
+        };
+        await HttpOverrides.runZoned(
+          () => client.testConnection(),
+          createHttpClient: (_) => transport,
+        );
+        expect(urls, [Uri.parse('$openRouterBaseUrl/models')]);
+      },
+    );
+
+    test(
+      'OpenRouter attributes probes and completions, parses actual usage',
+      () async {
+        final paths = <String>[];
+        handler = (request, body) async {
+          paths.add(request.uri.path);
+          expect(request.headers.value('HTTP-Referer'), 'https://test.invalid');
+          expect(request.headers.value('X-Title'), 'Test App');
+          expect(request.headers.value('Authorization'), 'Bearer $routerKey');
+          if (request.method == 'GET') {
+            request.response.write('{"data":[{"id":"$textModel"}]}');
+            await request.response.close();
+          } else {
+            expect(body, isNot(contains('image_url')));
+            await respond(
+              request,
+              '{"telegram_caption":"Text"}',
+              model: 'resolved-model',
+              usage: {
+                'prompt_tokens': 10,
+                'completion_tokens': 4,
+                'total_tokens': 15,
+              },
+            );
+          }
+        };
+        final client = OpenAiCompatibleVlmClient(
+          baseUrl: '$base/api/v1/',
+          model: textModel,
+          preset: AiProviderPreset.openRouter,
+          apiKey: routerKey,
+          supportsVision: false,
+          hybridEnabled: true,
+          appReferer: 'https://test.invalid',
+          appTitle: 'Test App',
+          onHybridStep: (_, _) => fail('Text needs no local vision'),
+        );
+        addTearDown(client.dispose);
+        expect(await client.listModels(), [textModel]);
+        final result = await client.generateDrafts(textPost, CancelToken());
+        expect(paths, ['/api/v1/models', '/api/v1/chat/completions']);
+        expect(result.modelUsed, 'resolved-model');
+        expect(result.hybridSceneBrief, isNull);
+        expect(result.usage!.durationMs, greaterThanOrEqualTo(0));
+        expect(
+          result.usage,
+          AiUsageMetrics(
+            promptTokens: 10,
+            completionTokens: 4,
+            totalTokens: 15,
+            providerPreset: AiProviderPreset.openRouter,
+            modelUsed: 'resolved-model',
+            durationMs: result.usage!.durationMs,
+          ),
+        );
+      },
+    );
+
+    test(
+      'Custom allows no key, skips tags, blocks frames before file access',
+      () async {
+        final client = clientFor(
+          VlmEndpointConfig(
+            baseUrl: '$base/service/v1',
+            model: 'text',
+            preset: AiProviderPreset.custom,
+            supportsVision: false,
+          ),
+        );
+        final videoPost = textPost.withMediaItems([
+          MediaItem(
+            id: 'v',
+            kind: MediaKind.video,
+            sourcePath: 'clip.mp4',
+            fileName: 'clip.mp4',
+            thumbnailPath: '/missing/poster.jpg',
+          ),
+        ]);
+        for (final request in [photoPost, videoPost]) {
+          await expectLater(
+            client.generateDrafts(request, CancelToken()),
+            failsWith(VlmErrorCode.visionNotSupported),
+          );
+        }
+        final paths = <String>[];
+        handler = (request, body) async {
+          paths.add(request.uri.path);
+          for (final name in ['Authorization', 'HTTP-Referer', 'X-Title']) {
+            expect(request.headers.value(name), isNull);
+          }
+          if (request.method == 'GET') {
+            request.response.write('{"data":[]}');
+            await request.response.close();
+          } else {
+            expect(body, isNot(contains('image_url')));
+            final messages = (jsonDecode(body) as Map)['messages'] as List;
+            expect((messages.last as Map)['content'], isA<String>());
+            await respond(
+              request,
+              '{"telegram_caption":"Text"}',
+              usage: {
+                'prompt_tokens': -1,
+                'completion_tokens': 7,
+                'total_tokens': 'bad',
+              },
+            );
+          }
+        };
+        expect((await client.testConnection()).ok, isTrue);
+        final result = await client.generateDrafts(textPost, CancelToken());
+        expect(result.drafts.keys, [PlatformKind.telegram]);
+        expect(result.usage!.modelUsed, 'text');
+        expect(result.usage!.promptTokens, 0);
+        expect(result.usage!.totalTokens, 7);
+        expect(paths, ['/service/v1/models', '/service/v1/chat/completions']);
+      },
+    );
+
+    test(
+      'Cloud, missing key, wrong origin and invalid custom URLs fail offline',
+      () async {
+        final configs = [
+          VlmEndpointConfig(
+            baseUrl: '$base',
+            model: '',
+            preset: AiProviderPreset.finePostCloud,
+          ),
+          VlmEndpointConfig(
+            baseUrl: '$base',
+            model: textModel,
+            apiKey: '  ',
+            preset: AiProviderPreset.openRouter,
+          ),
+          const VlmEndpointConfig(
+            baseUrl: 'https://openrouter.ai.example.org',
+            model: textModel,
+            apiKey: routerKey,
+            preset: AiProviderPreset.openRouter,
+          ),
+          for (final url in [
+            'file:///tmp',
+            'http://user@127.0.0.1',
+            '$base?a=b',
+            '$base#fragment',
+            '$base/%ff',
+          ])
+            VlmEndpointConfig(
+              baseUrl: url,
+              model: textModel,
+              preset: AiProviderPreset.custom,
+            ),
+        ];
+        var connections = 0;
+        await HttpOverrides.runZoned(
+          () async {
+            for (final config in configs) {
+              final client = clientFor(config);
+              final check = await client.testConnection();
+              expect(check.ok, isFalse);
+              if (config.preset == AiProviderPreset.finePostCloud) {
+                for (final term in ['Stage 9', 'Local', 'BYOK']) {
+                  expect(check.messageSafe, contains(term));
+                }
+              }
+              await expectLater(
+                client.generateDrafts(photoPost, CancelToken()),
+                failsWith(VlmErrorCode.invalidConfig),
+              );
+            }
+          },
+          createHttpClient: (_) {
+            connections++;
+            throw const SocketException('Unexpected network');
+          },
+        );
+        expect(connections, 0);
+      },
+    );
+
+    test(
+      'direct clients enforce transport, Local, vision and external authorization before opening HTTP',
+      () async {
+        var opened = 0;
+        await HttpOverrides.runZoned(
+          () async {
+            for (final preset in [
+              AiProviderPreset.custom,
+              AiProviderPreset.local,
+            ]) {
+              for (final scheme in [
+                'http',
+                if (preset == AiProviderPreset.local) 'https',
+              ]) {
+                final client = OpenAiCompatibleVlmClient(
+                  baseUrl: '$scheme://remote.example/v1',
+                  model: 'vision',
+                  apiKey: customKey,
+                  preset: preset,
+                  allowExternalImages: true,
+                );
+                addTearDown(client.dispose);
+                expect((await client.testConnection()).ok, isFalse);
+                await expectLater(
+                  client.generateDrafts(photoPost, CancelToken()),
+                  failsWith(VlmErrorCode.invalidConfig),
+                );
+              }
+            }
+            for (final id in [
+              textModel,
+              'deepseek/deepseek-chat-v3.1',
+              'unknown/model',
+            ]) {
+              final client = OpenAiCompatibleVlmClient(
+                baseUrl: openRouterBaseUrl,
+                model: id,
+                preset: AiProviderPreset.openRouter,
+                apiKey: routerKey,
+                allowExternalImages: true,
+              );
+              addTearDown(client.dispose);
+              await expectLater(
+                client.generateDrafts(photoPost, CancelToken()),
+                failsWith(VlmErrorCode.visionNotSupported),
+              );
+            }
+            for (final preset in [
+              AiProviderPreset.custom,
+              AiProviderPreset.local,
+            ]) {
+              final known = clientFor(
+                VlmEndpointConfig(
+                  baseUrl: '$base/v1',
+                  model: textModel,
+                  preset: preset,
+                ),
+              );
+              await expectLater(
+                known.generateDrafts(photoPost, CancelToken()),
+                failsWith(VlmErrorCode.visionNotSupported),
+              );
+            }
+            final client = clientFor(
+              const VlmEndpointConfig(
+                baseUrl: 'https://remote.example/v1',
+                model: 'vision',
+                preset: AiProviderPreset.custom,
+              ),
+            );
+            await expectLater(
+              client.generateDrafts(photoPost, CancelToken()),
+              failsWith(VlmErrorCode.invalidConfig),
+            );
+          },
+          createHttpClient: (_) {
+            opened++;
+            throw const SocketException('unexpected HTTP');
+          },
+        );
+        expect(opened, 0);
+      },
+    );
+
+    test(
+      'OpenRouter discovery drives subsequent requests by exact ID',
+      () async {
+        var model = 'vendor/text';
+        final client = OpenAiCompatibleVlmClient.dynamic(
+          configProvider: () => VlmEndpointConfig(
+            baseUrl: '$base/v1',
+            preset: AiProviderPreset.openRouter,
+            apiKey: routerKey,
+            model: model,
+            supportsVision: model == 'vendor/text' ? true : null,
+          ),
+        );
+        addTearDown(client.dispose);
+        handler = (request, body) async {
+          if (request.method == 'GET') {
+            request.response.write(
+              jsonEncode({
+                'data': [
+                  {
+                    'id': 'vendor/text',
+                    'architecture': {
+                      'input_modalities': ['text'],
+                    },
+                  },
+                  {
+                    'id': 'vendor/photo',
+                    'architecture': {
+                      'input_modalities': ['text', 'image', 'file'],
+                    },
+                  },
+                  {
+                    'id': 'vendor/unknown',
+                    'architecture': {'input_modalities': 'image'},
+                  },
+                ],
+              }),
+            );
+            await request.response.close();
+          } else {
+            expect((jsonDecode(body) as Map)['model'], 'vendor/photo');
+            expect(body, contains('image_url'));
+            await respond(request, '{"telegram_caption":"ok"}');
+          }
+        };
+        final check = await client.testConnection();
+        expect(check.visionFor(model), isFalse);
+        expect(check.visionFor('vendor/photo'), isTrue);
+        expect(check.visionFor('vendor/unknown'), isNull);
+        await expectLater(
+          client.generateDrafts(photoPost, CancelToken()),
+          failsWith(VlmErrorCode.visionNotSupported),
+        );
+        model = 'vendor/photo';
+        await client.generateDrafts(
+          VlmGenerationRequest(
+            group: _photoGroup(),
+            images: [_tinyJpeg],
+            target: VlmGenerationTarget.singlePlatform,
+            targetPlatform: PlatformKind.telegram,
+          ),
+          CancelToken(),
+        );
+      },
+    );
+
+    for (final probe in [false, true]) {
+      for (final timeout in [false, true]) {
+        test(
+          'late ${probe ? "GET" : "POST"} after ${timeout ? "timeout" : "cancellation"} is aborted untouched',
+          () async {
+            final http = _PendingHttp();
+            final token = CancelToken();
+            final client = OpenAiCompatibleVlmClient(
+              baseUrl: 'https://remote.example/v1',
+              model: 'vision',
+              preset: AiProviderPreset.custom,
+              apiKey: customKey,
+              allowExternalImages: true,
+              probeTimeout: const Duration(milliseconds: 100),
+              generationTimeout: const Duration(milliseconds: 100),
+            );
+            addTearDown(client.dispose);
+            await HttpOverrides.runZoned(() async {
+              final done = probe
+                  ? client.testConnection().then((check) {
+                      expect(check.ok, isFalse);
+                      if (timeout) {
+                        expect(check.metadata['errorCode'], 'timeout');
+                      }
+                    })
+                  : expectLater(
+                      client.generateDrafts(photoPost, token),
+                      failsWith(
+                        timeout ? VlmErrorCode.timeout : VlmErrorCode.cancelled,
+                      ),
+                    );
+              await http.opening.future;
+              if (!timeout) {
+                if (probe) {
+                  client.dispose();
+                } else {
+                  token.cancel();
+                }
+              }
+              await done;
+              http.release.complete(_LateRequest(http.events));
+              await Future<void>.delayed(Duration.zero);
+              expect(http.events, contains('aborted'));
+              expect(
+                http.events,
+                unorderedEquals([probe ? 'GET' : 'POST', 'closed', 'aborted']),
+              );
+            }, createHttpClient: (_) => http);
+          },
+        );
+      }
+    }
+
+    test(
+      'external image opt-in permits a direct visual payload through the intercepted transport',
+      () async {
+        final transport = _PendingHttp();
+        final loopback = HttpClient();
+        addTearDown(() => loopback.close(force: true));
+        handler = (request, body) async {
+          expect(body, contains('image_url'));
+          expect(body, contains(base64Encode(_tinyJpeg)));
+          await respond(request, '{"telegram_caption":"Visual"}');
+        };
+        final client = clientFor(
+          const VlmEndpointConfig(
+            baseUrl: 'https://remote.example/v1',
+            model: 'vision',
+            preset: AiProviderPreset.custom,
+            allowExternalImages: true,
+          ),
+        );
+        await HttpOverrides.runZoned(() async {
+          final job = client.generateDrafts(
+            VlmGenerationRequest(
+              group: _photoGroup(),
+              images: [_tinyJpeg],
+              target: VlmGenerationTarget.singlePlatform,
+              targetPlatform: PlatformKind.telegram,
+            ),
+            CancelToken(),
+          );
+          await transport.opening.future;
+          transport.release.complete(await loopback.postUrl(base));
+          expect((await job).drafts[PlatformKind.telegram]!.caption, 'Visual');
+        }, createHttpClient: (_) => transport);
+      },
+    );
+
+    test(
+      'model identifiers are exact even with a short placeholder key',
+      () async {
+        handler = (request, body) async {
+          expect((jsonDecode(body) as Map)['model'], 'local-vision');
+          await respond(
+            request,
+            '{"telegram_caption":"A locally grown flower."}',
+          );
+        };
+        final client = clientFor(
+          VlmEndpointConfig(
+            baseUrl: '$base',
+            model: 'local-vision',
+            apiKey: 'local',
+          ),
+        );
+        final result = await client.generateDrafts(textPost, CancelToken());
+        expect(
+          result.drafts[PlatformKind.telegram]!.caption,
+          'A locally grown flower.',
+        );
+      },
+    );
+
+    test('rewrite includes only the selected source and no images', () {
+      for (final platform in PlatformKind.values) {
+        final body = VlmPromptBuilder.buildRequestBody(
+          model: textModel,
+          request: VlmGenerationRequest(
+            group: _photoGroup(),
+            images: [],
+            target: VlmGenerationTarget.singlePlatform,
+            targetPlatform: platform,
+            localeCode: 'ru',
+          ),
+          responseFormatMode: ResponseFormatMode.none,
+        );
+        final encoded = jsonEncode(body);
+        expect(encoded, contains('Rewrite, refine or translate'));
+        expect(encoded, isNot(contains('image_url')));
+        for (final entry in _photoGroup().drafts.entries) {
+          expect(encoded.contains(entry.value.caption), entry.key == platform);
+        }
+        expect(
+          encoded.contains('Old Pin title'),
+          platform == PlatformKind.pinterest,
+        );
+      }
+      final body = VlmPromptBuilder.buildRequestBody(
+        model: textModel,
+        request: VlmGenerationRequest(
+          group: PostGroup(id: 'text', drafts: _photoGroup().drafts),
+          images: [],
+        ),
+        responseFormatMode: ResponseFormatMode.none,
+      );
+      expect(jsonEncode(body), contains('Old TG caption'));
+      expect(jsonEncode(body), isNot(contains('Old IG caption')));
+    });
+
+    for (final (status, header, seconds) in [
+      (429, '42', 42),
+      (429, 'date', 60),
+      (429, '0', 1),
+      (429, '3600', 3600),
+      (429, '99999', 86400),
+      (429, '-10', null),
+      (429, 'invalid', null),
+      (402, null, null),
+    ]) {
+      test(
+        'HTTP $status with Retry-After $header on probe and generation',
+        () async {
+          var calls = 0;
+          handler = (request, _) async {
+            calls++;
+            request.response.statusCode = status;
+            if (header != null) {
+              request.response.headers.set(
+                'Retry-After',
+                header == 'date'
+                    ? HttpDate.format(
+                        DateTime.now().toUtc().add(const Duration(seconds: 60)),
+                      )
+                    : header,
+              );
+            }
+            request.response.write(
+              'private response body $routerKey $localKey',
+            );
+            await request.response.close();
+          };
+          final client = clientFor(
+            VlmEndpointConfig(
+              baseUrl: '$base',
+              model: textModel,
+              preset: AiProviderPreset.openRouter,
+              apiKey: routerKey,
+              localApiKey: localKey,
+            ),
+          );
+          final check = await client.testConnection();
+          expect(check.ok, isFalse);
+          void checkMessage(String message) {
+            expect(message, contains('HTTP $status'));
+            if (status == 402) {
+              expect(message, contains('credit balance exhausted'));
+            }
+            if (seconds != null) expect(message, contains('Retry after'));
+            for (final value in ['private response', routerKey, localKey]) {
+              expect(message, isNot(contains(value)));
+            }
+          }
+
+          checkMessage(check.messageSafe);
+          expect(check.metadata['statusCode'], '$status');
+          expect(
+            check.metadata['errorCode'],
+            status == 429 ? 'rateLimited' : 'insufficientCredits',
+          );
+          if (header != 'date') {
+            expect(check.metadata['retryAfterSeconds'], seconds?.toString());
+          }
+          try {
+            await client.generateDrafts(textPost, CancelToken());
+            fail('Expected an HTTP error');
+          } on VlmException catch (error) {
+            expect(
+              error.code,
+              status == 429
+                  ? VlmErrorCode.rateLimited
+                  : VlmErrorCode.insufficientCredits,
+            );
+            expect(error.statusCode, status);
+            checkMessage(error.messageSafe);
+            if (header == 'date') {
+              expect(error.retryAfter?.inSeconds, inInclusiveRange(55, 60));
+            } else {
+              expect(error.retryAfter?.inSeconds, seconds);
+            }
+          }
+          expect(calls, 2);
+        },
+      );
+    }
+
+    test(
+      'redacts known Custom and local keys and OpenRouter patterns',
+      () async {
+        const echo = '$customKey/$localKey/$routerKey';
+        final client = clientFor(
+          VlmEndpointConfig(
+            baseUrl: '$base/v1',
+            model: echo,
+            preset: AiProviderPreset.custom,
+            apiKey: customKey,
+            localApiKey: localKey,
+          ),
+        );
+        handler = (request, body) async {
+          expect(request.headers.value('Authorization'), 'Bearer $customKey');
+          expect(body, isNot(contains(localKey)));
+          expect(body, isNot(contains(customKey)));
+          if (request.method == 'GET') {
+            request.response.write('{"data":[{"id":"$echo"}]}');
+          } else {
+            request.response.statusCode = 404;
+            request.response.write('private $echo');
+          }
+          await request.response.close();
+        };
+        final models = await client.listModels();
+        expect(models.single, '[REDACTED]/[REDACTED]/[REDACTED]');
+        await expectLater(
+          client.generateDrafts(textPost, CancelToken()),
+          throwsA(
+            isA<VlmException>().having(
+              (e) => e.toString(),
+              'safe exception',
+              allOf(
+                contains('Select a VLM model'),
+                isNot(contains('private')),
+                isNot(contains(customKey)),
+                isNot(contains(localKey)),
+                isNot(contains(routerKey)),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'Custom vision sends frames directly and probes both root model paths',
+      () async {
+        final paths = <String>[];
+        handler = (request, body) async {
+          paths.add(request.uri.path);
+          expect(request.headers.value('Authorization'), 'Bearer $customKey');
+          if (request.uri.path == '/models') {
+            request.response.statusCode = 404;
+            await request.response.close();
+          } else if (request.method == 'GET') {
+            request.response.write('{"data":[{"id":"vision"}]}');
+            await request.response.close();
+          } else {
+            expect(body, contains(base64Encode(_tinyJpeg)));
+            await respond(
+              request,
+              '{"telegram_caption":"Visual"}',
+              usage: 'unknown',
+            );
+          }
+        };
+        final client = clientFor(
+          VlmEndpointConfig(
+            baseUrl: '$base',
+            preset: AiProviderPreset.custom,
+            apiKey: customKey,
+            model: 'vision',
+            hybridEnabled: true,
+            onHybridStep: (_, _) => fail('Vision models need no hybrid steps'),
+          ),
+        );
+        expect(await client.listModels(), ['vision']);
+        final result = await client.generateDrafts(
+          VlmGenerationRequest(
+            group: _photoGroup(),
+            images: [_tinyJpeg],
+            target: VlmGenerationTarget.singlePlatform,
+            targetPlatform: PlatformKind.telegram,
+          ),
+          CancelToken(),
+        );
+        expect(result.usage!.usedHybridPipeline, isFalse);
+        expect(result.usage!.totalTokens, 0);
+        expect(paths, ['/models', '/v1/models', '/v1/chat/completions']);
+      },
+    );
+
+    test(
+      'provider failures cannot expose secrets before config resolution',
+      () async {
+        final client = OpenAiCompatibleVlmClient.dynamic(
+          configProvider: () => throw const VlmException(
+            VlmErrorCode.invalidConfig,
+            '$customKey $routerKey $localKey',
+          ),
+        );
+        addTearDown(client.dispose);
+        final check = await client.testConnection();
+        expect(check.ok, isFalse);
+        expect(check.messageSafe, 'Could not load AI endpoint configuration');
+        await expectLater(
+          client.generateDrafts(textPost, CancelToken()),
+          throwsA(
+            isA<VlmException>().having(
+              (e) => e.messageSafe,
+              'safe',
+              check.messageSafe,
+            ),
+          ),
+        );
+      },
+    );
+
+    group('hybrid', () {
+      late HttpServer local;
+      late String localUrl;
+      late Future<void> Function(HttpRequest, String) localHandler;
+      setUp(() async {
+        local = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        localUrl = 'http://127.0.0.1:${local.port}';
+        localHandler = (_, _) async => fail('Unexpected local request');
+        local.listen((request) async {
+          final body = await utf8.decoder.bind(request).join();
+          await localHandler(request, body);
+        });
+      });
+      tearDown(() async {
+        await local.close(force: true);
+      });
+
+      OpenAiCompatibleVlmClient hybrid({
+        AiProviderPreset preset = AiProviderPreset.custom,
+        String? visionUrl,
+        String? visionModel,
+        void Function(int, int)? onStep,
+      }) => clientFor(
+        VlmEndpointConfig(
+          baseUrl: '$base/v1',
+          model: textModel,
+          preset: preset,
+          apiKey: preset == AiProviderPreset.custom ? customKey : routerKey,
+          localApiKey: localKey,
+          localBaseUrl: visionUrl ?? localUrl,
+          localVisionModel: visionModel,
+          supportsVision: false,
+          hybridEnabled: true,
+          onHybridStep: onStep,
+        ),
+      );
+
+      for (final preset in [
+        AiProviderPreset.custom,
+        AiProviderPreset.openRouter,
+      ]) {
+        test(
+          '$preset sends only a brief to the writer, including schema retries',
+          () async {
+            final events = <String>[];
+            const brief = 'Warm orange light on a ridge.';
+            final isRouter = preset == AiProviderPreset.openRouter;
+            final client = hybrid(
+              preset: preset,
+              onStep: (step, total) => events.add('$step/$total'),
+            );
+            localHandler = (request, body) async {
+              events.add('local');
+              expect(request.uri.path, '/v1/chat/completions');
+              expect(
+                request.headers.value('Authorization'),
+                'Bearer $localKey',
+              );
+              expect(request.headers.value('HTTP-Referer'), isNull);
+              expect(request.headers.value('X-Title'), isNull);
+              expect(body, contains(defaultLocalVisionModel));
+              expect(body, contains('image_url'));
+              expect(body, contains(base64Encode(_tinyJpeg)));
+              expect(body, isNot(contains('board_autumn')));
+              expect(body, isNot(contains('Fujifilm')));
+              await respond(
+                request,
+                '<think>hidden</think><|channel>thought secret<channel|> $brief',
+                usage: {
+                  'prompt_tokens': 13,
+                  'completion_tokens': 8,
+                  if (isRouter) 'total_tokens': 24,
+                },
+              );
+            };
+            handler = (request, body) async {
+              events.add('writer');
+              expect(
+                request.headers.value('Authorization'),
+                'Bearer ${isRouter ? routerKey : customKey}',
+              );
+              expect(
+                request.headers.value('HTTP-Referer'),
+                isRouter ? 'https://finepost.app' : null,
+              );
+              expect(
+                request.headers.value('X-Title'),
+                isRouter ? 'FinePost' : null,
+              );
+              for (final value in [
+                'image_url',
+                'data:image',
+                base64Encode(_tinyJpeg),
+                'hidden',
+                'secret',
+                localKey,
+              ]) {
+                expect(body, isNot(contains(value)));
+              }
+              final decoded = jsonDecode(body) as Map;
+              expect(decoded['model'], textModel);
+              final messages = decoded['messages'] as List;
+              expect((messages.last as Map)['content'], isA<String>());
+              for (final value in [
+                brief,
+                '6 photos',
+                'board_neon',
+                'Fujifilm X-T5',
+                'telegram_caption: use Russian',
+                'instagram_caption',
+                'pinterest_title',
+              ]) {
+                expect(body, contains(value));
+              }
+              if (events.length == 4) {
+                request.response.statusCode = 422;
+                await request.response.close();
+                return;
+              }
+              await respond(
+                request,
+                jsonEncode({
+                  'telegram_caption': 'Свет',
+                  'instagram_caption': 'Light',
+                  'instagram_hashtags': ['#ridge'],
+                  'pinterest_title': 'Ridge',
+                  'pinterest_description': 'Orange light',
+                  'pinterest_hashtags': ['#sun'],
+                  'suggested_board_id': 'board_neon',
+                }),
+                usage: {'total_tokens': 31},
+              );
+            };
+            final result = await client.generateDrafts(
+              photoPost,
+              CancelToken(),
+            );
+            expect(events, ['1/2', 'local', '2/2', 'writer', 'writer']);
+            expect(result.drafts.keys, unorderedEquals(PlatformKind.values));
+            expect(
+              result.drafts[PlatformKind.pinterest]!.boardId,
+              'board_neon',
+            );
+            expect(result.hybridSceneBrief, brief);
+            expect(result.usage!.usedHybridPipeline, isTrue);
+            expect(result.usage!.localVisionTokens, isRouter ? 24 : 21);
+            expect(result.usage!.providerPreset, preset);
+            expect(result.usage!.totalTokens, 31);
+            expect(result.usage!.modelUsed, textModel);
+          },
+        );
+      }
+
+      for (final step in [1, 2]) {
+        test('cancel while Hybrid step $step is opening its POST', () async {
+          final pending = _PendingHttp();
+          final first = HttpClient();
+          addTearDown(() => first.close(force: true));
+          var calls = 0;
+          localHandler = (request, body) async {
+            expect(step, 2);
+            expect(body, contains('image_url'));
+            await respond(request, 'Forest.');
+          };
+          final token = CancelToken();
+          final client = hybrid();
+          await HttpOverrides.runZoned(() async {
+            final job = expectLater(
+              client.generateDrafts(photoPost, token),
+              failsWith(VlmErrorCode.cancelled),
+            );
+            await pending.opening.future.timeout(const Duration(seconds: 3));
+            token.cancel();
+            await job;
+            pending.release.complete(_LateRequest(pending.events));
+            await Future<void>.delayed(Duration.zero);
+            expect(pending.events, ['POST', 'closed', 'aborted']);
+            expect(calls, step);
+          }, createHttpClient: (_) => ++calls == step ? pending : first);
+        });
+      }
+
+      test(
+        'rejects unsafe vision routes or a blank model before any HTTP',
+        () async {
+          var calls = 0;
+          await HttpOverrides.runZoned(
+            () async {
+              for (final client in [
+                hybrid(visionUrl: 'https://127.0.0.1.example.org'),
+                hybrid(visionUrl: 'https://example.org'),
+                hybrid(visionUrl: 'ftp://127.0.0.1'),
+                hybrid(visionUrl: '$localUrl?key=$localKey'),
+                hybrid(visionModel: '   '),
+                hybrid(visionModel: 'gemma4:31b-cloud'),
+                hybrid(visionModel: 'qwen:CLOUD'),
+                hybrid(visionModel: textModel),
+              ]) {
+                await expectLater(
+                  client.generateDrafts(photoPost, CancelToken()),
+                  failsWith(VlmErrorCode.invalidConfig),
+                );
+              }
+            },
+            createHttpClient: (_) {
+              calls++;
+              throw const SocketException('Unexpected network');
+            },
+          );
+          expect(calls, 0);
+        },
+      );
+
+      test('does not follow a redirect from vision to the writer', () async {
+        localHandler = (request, _) async {
+          request.response.statusCode = 307;
+          request.response.headers.set('location', '$base/v1/chat/completions');
+          await request.response.close();
+        };
+        await expectLater(
+          hybrid().generateDrafts(photoPost, CancelToken()),
+          failsWith(VlmErrorCode.httpError),
+        );
+      });
+
+      test(
+        'rejects empty, unfinished or image-bearing local descriptions',
+        () async {
+          for (final (text, code) in [
+            ('<think>private</think>', VlmErrorCode.emptyResponse),
+            ('<think>unfinished', VlmErrorCode.invalidResponse),
+            ('data:image/jpeg;base64,abc', VlmErrorCode.invalidResponse),
+            ('{"image_url":"unexpected"}', VlmErrorCode.invalidResponse),
+          ]) {
+            localHandler = (request, _) => respond(request, text);
+            await expectLater(
+              hybrid().generateDrafts(photoPost, CancelToken()),
+              failsWith(code),
+            );
+          }
+        },
+      );
+
+      test('caps and redacts the brief and retains video metadata', () async {
+        final dir = await Directory.systemTemp.createTemp('finepost_hybrid_');
+        addTearDown(() => dir.delete(recursive: true));
+        final frame = await File(
+          '${dir.path}/frame.jpg',
+        ).writeAsBytes(_frameJpeg);
+        final post = textPost.withMediaItems([
+          MediaItem(
+            id: 'v',
+            sourcePath: 'clip.mp4',
+            fileName: 'clip.mp4',
+            kind: MediaKind.video,
+            width: 1080,
+            height: 1920,
+            video: VideoMetadata(
+              durationMs: 4500,
+              hasAudio: true,
+              keyframePaths: [frame.path],
+            ),
+          ),
+        ]);
+        localHandler = (request, body) async {
+          expect(body, contains(base64Encode(_frameJpeg)));
+          await respond(request, '$localKey ${"a" * 1500}');
+        };
+        handler = (request, body) async {
+          expect(body, contains('4.5 seconds, vertical 9:16, audio present'));
+          expect(body, isNot(contains(base64Encode(_frameJpeg))));
+          expect(body, isNot(contains(frame.path)));
+          expect(body, isNot(contains('image_url')));
+          expect(body, isNot(contains(localKey)));
+          expect(body, isNot(contains('a' * 1201)));
+          await respond(
+            request,
+            '{"telegram_caption":"Clip",'
+            '"instagram_caption":"Clip","pinterest_title":"Clip"}',
+          );
+        };
+        final result = await hybrid().generateDrafts(post, CancelToken());
+        expect(result.hybridSceneBrief, startsWith('[REDACTED]'));
+        expect(result.hybridSceneBrief, hasLength(1200));
+      });
+
+      for (final step in [1, 2]) {
+        test('cancels stalled step $step immediately', () async {
+          final token = CancelToken();
+          final started = Completer<void>();
+          final events = <int>[];
+          localHandler = (request, _) async {
+            if (step == 1) {
+              started.complete();
+              return;
+            }
+            await respond(request, 'Pine forest.');
+          };
+          handler = (request, _) async {
+            expect(step, 2);
+            started.complete();
+          };
+          final client = hybrid(onStep: (current, _) => events.add(current));
+          final job = client.generateDrafts(photoPost, token);
+          await started.future.timeout(const Duration(seconds: 3));
+          token.cancel();
+          await expectLater(
+            job.timeout(const Duration(seconds: 2)),
+            failsWith(VlmErrorCode.cancelled),
+          );
+          expect(events, step == 1 ? [1] : [1, 2]);
+        });
+
+        test('cancellation at step $step prevents its HTTP call', () async {
+          final token = CancelToken();
+          if (step == 2) {
+            localHandler = (request, _) => respond(request, 'Pine forest.');
+          }
+          final client = hybrid(
+            onStep: (current, _) {
+              if (current == step) token.cancel();
+            },
+          );
+          await expectLater(
+            client.generateDrafts(photoPost, token),
+            failsWith(VlmErrorCode.cancelled),
+          );
+        });
+      }
+    });
   });
 
   group('model discovery and connection check', () {

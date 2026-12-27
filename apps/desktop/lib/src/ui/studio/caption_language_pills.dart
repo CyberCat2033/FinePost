@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../state/studio_view_model.dart';
 import '../l10n_helpers.dart';
+import '../settings_fields.dart';
 
 Future<void> showCaptionLanguages(
   BuildContext context,
@@ -39,7 +40,7 @@ Future<void> showCaptionLanguages(
                 style: context.textTheme.bodyMedium,
               ),
               if (platform == null)
-                CaptionLanguagePills(viewModel: vm)
+                CaptionLanguagePills(viewModel: vm, defaults: defaults)
               else
                 _LanguageChoices(
                   viewModel: vm,
@@ -58,6 +59,73 @@ Future<void> showCaptionLanguages(
       ],
     ),
   );
+}
+
+class CaptionLanguageSelector extends StatelessWidget {
+  const CaptionLanguageSelector({
+    super.key,
+    required this.viewModel,
+    this.defaults = false,
+  });
+  final StudioViewModel viewModel;
+  final bool defaults;
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = viewModel;
+    final l = context.l10n;
+    final languages = {
+      for (final p in PlatformKind.values)
+        if (defaults ||
+            PlatformRules.isPlatformEligible(
+              p,
+              hasMedia: vm.activeGroup.mediaIds.isNotEmpty,
+            ))
+          p: defaults
+              ? vm.defaultLanguageFor(p)
+              : vm.effectiveLanguageFor(vm.activeGroup, p),
+    };
+    final common = languages.values
+        .map((c) => c.storageKey)
+        .toSet()
+        .singleOrNull;
+    final labels = {
+      'en': l.settingsLanguageEn,
+      'ru': l.settingsLanguageRu,
+      'en+ru': l.captionBoth,
+      'perPlatform': l.captionPerPlatform,
+    };
+    return Column(
+      spacing: 10,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        settingsDropdown<String>(
+          'caption_common_language',
+          labels.containsKey(common) ? common : 'perPlatform',
+          labels,
+          (choice) {
+            if (choice == 'perPlatform') {
+              showCaptionLanguages(context, vm, defaults: defaults);
+              return;
+            }
+            for (final entry in languages.entries) {
+              final next = entry.value.copyWith(
+                primaryLanguage: choice == 'ru' ? 'ru' : 'en',
+                secondaryLanguage: choice == 'en+ru' ? 'ru' : null,
+              );
+              if (defaults) {
+                vm.setDefaultCaptionLanguage(entry.key, next);
+              } else {
+                vm.setCaptionLanguage(entry.key, next);
+              }
+            }
+          },
+          label: defaults ? l.captionNewPosts : l.captionThisPost,
+        ),
+        CaptionLanguagePills(viewModel: vm, defaults: defaults),
+      ],
+    );
+  }
 }
 
 class CaptionLanguagePills extends StatelessWidget {

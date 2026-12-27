@@ -18,9 +18,9 @@
 | 7.2c | Отложенный постинг (Вариант B, Calendar Queue и баннер `Missed`) | `done` (ожидает коммита после синхронизации с `app_update`) |
 | 7.3 | Автоотбор смазанных/похожих кадров, настраиваемые водяные знаки и мультиязычные подписи | `done` (проверено, коммит вместе с desktop-файлами 7.2c после согласования правок `app_update`) |
 | 7.4 | Видео и Reels (CPU-safe `ffmpeg`/`ffprobe` + опциональный HW-экспорт, TG/IG/Pinterest) | `done` (проверено) |
-| 7.5 | Унифицированный BYOK ИИ-клиент (OpenRouter, Local, DeepSeek Hybrid, Custom OpenAI-compat) | `pending` (интерактивный макет готов, ожидает выбора варианта) |
+| 7.5 | Унифицированный BYOK ИИ-клиент (Local, OpenRouter + DeepSeek Hybrid, Custom OpenAI-compat; Вариант B) | `done` (проверено) |
 | 8 | Публичный OAuth (Instagram, Pinterest) и Hosted R2 Staging (серверный брокер, без App Secret на клиенте, фундамент под Этап 9) | `pending` |
-| 9 | Подписочная система и монетизация (`FinePost Cloud` AI Proxy, квоты публикаций/Reels, Cloud Scheduler 24/7, биллинг) | `pending` (интерактивный макет готов, ожидает выбора варианта и биллинг-контура) |
+| 9 | Подписочная система и монетизация (`FinePost Cloud` AI Proxy, квоты публикаций/Reels, Cloud Scheduler 24/7, биллинг; Вариант B) | `pending` (утверждён Вариант B, ожидает выбора биллинг-контура) |
 
 ---
 
@@ -93,9 +93,9 @@
   - Заполнение пользовательского `README.md`.
 - **Критерий выхода**: выполнен в части Linux x64 сборки/упаковки (`tool/build_linux.sh`, `tool/package_release.py`, `.github/workflows/{ci,release}.yml`), полного аудита иконки Afterglow (Linux `.desktop`/`hicolor`/GTK, Windows `.ico`, macOS `AppIcon.appiconset`, шапка и карточки превью), клавиатурной навигации (`Tab`/`Shift+Tab` + `1–3`/`[` `]`/`Ctrl+Tab`), WCAG AA контраста, 2.0×-масштаба и ширин `900`/`1280`/`1600`/`2560`, `disableAnimations`, ревью Codex (`gpt-6.3-astra --effort high`), двуязычного `README` (`README.md`/`README.en.md`) и живой проверки на Lenovo Legion (`0.00%` idle CPU, RTX 3060 осталась `suspended`); второй ПК (AMD Cezanne), живой Ollama и нативный запуск Windows/macOS зафиксированы в «Не проверено» в `STATUS.md`.
 
-## Этап 7 — Пост-MVP (7.1–7.4 `done`, 7.5 `pending`)
+## Этап 7 — Пост-MVP (7.1–7.5 `done`)
 
-Завершены 7.1, 7.2a, 7.2b, 7.2c, 7.3 и 7.4. Локальный коммит desktop-изменений 7.2c/7.3/7.4 отложен до решения владельца по общим файлам (вместе с `app_update` или после него). Подстадия 7.5 (унифицированный BYOK ИИ-клиент через OpenRouter + DeepSeek Hybrid) готова к выбору UI-варианта и может выполняться независимо от серверного Этапа 8.
+Завершены все подстадии 7.1, 7.2a, 7.2b, 7.2c, 7.3, 7.4 и 7.5 (унифицированный BYOK ИИ-клиент Local / OpenRouter + 2-Step Hybrid / Custom по утверждённому Варианту B).
 
 ### Подстадия 7.1 — История постов и статистика публикаций (`done`)
 - **Цель**: просмотр ранее опубликованных постов с неизменяемым снапшотом контента и сбор статистики публикаций по площадкам.
@@ -144,14 +144,14 @@
 - Системный `ffmpeg`/`ffprobe` (настраиваемый путь, строго CPU `-hwaccel none` по умолчанию + опциональный тумблер аппаратного кодирования в Settings с рантайм-детектом).
 - Импорт видео, выбор обложки-кадра, VLM-подписи по ключевым кадрам и публикация видео/Reels в Telegram, Instagram и Pinterest.
 
-### Подстадия 7.5 — Унифицированный BYOK ИИ-клиент (`pending`, клиентская стадия без бэкенда)
-- **Цель**: дать продвинутым пользователям удобную работу со своими облачными и локальными ИИ (в первую очередь **OpenRouter**, а также `Local Ollama / llama-server`, `DeepSeek Direct` и `Custom OpenAI-compatible`) без ломки приватности и без обязательной подписки.
+### Подстадия 7.5 — Унифицированный BYOK ИИ-клиент (`done`, утверждён Вариант B)
+- **Цель**: дать продвинутым пользователям удобную работу со своими облачными и локальными ИИ (в первую очередь **OpenRouter** — включая VLM и DeepSeek — а также `Local Ollama / llama-server` и `Custom OpenAI-compatible`) без отдельной плитки DeepSeek Direct, без ломки приватности и без обязательной подписки.
 - **Задачи**:
-  - Утвердить UI-вариант из [`design/stage7-5-ai-stage9-subscription-options.html`](design/stage7-5-ai-stage9-subscription-options.html).
-  - Расширить `packages/domain` (`AiProviderPreset`, `AiEndpointCapability.supportsVision`, опциональная конфигурация 2-шагового гибрида `Local Vision → Cloud Copywriter`, структура `AiUsageMetrics`) и `packages/storage` (несекретные настройки провайдера в `app_settings` + изолированные ключи API в `SecretVault`).
-  - Расширить `packages/ai_client` за существующим `VlmClient`: пресеты (`Local`, `OpenRouter`, `DeepSeek Direct`, `Custom`), заголовки OpenRouter, пропуск `/api/tags` для облачных URL, обработка `429` (`Retry-After`) и `402` (баланс), чтение `usage`, защита от отправки `image_url` в text-only модели и опциональный 2-шаговый пайплайн `Local VLM (офлайн-описание кадра) → DeepSeek / облачный LLM (копирайт)`.
+  - Реализовать утверждённый **Вариант B** из [`design/stage7-5-ai-stage9-subscription-options.html`](design/stage7-5-ai-stage9-subscription-options.html) (пилюля маршрута ИИ в шапке Studio + выезжающий `AI & Cloud Inspector` + компактная карточка `AI Engine` в Settings, включая **выбор языка генерации подписей** по умолчанию и по площадкам, независимый от языка интерфейса).
+  - Расширить `packages/domain` (`AiProviderPreset { local, openRouter, custom, finePostCloud }`, `AiEndpointCapability.supportsVision`, опциональная конфигурация 2-шагового гибрида `Local Vision → OpenRouter/Custom text-only LLM`, структура `AiUsageMetrics`) и `packages/storage` (несекретные настройки провайдера в `app_settings` + изолированные ключи API в `SecretVault`).
+  - Расширить `packages/ai_client` за существующим `VlmClient`: пресеты (`Local`, `OpenRouter`, `Custom`), заголовки OpenRouter, пропуск `/api/tags` для облачных URL, обработка `429` (`Retry-After`) и `402` (баланс), чтение `usage`, защита от отправки `image_url` в text-only модели (такие как `deepseek/deepseek-chat-v3` в OpenRouter) и опциональный 2-шаговый пайплайн `Local VLM (офлайн-описание кадра) → OpenRouter/Custom LLM (копирайт)`.
   - Добавить однократное предупреждение приватности перед отправкой сжатых кадров `≤768 px` (без GPS) на внешний хост, выбор модели/пресета в UI и полную EN/RU локализацию.
-- **Критерий выхода**: `dart format`, `flutter analyze --no-pub`, `tool/check_workspace.py`, unit/mock-HTTP тесты для всех пресетов, text-only guard, 2-шагового гибрида и `429`/`402`, widget-тесты Settings/Studio и визуальная проверка скриншота.
+- **Критерий выхода**: выполнен — `dart format`, `flutter analyze --no-pub`, `tool/check_workspace.py`, `26/26` Python-тестов, **1032/1032** Dart/Flutter-тестов, независимое ревью `gpt-6.3-astra --effort high` (закрыты все 2 P0, 9 P1 и 10 P2), Linux debug-сборка/запуск (dGPU осталась `suspended`) и инспекция скриншотов Inspector + Settings. Живые внешние API, AMD Cezanne и Windows/macOS зафиксированы в «Не проверено» в [`STATUS.md`](STATUS.md).
 
 ---
 
@@ -167,10 +167,10 @@
 
 ---
 
-## Этап 9 — Подписочная система и монетизация (`pending`)
+## Этап 9 — Подписочная система и монетизация (`pending`, утверждён Вариант B)
 - **Цель**: дать обычным пользователям готовый режим «всё включено без API-ключей» (`FinePost Cloud` AI + повышенные квоты Hosted-публикаций и Reels + Cloud Scheduler 24/7) при гарантированном сохранении бесплатного и неограниченного Local-first + BYOK режима.
 - **Задачи**:
-  - Утвердить UI-вариант из [`design/stage7-5-ai-stage9-subscription-options.html`](design/stage7-5-ai-stage9-subscription-options.html), финальную сетку тарифов (`Free Starter Cloud` / `Pro` / `Studio` + разовые пакеты AI Top-up) и платёжный контур (Global MoR Paddle / Lemon Squeezy и/или РФ/СНГ).
+  - Согласовать финальную сетку тарифов (`Free Starter Cloud` / `Pro` / `Studio` + разовые пакеты AI Top-up) и платёжный контур (Global MoR Paddle / Lemon Squeezy и/или РФ/СНГ); UI строится по утверждённому **Варианту B** из [`design/stage7-5-ai-stage9-subscription-options.html`](design/stage7-5-ai-stage9-subscription-options.html).
   - **Серверный контур `FinePost Cloud` (расширение бэкенда Этапа 8)**:
     - **Cloud AI Proxy**: единый эндпоинт `/v1/ai/generate` поверх OpenRouter / мульти-провайдера с автороутингом моделей (`Standard` / `Pro`), подсчётом токенов и списанием AI-кредитов.
     - **Entitlements & Idempotent Quotas**: серверный учёт квот на Hosted-публикации (фото и видео/Reels), Hosted OAuth-аккаунты и AI-кредиты с обязательным `idempotency_key` (чтобы `Retry failed` никогда не списывал квоту повторно).

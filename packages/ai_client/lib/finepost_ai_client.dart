@@ -1,4 +1,4 @@
-/// OpenAI-compatible local VLM client for FinePost (Ollama / llama-server).
+/// OpenAI-compatible local and BYOK AI client for FinePost.
 library;
 
 export 'package:finepost_domain/finepost_domain.dart';

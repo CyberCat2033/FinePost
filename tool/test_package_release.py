@@ -13,6 +13,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 SCRIPT = Path(__file__).resolve().with_name("package_release.py")
@@ -247,6 +248,27 @@ class PackageReleaseTest(unittest.TestCase):
             "--skip-host-tools", expect_ok=False,
         )
         self.assertIn("data/app.so", res.stderr)
+
+    @unittest.skipIf(os.name == "nt", "Simulate a Windows short temp path with a POSIX symlink")
+    def test_package_accepts_temp_alias_but_rejects_marker_link(self) -> None:
+        temp = self.root / "temporary files"
+        temp.mkdir()
+        alias = self.root / "TEMPOR~1"
+        alias.symlink_to(temp, target_is_directory=True)
+        sqlite_dll, redist = self.seed_windows_bundle()
+        args = (
+            "package", "--root", str(self.root), "--target", "windows-x64", "--version", "0.1.0",
+            "--out-dir", str(self.root / "dist"), "--sqlite-dll", str(sqlite_dll),
+            "--vc-redist-dir", str(redist), "--skip-host-tools",
+        )
+        with patch.dict(os.environ, TMPDIR=str(alias)):
+            self.run_cli(*args)
+            outside = self.write("outside", "unchanged")
+            marker = self.root / "apps/desktop/build/windows/x64/runner/Release/install-kind"
+            marker.symlink_to(outside)
+            result = self.run_cli(*args, expect_ok=False)
+            self.assertIn("Link in portable bundle", result.stderr)
+            self.assertEqual(outside.read_text(), "unchanged")
 
     def test_windows_packaging_overwrites_stale_sqlite_dll(self) -> None:
         dist = self.root / "dist"

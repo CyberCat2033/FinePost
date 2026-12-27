@@ -587,7 +587,9 @@ def cmd_package(args: argparse.Namespace) -> int:
     archive_path = out_dir / f"{root_name}{TARGET_EXTENSIONS[target]}"
 
     with tempfile.TemporaryDirectory(prefix=f"finepost-stage-{target}-") as tmp:
-        stage_parent = Path(tmp)
+        # TEMP may use a Windows 8.3 alias or a symlink (e.g. /var on macOS).
+        # Compare the resolved marker against the same physical staging root.
+        stage_parent = Path(tmp).resolve(strict=True)
         stage_dir = stage_parent / root_name
 
         if target == "linux-x64":

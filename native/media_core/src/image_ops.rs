@@ -115,12 +115,16 @@ pub(crate) fn encode(image: &RgbImage, quality: u8, exif: Option<Vec<u8>>) -> Re
     Ok(bytes)
 }
 
-pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
+fn write_temp(path: &Path, bytes: &[u8]) -> Result<tempfile::TempPath> {
     let dir = path.parent().ok_or("invalid output path")?;
     fs::create_dir_all(dir)?;
     let mut temp = NamedTempFile::new_in(dir)?;
     temp.write_all(bytes)?;
-    temp.persist(path)?;
+    Ok(temp.into_temp_path())
+}
+
+pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
+    write_temp(path, bytes)?.persist(path)?;
     Ok(())
 }
 
@@ -139,7 +143,14 @@ pub fn generate_thumbnail(
     let path = cache_dir.join(format!("{}_{max_edge}.jpg", &sha256[..16]));
     if !path.is_file() {
         let thumb = contain(image, max_edge)?;
-        atomic_write(&path, &encode(&thumb, 82, None)?)?;
+        // Duplicate inputs share a cache key. Never replace another worker's
+        // completed JPEG, which may already be open for reading on Windows.
+        let temp = write_temp(&path, &encode(&thumb, 82, None)?)?;
+        match temp.persist_noclobber(&path) {
+            Ok(()) => {}
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists && path.is_file() => {}
+            Err(e) => return Err(e.into()),
+        }
     }
     Ok(path)
 }

@@ -4,6 +4,9 @@ All notable user-facing changes to **FinePost** will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Importing duplicate photos in parallel on Windows could fail when two workers tried to replace the same cached thumbnail.
+
 ## [0.1.0] - 2026-12-27
 
 ### Fixed

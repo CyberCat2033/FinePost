@@ -616,12 +616,19 @@ void main() {
     test(
       'concurrent callers share startup, cancelling one preserves the other',
       () async {
-        final token = CancelToken();
-        final first = tunnel.stageFile(photo.path, CancelToken());
+        final keep = _ObservedCancelToken();
+        final token = _ObservedCancelToken();
+        final first = tunnel.stageFile(photo.path, keep);
         final second = tunnel.stageFile(photo.path, token);
+        // File.exists can complete in either order. Wait for both registrations.
+        await Future.wait([
+          keep.listening.future,
+          token.listening.future,
+        ]).timeout(_limit);
         final base = await started.future.timeout(_limit);
         token.cancel();
         await expectLater(second, _failure('cancelled'));
+        expect(child.signals, isEmpty);
         child.out.add(utf8.encode('https://ready.trycloudflare.com\n'));
         expect((await first).publicUrl.host, 'ready.trycloudflare.com');
         expect(launches, 1);
@@ -631,6 +638,23 @@ void main() {
       },
     );
   });
+}
+
+final class _ObservedCancelToken implements CancelToken {
+  final _token = CancelToken();
+  final listening = Completer<void>();
+
+  @override
+  Future<void> get onCancel {
+    if (!listening.isCompleted) listening.complete();
+    return _token.onCancel;
+  }
+
+  @override
+  bool get isCancelled => _token.isCancelled;
+
+  @override
+  void cancel() => _token.cancel();
 }
 
 final class _FakeProcess implements Process {

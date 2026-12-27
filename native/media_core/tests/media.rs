@@ -2,7 +2,7 @@ use exif::{Field, In, Rational, Reader, Tag, Value, experimental::Writer};
 use finepost_media_core::{
     CropMode::*,
     ExportRequest, ImportItem, ImportRequest, WatermarkMode, WatermarkSpec, compute_crop_rect,
-    compute_embedding, export_for_platform,
+    compute_embedding, export_for_platform, generate_thumbnail,
     hash::{dhash, sha256},
     prepare_vlm_image, probe_and_import_batch,
 };
@@ -176,6 +176,24 @@ fn hashes_raw_bytes_and_distinguishes_opposing_gradients_after_recompression() {
     let other = image::imageops::flip_horizontal(&img);
     assert!((bits(&original) ^ bits(&compressed)).count_ones() <= 4);
     assert!((bits(&original) ^ bits(&other)).count_ones() >= 48);
+}
+
+#[test]
+fn concurrent_thumbnail_writers_share_one_complete_jpeg() {
+    let dir = tempdir().unwrap();
+    let image = RgbImage::new(320, 160);
+    let hash = sha256(image.as_raw());
+    let start = std::sync::Barrier::new(8);
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                start.wait();
+                let path = generate_thumbnail(&image, dir.path(), &hash, 48).unwrap();
+                assert_eq!(image::image_dimensions(path).unwrap(), (48, 24));
+            });
+        }
+    });
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
 #[test]

@@ -244,6 +244,7 @@ void main() {
               'access_token': igAccess,
               'expires_in': 5184000,
             },
+            'GET /graph/me' => {'id': '42'},
             'POST /graph/42/media' => {'id': 'container'},
             'GET /graph/container' => {
               'status_code': retry ? 'FINISHED' : 'ERROR',
@@ -340,6 +341,7 @@ void main() {
       ]);
       expect(instagramCalls, [
         'GET /refresh_access_token',
+        'GET /graph/me',
         'POST /graph/42/media',
         'GET /graph/container',
       ]);
@@ -373,6 +375,7 @@ void main() {
       expect(pinterestCalls, isEmpty);
       expect(telegramCalls, ['getUpdates', 'getUpdates', 'sendDocument']);
       expect(instagramCalls, [
+        'GET /graph/me',
         'POST /graph/42/media',
         'GET /graph/container',
         'POST /graph/42/media_publish',

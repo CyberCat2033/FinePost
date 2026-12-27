@@ -4,6 +4,8 @@ All notable user-facing changes to **FinePost** will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-27
+
 ### Fixed
 - Instagram Login now checks the token against the saved profile ID when you test the connection and before uploading media or resuming a Reel. A mismatch stops the operation and leaves the saved ID unchanged.
 

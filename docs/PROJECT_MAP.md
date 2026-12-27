@@ -26,6 +26,8 @@
 
 ## 3. Структура кода
 
+В репозитории сохранён ранний прототип на Go (`cmd/`, `internal/`, `go.mod`, `go.sum`, `PRIVACY.md`). Он не входит в сборку Flutter Desktop.
+
 **Подстадия 7.5 — унифицированный BYOK ИИ (Вариант B)**
 - `packages/domain/lib/src/ai_routing.dart` — `AiProviderPreset` (`local`, `openRouter`, `custom`, `finePostCloud`), `curatedOpenRouterModels`, `AiUsageMetrics`, `AiRoute` / `resolveAiRoute`, `normalizeAiOrigin`, `isLoopbackAiUrl`, `isCloudBackedLocalModel`; в `contracts.dart` добавлены `AiProviderConnectionTester`, `SecretKeys.{openRouterApiKey, customAiApiKey, aiApiKeyFor}`, `VlmErrorCode.{rateLimited, insufficientCredits, visionNotSupported}` и `VlmException.retryAfter`.
 - `packages/storage/lib/src/settings.dart` — сохранение и валидация настроек ИИ в `app_settings` (HTTPS для не-loopback URL, привязка origin, отклонение секретов).

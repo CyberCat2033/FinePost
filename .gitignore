@@ -53,3 +53,15 @@ Thumbs.db
 *.bak-*
 .idea/
 .vscode/
+
+# Go prototype and local configuration
+*.exe
+*.exe~
+/out/
+/bin/
+/test/
+*.out
+config.yaml
+config.json
+.aws/
+.codex/

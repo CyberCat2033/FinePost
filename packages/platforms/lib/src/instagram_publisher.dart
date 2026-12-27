@@ -388,7 +388,6 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
           );
         }
       }
-      final unifiedId = graph.unifiedAccountId;
       final mark = job.group.watermarkOverride;
       Future<PreparedMediaBatch> prepare() {
         onProgress?.call(
@@ -414,8 +413,9 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
       // Only native export can confirm the logo actually decodes. Do this
       // before account verification or refresh for watermarked posts.
       if (!reel && mark?.isEnabled == true) batch = await prepare();
-      if (unifiedId != null) await graph.verifyAccount();
       await graph.refreshIfNeeded(config.tokenExpiresAt);
+      final userId = (await graph.verifyAccount(publishing: true)).accountId;
+      destinationId ??= userId;
       if (reel && target?.intermediateUploadId != null) {
         uploadId = graph.id(target!.intermediateUploadId);
         if (!await graph.waitUntilReady(
@@ -446,12 +446,6 @@ final class InstagramPublisher with _InstagramApi implements PlatformPublisher {
         PublishTargetStatus.publishing,
         destinationId: safeDestination(),
       );
-      final userId =
-          unifiedId ??
-          (config.userId.trim().isNotEmpty
-              ? graph.id(config.userId)
-              : graph.id((await graph.request(['me'], fields: 'id'))['id']));
-      destinationId ??= userId;
       final caption = [
         draft?.caption.trim() ?? '',
         draft?.hashtags.join(' ').trim() ?? '',
@@ -660,15 +654,20 @@ final class _Graph {
     }
   }
 
-  Future<({String accountId, Object? username})> verifyAccount() async {
-    final expectedId = unifiedAccountId;
+  Future<({String accountId, Object? username})> verifyAccount({
+    bool publishing = false,
+  }) async {
+    // SUAT identifies a system user at /me. Instagram Login identifies the
+    // profile there, even when a previous token already supplied its ID.
+    final unifiedId = unifiedAccountId;
+    final expectedId = config.userId.trim();
     final account = await request(
-      [expectedId ?? 'me'],
-      fields: 'id,username',
-      retryAuth: false,
+      [unifiedId ?? 'me'],
+      fields: publishing && unifiedId == null ? 'id' : 'id,username',
+      retryAuth: publishing,
     );
     final accountId = id(account['id']);
-    if (expectedId != null && accountId != expectedId) {
+    if (expectedId.isNotEmpty && accountId != expectedId) {
       throw const _Failure(
         'ig_account_mismatch',
         'Instagram Account ID mismatch',

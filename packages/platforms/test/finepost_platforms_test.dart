@@ -110,7 +110,9 @@ void main() {
 
         // Instagram mock endpoints: /ig/v22.0/...
         if (path.startsWith('/ig/v22.0/')) {
-          if (path.endsWith('/media')) {
+          if (path.endsWith('/me')) {
+            request.response.write(jsonEncode({'id': 'ig_user_1'}));
+          } else if (path.endsWith('/media')) {
             request.response.write(jsonEncode({'id': 'container_1'}));
           } else if (path.endsWith('/container_1')) {
             request.response.write(

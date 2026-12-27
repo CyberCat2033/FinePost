@@ -280,10 +280,7 @@ void main() {
       'Instagram reads the authenticated user with header-only auth',
       () async {
         respond = (r) => r.response.write('{"id":"1234","username":"photo"}');
-        final result = await tester.testInstagram(
-          accessToken: _token,
-          userId: 'old',
-        );
+        final result = await tester.testInstagram(accessToken: _token);
         final request = requests.single;
         expect(request.method, 'GET');
         expect(request.uri.path, '/v22.0/me');
@@ -296,6 +293,20 @@ void main() {
         });
       },
     );
+
+    test('Instagram Login rejects a token for another saved ID', () async {
+      respond = (r) => r.response.write('{"id":"5678","username":"other"}');
+      final result = await tester.testInstagram(
+        accessToken: _token,
+        userId: '1234',
+      );
+      _expectSafeFailure(result, [
+        _token,
+        'other',
+        '5678',
+      ], code: 'ig_account_mismatch');
+      expect(requests.single.uri.path, '/v22.0/me');
+    });
 
     test(
       'Instagram ignores error bodies and never follows redirects',

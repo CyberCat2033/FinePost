@@ -4,6 +4,9 @@ All notable user-facing changes to **FinePost** will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Instagram Login now checks the token against the saved profile ID when you test the connection and before uploading media or resuming a Reel. A mismatch stops the operation and leaves the saved ID unchanged.
+
 ### Added
 - Signed desktop updates with a dismissible banner and release notes in English and Russian. Settings lets you check manually, disable startup checks or hide notifications. Installation is blocked during imports, caption generation and publishing, including scheduled posts. If an installation is read-only or the Linux or Windows portable folder contains extra files, FinePost can offer a verified download for manual installation.
 - Initial project setup, architecture specification, platform API setup guide, and interactive Material 3 / Photo Canvas UI design mockup (approved: Variant F — Platform Lab).

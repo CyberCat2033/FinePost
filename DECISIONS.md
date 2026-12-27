@@ -6,6 +6,10 @@
 
 ## Зафиксированные решения
 
+### 2026-12-27 — Instagram до запуска публичного OAuth
+- Для личного использования и ближайших публичных сборок сохраняем **BYOK**. Каждый пользователь подключает собственный Instagram через Unified Login (SUAT) или Instagram Login. Общие учётные данные FinePost в сборку не входят.
+- Публичный вход Instagram в один клик отложен до подтверждения возможности работы оператора FinePost с Meta и получения необходимого доступа. Выбор хостинга, Pinterest OAuth и Hosted R2 остаются отдельными открытыми задачами.
+
 ### 2026-12-27 — Унифицированный облачный ИИ (OpenRouter + Local/Custom BYOK) и подписочная система (Этап 9) — утверждён Вариант B
 - **Утверждённый UI-макет (7.5 и 9): Вариант B («Панель ИИ и тарифов» / Unified AI Routing Pill + Slide-Over Inspector & Calm Plan Sheet)** из [`design/stage7-5-ai-stage9-subscription-options.html`](design/stage7-5-ai-stage9-subscription-options.html):
   - В шапке Studio — компактная кликабельная пилюля активного маршрута ИИ (например, `OpenRouter · Gemini 2.5 Flash`, `Hybrid · Gemma → DeepSeek` или `Cloud · 542 cr`), открывающая выезжающую справа панель `AI & Cloud Inspector` рядом с черновиком в едином стиле с Вариантом B из 7.1–7.4.
@@ -154,5 +158,6 @@
   - финальные цены, квоты публикаций/Reels, пакеты AI-кредитов и лимиты Hosted OAuth-аккаунтов для тарифов `Free Starter Cloud` / `Pro` / `Studio`.
 - **Перед стартом Стадии 8 (Публичный OAuth)**:
   - выбор хостинга серверного OAuth-брокера: **Cloudflare Workers + Durable Objects** vs **собственный HTTPS-сервер**;
-  - формальная сверка актуального текста Meta Platform Terms по хранению токенов, прохождение Meta App Review / Business Verification (Advanced Access) и Pinterest Standard Access (видеодемо);
+  - для публичного входа Instagram — проверка применимых условий Meta, включая хранение токенов, Business Verification и App Review для Advanced Access;
+  - для Pinterest — Standard Access (видеодемо);
   - согласование политики конфиденциальности и обновления пользовательских `README.md` / `README.en.md` под опциональные облачные сервисы.

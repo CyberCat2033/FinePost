@@ -106,7 +106,10 @@ class _Tester extends Fake implements ServiceConnectionTester {
   }) async => ConnectionCheckResult(
     ok: accessToken.isNotEmpty,
     messageSafe: '',
-    metadata: {'instagramUserId': '45', 'username': 'portraits'},
+    metadata: {
+      'instagramUserId': userId.isEmpty ? '45' : userId,
+      'username': 'portraits',
+    },
   );
 
   @override

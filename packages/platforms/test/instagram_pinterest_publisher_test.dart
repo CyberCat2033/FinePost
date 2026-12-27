@@ -180,6 +180,7 @@ void main() {
   Completer<HttpResponse>? holdResponse;
 
   void reply(JsonMap data, {int status = 200}) => replies.add((status, data));
+  void loginProfile() => reply({'id': 'user'});
   void ready() => reply({'status_code': 'FINISHED'});
   void published() {
     reply({'id': 'post'});
@@ -436,6 +437,7 @@ void main() {
             ? instagram(requestTimeout: timeout)
             : pinterest(uploadTimeout: timeout);
         if (ig) {
+          loginProfile();
           reply({'id': 'container'});
           ready();
         }
@@ -549,6 +551,7 @@ void main() {
               ? instagram()
               : pinterest();
           if (kind == ig) {
+            loginProfile();
             reply({'id': 'upload'});
             ready();
           } else {
@@ -581,6 +584,7 @@ void main() {
     test(
       'Reels checkpoints a container, publishes, and deletes staging',
       () async {
+        loginProfile();
         reply({'id': 'reel'});
         reply({'status_code': 'IN_PROGRESS'});
         ready();
@@ -596,14 +600,13 @@ void main() {
         expect(checkpoints, ['reel']);
         expect(staging.paths.single, isNot(job.mediaItems.single.sourcePath));
         staging.expectClean(1);
-        expect(calls.first.form, containsPair('media_type', 'REELS'));
-        expect(calls.first.form['thumb_offset'], '750');
-        expect(calls.first.form['caption'], 'Clip');
-        expect(
-          calls.first.form['video_url'],
-          staging.staged.single.publicUrl.toString(),
-        );
-        expect(calls[3].form['creation_id'], 'reel');
+        expect(calls.first.route, 'GET /graph/me');
+        final form = calls[1].form;
+        expect(form, containsPair('media_type', 'REELS'));
+        expect(form['thumb_offset'], '750');
+        expect(form['caption'], 'Clip');
+        expect(form['video_url'], staging.staged.single.publicUrl.toString());
+        expect(calls[4].form['creation_id'], 'reel');
         expect(staging.deleted, staging.staged);
         expect(staging.disposals, 1);
       },
@@ -621,6 +624,7 @@ void main() {
           cancelToken: cancel,
           onUpdate: (run) => states.add(run.targets[ig]!),
         );
+        loginProfile();
         reply({'id': 'reel'});
         reply({}, status: 503);
         final failed = await execute(
@@ -644,6 +648,7 @@ void main() {
           true,
         );
         calls.clear();
+        loginProfile();
         ready();
         published();
         final done = await execute(
@@ -652,6 +657,7 @@ void main() {
         expect(done.targets[ig]!.remotePostIds, ['post']);
         expect(done.targets[ig]!.intermediateUploadId, isNull);
         expect(calls.map((r) => r.route), [
+          'GET /graph/me',
           'GET /graph/reel',
           'POST /graph/user/media_publish',
           'GET /graph/post',
@@ -662,12 +668,14 @@ void main() {
     test(
       'expired Reels can be replaced, published containers cannot',
       () async {
+        loginProfile();
         reply({'status_code': 'PUBLISHED'});
         final job = await videoJob(ig, previous: 'old');
         final unknown = await instagram().publish(job, cancel);
         expect(unknown.errorCode, 'outcome_unknown');
         expect(unknown.remotePostIds, isEmpty);
         expect(staging.staged, isEmpty);
+        loginProfile();
         reply({'status_code': 'EXPIRED'});
         reply({'id': 'replacement'});
         reply({'status_code': 'ERROR'});
@@ -857,6 +865,7 @@ void main() {
       mediaCore: core,
       demoAssetLoader: preparer.demoAssetLoader,
     );
+    loginProfile();
     reply({'id': 'container'});
     ready();
     published();
@@ -1167,6 +1176,30 @@ void main() {
     });
 
     test(
+      'Instagram Login blocks a different profile before staging or resuming Reels',
+      () async {
+        final publisher = instagram(user: '42');
+        for (final job in [
+          _job(),
+          await videoJob(PlatformKind.instagram, previous: 'old'),
+        ]) {
+          reply({'id': '43', 'username': _echo});
+          final result = await publisher.publish(
+            job,
+            cancel,
+            onProgress: report,
+          );
+          expect(result.status, PublishTargetStatus.failed);
+          expect(result.errorCode, 'ig_account_mismatch');
+          _expectSafe(result.errorMessageSafe);
+        }
+        expect(events, List.filled(2, 'GET /graph/me'));
+        expect(progress, isEmpty);
+        expect(staging.paths, isEmpty);
+      },
+    );
+
+    test(
       'Unified Login checks the explicit account and rejects a mismatch',
       () async {
         final publisher = instagram(mode: unified, user: ' 42 ');
@@ -1414,6 +1447,13 @@ void main() {
             reply({'access_token': renewed[id], 'expires_in': 3600});
             return;
           }
+          if (call.uri.path == '/me') {
+            final id = renewed.keys.singleWhere(
+              (id) => call.auth == 'Bearer ${renewed[id]}',
+            );
+            reply({'id': 'user_$id'});
+            return;
+          }
           final id = call.uri.pathSegments.first.split('_').last;
           call.expectBearer(renewed[id]!);
           switch (call.uri.pathSegments.last) {
@@ -1477,6 +1517,7 @@ void main() {
 
     test('discard a permalink containing a refreshed credential', () async {
       reply({'access_token': _newAccess, 'expires_in': '5184000'});
+      loginProfile();
       reply({'id': 'container'});
       ready();
       reply({'id': 'published'});
@@ -1513,10 +1554,10 @@ void main() {
           (PublishTargetStatus.postActions, null),
         ]);
         expect(events, [
+          'GET /graph/me',
           'prepare 1.jpg',
           'staging factory',
           'stage1',
-          'GET /graph/me',
           'POST /graph/42/media',
           'GET /graph/child',
           'GET /graph/child',
@@ -1547,6 +1588,7 @@ void main() {
       'three child containers and one carousel, optional permalink fails',
       () async {
         staging.kind = StagingProviderKind.cloudflaredTunnel;
+        loginProfile();
         for (var i = 1; i <= 3; i++) {
           reply({'id': 'c$i'});
         }
@@ -1567,6 +1609,7 @@ void main() {
         expect(result.remoteUrl, isNull);
         expect(progress[1], (PublishTargetStatus.staging, 'staging_tunnel'));
         expect(calls.map((r) => r.route), [
+          'GET /graph/me',
           ...List.filled(3, 'POST /graph/user/media'),
           'GET /graph/c1',
           'GET /graph/c2',
@@ -1577,17 +1620,17 @@ void main() {
           'GET /graph/post',
         ]);
         for (var i = 0; i < 3; i++) {
-          expect(calls[i].form, {
+          expect(calls[i + 1].form, {
             'image_url': staging.staged[i].publicUrl.toString(),
             'is_carousel_item': 'true',
           });
         }
-        expect(calls[6].form, {
+        expect(calls[7].form, {
           'media_type': 'CAROUSEL',
           'children': 'c1,c2,c3',
           'caption': 'Sea\n\n#blue #waves',
         });
-        expect(calls[8].form, {'creation_id': 'parent'});
+        expect(calls[9].form, {'creation_id': 'parent'});
         staging.expectClean(3);
       },
     );
@@ -1597,6 +1640,7 @@ void main() {
         '$status cleans every staged file even if a delete throws',
         () async {
           staging.failCleanup = true;
+          loginProfile();
           for (var i = 1; i <= 3; i++) {
             reply({'id': 'c$i'});
           }
@@ -1630,7 +1674,7 @@ void main() {
             );
           }
           _expectSafe(result.errorMessageSafe);
-          expect(calls, hasLength(4));
+          expect(calls, hasLength(5));
           staging.expectClean(3);
         },
       );
@@ -1640,10 +1684,11 @@ void main() {
       'failure staging second photo cleans first and all local files',
       () async {
         staging.failAt = 2;
+        loginProfile();
         final result = await instagram().publish(_job(count: 3), cancel);
         expect(result.status, PublishTargetStatus.failed);
         _expectSafe(result.errorMessageSafe);
-        expect(calls, isEmpty);
+        expect(calls.single.route, 'GET /graph/me');
         staging.expectClean(1);
         expect(File(staging.paths.first).parent.existsSync(), isFalse);
       },
@@ -1663,6 +1708,7 @@ void main() {
             }, status: trigger == '401' ? 401 : 400);
           }
           reply({'access_token': _newAccess, 'expires_in': 5184000});
+          loginProfile();
           reply({'id': 'c'});
           ready();
           published();
@@ -1689,9 +1735,10 @@ void main() {
           );
           if (!proactive) {
             calls.first.expectBearer(_access);
-            expect(calls.first.form, calls[2].form);
+            expect(calls.first.uri, calls[2].uri);
           }
-          expect(calls[index + 1].form.containsKey('caption'), isFalse);
+          expect(calls[index + 1].route, 'GET /graph/me');
+          expect(calls[index + 2].form.containsKey('caption'), isFalse);
           for (final request in calls.skip(index + 1)) {
             request.expectBearer(_newAccess);
           }
@@ -1714,12 +1761,12 @@ void main() {
           final result = await instagram().publish(_job(), cancel);
           expect(result.errorCode, 'ig_account_not_accessible');
           expect(calls.map((r) => r.route), [
-            'POST /graph/user/media',
+            'GET /graph/me',
             'GET /refresh_access_token',
-            'POST /graph/user/media',
+            'GET /graph/me',
           ]);
           calls.last.expectBearer(_newAccess);
-          staging.expectClean(1);
+          expect(staging.paths, isEmpty);
         },
       );
     }
@@ -1739,7 +1786,7 @@ void main() {
         calls.last.expectBearer(_access);
         _expectSafe(result.errorMessageSafe);
         _expectSafe(result.detail);
-        staging.expectClean(1);
+        expect(staging.paths, isEmpty);
       },
     );
 

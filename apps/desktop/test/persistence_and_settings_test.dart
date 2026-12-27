@@ -66,7 +66,10 @@ final class _Tester implements ServiceConnectionTester {
       ok: true,
       messageSafe: 'Account checked',
       metadata: {
-        'instagramUserId': '456',
+        'instagramUserId':
+            authMode == InstagramAuthMode.facebookBusinessSystemUser
+            ? userId
+            : '456',
         'username': 'photo',
         if (authMode == InstagramAuthMode.facebookBusinessSystemUser)
           'authMode': authMode.name,
@@ -513,19 +516,23 @@ void main() {
       addTearDown(vm.dispose);
       final original = _marker();
       await vm.saveSecret(SecretKeys.instagramAccessToken, original);
-      for (final previous in ['', '123']) {
-        vm.setInstagramConfig(userId: previous);
-        final generation = vm.secretGeneration(service);
-        await vm.testInstagramConnection();
-        expect(vm.settings.instagramUserId, '456');
-        expect(vm.secretGeneration(service), generation + 1);
-        await vm.handleInstagramTokenRefreshed(
-          _marker(),
-          null,
-          expectedGeneration: generation,
-        );
-        expect(await vault.read(key) == original, isTrue);
-      }
+      final generation = vm.secretGeneration(service);
+      expect((await vm.testInstagramConnection()).ok, isTrue);
+      expect(vm.settings.instagramUserId, '456');
+      expect(vm.secretGeneration(service), generation + 1);
+      await vm.handleInstagramTokenRefreshed(
+        _marker(),
+        null,
+        expectedGeneration: generation,
+      );
+      expect(await vault.read(key) == original, isTrue);
+
+      vm.setInstagramConfig(userId: '123');
+      final mismatch = await vm.testInstagramConnection();
+      expect(mismatch.ok, isFalse);
+      expect(mismatch.metadata, {'code': 'ig_account_mismatch'});
+      expect(vm.settings.instagramUserId, '123');
+      expect(vm.connectionResult(service)?.ok, isFalse);
       tester.pending = Completer<ConnectionCheckResult>();
       final check = vm.testInstagramConnection();
       await Future<void>.delayed(Duration.zero);

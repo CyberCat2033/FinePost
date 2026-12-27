@@ -5283,8 +5283,21 @@ class StudioViewModel extends ChangeNotifier {
       notifyListeners();
       return failure;
     }
+    final data = result.metadata;
+    final externalId =
+        data['instagramUserId'] ?? data['externalId'] ?? data['id'];
+    if (result.ok &&
+        current.platform == PlatformKind.instagram &&
+        current.externalId.isNotEmpty &&
+        externalId != null &&
+        externalId != current.externalId) {
+      result = ConnectionCheckResult(
+        ok: false,
+        messageSafe: 'Instagram Account ID mismatch',
+        metadata: const {'code': 'ig_account_mismatch'},
+      );
+    }
     if (result.ok) {
-      final data = result.metadata;
       final user = (data['botUsername'] ?? data['username'] ?? '').trim();
       final updated = current.copyWith(
         handle: user.isEmpty
@@ -5292,12 +5305,7 @@ class StudioViewModel extends ChangeNotifier {
             : user.startsWith('@')
             ? user
             : '@$user',
-        externalId:
-            account.platform == PlatformKind.instagram &&
-                account.instagramAuthMode ==
-                    InstagramAuthMode.facebookBusinessSystemUser
-            ? current.externalId
-            : data['instagramUserId'] ?? data['externalId'] ?? data['id'],
+        externalId: externalId,
       );
       if (updated != current) {
         if (account.platform == PlatformKind.instagram &&

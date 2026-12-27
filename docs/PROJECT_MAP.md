@@ -9,6 +9,7 @@
 - [`ARCHITECTURE.md`](../ARCHITECTURE.md) — слои, потоки данных, Rust `media_core`, локальный ИИ, платформенные адаптеры, схема SQLite.
 - [`PLAN.md`](../PLAN.md) — этапы 0–9 (включая 7.1–7.5, публичный OAuth Этапа 8 и подписочную систему Этапа 9) и критерии готовности.
 - [`STATUS.md`](../STATUS.md) — итоги этапов, проверки, риски и открытые чек-листы.
+- [`PRIVACY.md`](../PRIVACY.md) — политика FinePost Desktop, обработка данных Pinterest, внешние сервисы и удаление локальных данных.
 - [`docs/API_SETUP.md`](API_SETUP.md) — настройка Telegram, Instagram BYOK (SUAT и Instagram Login, проверка профиля без публикации), Cloudflare R2, `cloudflared` и Pinterest API v5.
 - [`README.md`](../README.md) / [`README.en.md`](../README.en.md) — пользовательская документация проекта (RU / EN) и чистая векторная Dark/Light графика в `docs/assets/` (`app-icon.{svg,png}` **Afterglow**, анимированные `studio-{dark,light}.svg`, `metrics-{dark,light}.svg`, `triptych-{dark,light}.svg`, `canvas-comparison.svg`, 35-мм `pipeline-{dark,light}.svg`).
 - [`CHANGELOG.md`](../CHANGELOG.md) / [`CHANGELOG.ru.md`](../CHANGELOG.ru.md) — пользовательская история изменений (EN / RU).
@@ -26,7 +27,7 @@
 
 ## 3. Структура кода
 
-В репозитории сохранён ранний прототип на Go (`cmd/`, `internal/`, `go.mod`, `go.sum`, `PRIVACY.md`). Он не входит в сборку Flutter Desktop.
+В репозитории сохранён ранний прототип на Go (`cmd/`, `internal/`, `go.mod`, `go.sum`). Он не входит в сборку Flutter Desktop.
 
 **Подстадия 7.5 — унифицированный BYOK ИИ (Вариант B)**
 - `packages/domain/lib/src/ai_routing.dart` — `AiProviderPreset` (`local`, `openRouter`, `custom`, `finePostCloud`), `curatedOpenRouterModels`, `AiUsageMetrics`, `AiRoute` / `resolveAiRoute`, `normalizeAiOrigin`, `isLoopbackAiUrl`, `isCloudBackedLocalModel`; в `contracts.dart` добавлены `AiProviderConnectionTester`, `SecretKeys.{openRouterApiKey, customAiApiKey, aiApiKeyFor}`, `VlmErrorCode.{rateLimited, insufficientCredits, visionNotSupported}` и `VlmException.retryAfter`.

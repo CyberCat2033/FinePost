@@ -55,7 +55,7 @@ Every social platform speaks a different visual language — FinePost never flat
 
 - **Telegram** — single frames, 2–10 photo albums, and text-only posts. Enable originals in comments and FinePost catches the automatic forward in the linked discussion group to attach uncompressed documents, pre-checking the standard Bot API **50 MB** per-file cap.
 - **Instagram** — powered by **Instagram Login API** with no Facebook Page required. Supports `4:5` / `1:1` / `1.91:1` crops or full-frame `Fit White` / `Fit Blur`; ephemeral **Cloudflare R2** objects are deleted immediately in `finally` (+ 24h lifecycle net), or use an optional `cloudflared` quick tunnel.
-- **Pinterest** — direct **API v5** uploads via `image_base64` (no external hosting), group cover or all frames as separate pins, dedicated SEO title, locally cached boards for VLM matching, and explicit **Trial / Standard** access indicators.
+- **Pinterest** — publish the cover, each photo separately or a video, and choose a board. FinePost uploads photos directly via API v5 and may use a temporary URL for large images. [What stays local and what AI providers receive](PRIVACY.md).
 
 > Step-by-step credential setup for Telegram, Instagram, Cloudflare R2, `cloudflared`, Pinterest, and Ollama lives in **[docs/API_SETUP.md](docs/API_SETUP.md)** (Russian).
 
